@@ -2239,6 +2239,7 @@ const state = {
   placeHistory: storeJson('placeHistory', []),
   disruptions: [], disruptionsAt: 0,
   jOptions: null, jFromPlace: null, jToPlace: null, jTimed: null,
+  inlineJourney: null, // v2.9 cache {key, options, from, to, etaAt}
   dataMeta: storeJson('dataMeta', null),
   mapObj: null
 };
@@ -2828,7 +2829,10 @@ function updateReturnLocationBtn() {
   // from the user's current location to the searched place.
   const go = $('#btn-go-to-centre');
   if (go) {
-    go.classList.toggle('hidden', !manual);
+    // v2.9: with a session GPS fix the journey to the searched place
+    // is shown inline automatically (Google-style), so the CTA is
+    // only needed to trigger detection when there is no fix yet.
+    go.classList.toggle('hidden', !manual || !!state.lastGps);
     if (manual)
       go.textContent = '🧭 由我而家位置去「' +
         (state.centre.label || '呢度') + '」';
@@ -2872,6 +2876,104 @@ async function planJourneyToPlace(place) {
   $('#j-from-suggest').classList.add('hidden');
   renderJourney();
 }
+
+/* --- v2.9: Google-style instant journey in 附近 ---
+   米 searched 黃大仙 while in 長沙灣 and wanted the journey from
+   his own location shown straight away, all modes/lines, not just
+   routes boarding at the destination （觀塘綫 at 黃大仙）. When the
+   centre is a manually searched place and we have a session GPS
+   fix, plan 我位置 -> searched place immediately and show the top
+   3 options inline above the destination's nearby routes. Cached
+   by destination+GPS so the 30s ETA refresh never re-plans; only
+   the waiting-time chips refresh. */
+function inlineJourneyKey() {
+  if (!state.centre || state.centre.kind === 'gps' || !state.lastGps)
+    return null;
+  return [state.centre.lat.toFixed(5), state.centre.lng.toFixed(5),
+          state.lastGps.lat.toFixed(4), state.lastGps.lng.toFixed(4),
+          state.sortMode, state.fareType].join('|');
+}
+function inlineJourneyCardHtml(o, to) {
+  o._fare = optionFare(o, state.fareType);
+  o._disruption = optionDisruption(o, state.disruptions);
+  o.disruptionSeverity = o._disruption.severity;
+  return '<div class="result-card static inline-journey-card">' +
+    '<div class="j-total"><span>' +
+    (o.legs.length === 1 ? '直達' : '轉一次車') +
+    ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米</span>' +
+    '<span class="mins">約 ' + Math.round(o.total) + ' 分鐘</span></div>' +
+    fareLineHtml(o) + disruptionHtml(o) +
+    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">步行約 ' +
+    Math.round(o.walk1) + ' 米去 ' + esc(stopName(o.legs[0].boardStop)) +
+    ' 上車</div></div>' +
+    legHtml(o.legs[0], true, null, o._fare.legs[0]) +
+    (o.legs.length > 1
+      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">落車步行約 ' +
+        Math.round(o.transferWalk) + ' 米去 ' + esc(stopName(o.legs[1].boardStop)) +
+        ' 轉車</div></div>' + legHtml(o.legs[1], false, null, o._fare.legs[1])
+      : '') +
+    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">落車步行約 ' +
+    Math.round(o.walk2) + ' 米到 ' + esc(to.name) + '</div></div></div>';
+}
+function refreshInlineJourneyEtas(box, options) {
+  options.forEach(o => o.legs.forEach(async leg => {
+    const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+    box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
+      leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
+      if (etas && etas.length && etas[0].mins != null)
+        el.innerHTML = '<span class="eta-chip' + (etas[0].mins <= 3 ? ' soon' : '') +
+          '">下一班 ' + (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
+          '</span>' + (etas[1] && etas[1].mins != null
+            ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
+      else
+        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，等車約 ' +
+          leg.waitMin + ' 分鐘（估計）</span>';
+    });
+  }));
+}
+function updateInlineJourney() {
+  const box = $('#nearby-journey');
+  if (!box) return;
+  const key = inlineJourneyKey();
+  if (!key) {
+    if (box.innerHTML) box.innerHTML = '';
+    state.inlineJourney = null;
+    return;
+  }
+  const cached = state.inlineJourney;
+  if (cached && cached.key === key && box.innerHTML) {
+    // Same destination + same fix: keep the plan, just refresh the
+    // live waiting-time chips at most once a minute.
+    if (Date.now() - cached.etaAt > 60000) {
+      cached.etaAt = Date.now();
+      refreshInlineJourneyEtas(box, cached.options);
+    }
+    return;
+  }
+  const from = { name: '我嘅位置', lat: state.lastGps.lat,
+                 lng: state.lastGps.lng };
+  const to = { name: state.centre.label || '目的地',
+               lat: state.centre.lat, lng: state.centre.lng };
+  // All modes/lines, whatever the nearby filter chips say.
+  const options = sortOptions(
+    planJourney(from, to, new Set([0, 1, 2, 3]), { maxResults: 30 }),
+    state.sortMode, state.fareType).slice(0, 3);
+  state.inlineJourney = { key, options, from, to, etaAt: Date.now() };
+  box.innerHTML =
+    '<h2 class="inline-journey-head">🧭 由我而家位置去「' + esc(to.name) +
+    '」</h2>' +
+    '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
+    '時間係估計，等車時間係即時。</p>' +
+    (options.length
+      ? options.map(o => inlineJourneyCardHtml(o, to)).join('')
+      : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
+    '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
+    '<h2 class="inline-journey-head">📍 「' + esc(to.name) + '」附近嘅車</h2>';
+  const all = box.querySelector('#btn-inline-all');
+  if (all) all.addEventListener('click', () => planJourneyToPlace(to));
+  if (options.length) refreshInlineJourneyEtas(box, options);
+}
+
 function setCentre(centre, label, save) {
   centreReq++;
   if (!centre.kind) centre.kind = save ? 'manual' : 'gps';
@@ -2884,6 +2986,7 @@ function setCentre(centre, label, save) {
 }
 async function renderNearby(fetchEtas) {
   const gen = ++nearbyRenderGen;
+  updateInlineJourney();
   const box = $('#nearby-results');
   if (!state.centre) {
     box.innerHTML = '<div class="empty">㩒「偵測我嘅位置」，或者入地點／地區，<br>就會顯示附近所有路線同即時等候時間。</div>';
@@ -4290,7 +4393,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.8-web.1' +
+    foot.textContent = '香港交通網站版 v2.9-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4692,10 +4795,29 @@ function init() {
   // One tap back from a manual place to current location (fresh GPS).
   $('#btn-return-location').addEventListener('click', doLocate);
   // v2.8: searched place = destination; plan from my location to it.
-  $('#btn-go-to-centre').addEventListener('click', () => {
-    if (state.centre && state.centre.kind !== 'gps')
-      planJourneyToPlace({ name: state.centre.label || '目的地',
-                           lat: state.centre.lat, lng: state.centre.lng });
+  $('#btn-go-to-centre').addEventListener('click', async () => {
+    if (!state.centre || state.centre.kind === 'gps') return;
+    if (state.lastGps) { updateInlineJourney(); return; }
+    // No fix yet: detect on this tap, then show the journey inline
+    // right here (v2.9) instead of jumping away.
+    const req = centreReq;
+    $('#locate-status').textContent = '偵測緊你嘅位置…';
+    const res = await requestLocation();
+    if (req !== centreReq) return; // centre changed meanwhile
+    if (res && res.lat != null) {
+      $('#locate-status').textContent =
+        '以「' + (state.centre.label || '') + '」做中心，已偵測到你嘅位置' +
+        (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
+        '，下面即刻顯示由你位置去嗰度嘅搭法。GPS 位置唔會儲存。';
+      updateReturnLocationBtn();
+      updateInlineJourney();
+    } else {
+      $('#locate-status').textContent =
+        (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
+        '目的地「' + (state.centre.label || '') +
+        '」已記住；俾返位置權限再㩒，就會即刻顯示由你位置出發嘅搭法，' +
+        '或者去「去邊度」手動入起點。';
+    }
   });
   $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
     $$('#radius-seg button').forEach(x => x.classList.toggle('on', x === b));
@@ -4860,7 +4982,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.8-web.1';
+    supportVer.textContent = '香港交通網站版 v2.9-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

@@ -175,6 +175,9 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .terms-card p{margin:6px 0}
 .link-btn{background:none;border:none;color:var(--blue);font-size:14px;font-weight:700;cursor:pointer;padding:4px}
 
+.inline-journey-head{font-size:17px;margin:14px 2px 4px;color:var(--blue-dark)}
+#btn-inline-all{margin:2px 0 6px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
