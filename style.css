@@ -176,6 +176,9 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .link-btn{background:none;border:none;color:var(--blue);font-size:14px;font-weight:700;cursor:pointer;padding:4px}
 
 .inline-journey-head{font-size:17px;margin:14px 2px 4px;color:var(--blue-dark)}
+.suggest-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;vertical-align:1px}
+.mtr-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:#00AB4E;color:#fff;font-size:12px;font-weight:700}
+.j-mode-pref{margin:4px 0 10px}
 #btn-inline-all{margin:2px 0 6px}
 
 /* web banners */

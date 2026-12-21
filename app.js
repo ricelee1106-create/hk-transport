@@ -110,15 +110,37 @@ function initData(data) {
       favKeyIndex.set(favKey(r, stopIdx), [r, pos]);
     });
   });
-  // Suggestion index: places + unique stop names (centroid of same-name stops)
+  // Suggestion index: places + MTR stations (with line names, so
+  // 「黃大仙地鐵」 finds 黃大仙站・港鐵觀塘綫） + unique stop names
+  // (centroid of same-name stops).
+  const stationLines = new Map(); // station name -> [line names]
+  DATA.routes.forEach(route => {
+    if (route[0] !== 3) return;
+    for (const stopIdx of route[4]) {
+      const nm = DATA.stops[stopIdx][2];
+      if (!stationLines.has(nm)) stationLines.set(nm, []);
+      if (!stationLines.get(nm).includes(route[1]))
+        stationLines.get(nm).push(route[1]);
+    }
+  });
+  const mtrEntries = [];
+  DATA.stops.forEach((s) => {
+    if (s[0] !== 3 || s[3] == null) return;
+    const lines = stationLines.get(s[2]) || [];
+    mtrEntries.push({
+      name: s[2], lat: s[3], lng: s[4], kind: '港鐵站', mtr: true,
+      lines, sub: '港鐵' + lines.join('／')
+    });
+  });
+  const mtrNames = new Set(mtrEntries.map(e => e.name));
   const byName = new Map();
   DATA.stops.forEach((s) => {
-    if (s[3] == null) return;
+    if (s[3] == null || mtrNames.has(s[2])) return;
     const e = byName.get(s[2]);
     if (e) { e.lat += s[3]; e.lng += s[4]; e.n++; }
     else byName.set(s[2], { name: s[2], lat: s[3], lng: s[4], n: 1, kind: '車站' });
   });
-  nameIndex = PLACES.concat([...byName.values()].map(e =>
+  nameIndex = PLACES.concat(mtrEntries, [...byName.values()].map(e =>
     ({ name: e.name, lat: e.lat / e.n, lng: e.lng / e.n, kind: e.kind })));
 }
 
@@ -238,21 +260,60 @@ function searchRoutes(query, modes, limit) {
   return out;
 }
 
+/* Station-aware query normalisation: 「黃大仙地鐵」「黃大仙港鐵站」
+   「長沙灣MTR」 all mean the MTR station. Strip station suffixes /
+   prefixes for matching and remember the intent so station results
+   rank above ALS building junk （黃大仙上邨垃圾站…). */
+function normalizePlaceQuery(query) {
+  let q = String(query || '').trim().replace(/\s+/g, '');
+  let stationIntent = false;
+  const suffix = /(地鐵站|港鐵站|地鐵|港鐵|mtr站|mtr|station)$/i;
+  const prefix = /^(地鐵站|港鐵站|地鐵|港鐵|mtr)/i;
+  while (suffix.test(q) && q.replace(suffix, '').length >= 2) {
+    stationIntent = true;
+    q = q.replace(suffix, '');
+  }
+  if (prefix.test(q) && q.replace(prefix, '').length >= 2) {
+    stationIntent = true;
+    q = q.replace(prefix, '');
+  }
+  // Trailing 站： 黃大仙站 -> 黃大仙 (station intent), but keep a
+  // usable core (never strip 「站」 alone or one-char cores).
+  if (q.length >= 3 && q.endsWith('站')) {
+    stationIntent = true;
+    q = q.slice(0, -1);
+  }
+  return { core: q, stationIntent };
+}
 function suggestPlaces(query, limit) {
   const q = (query || '').trim();
   if (!q) return [];
-  const qu = q.toUpperCase();
+  const { core, stationIntent } = normalizePlaceQuery(q);
+  const qu = q.toUpperCase(), cu = core.toUpperCase();
   const hits = [];
   for (const e of nameIndex) {
     const n = e.name;
+    const bare = n.endsWith('站') ? n.slice(0, -1) : n;
     let score = -1;
     if (n === q) score = 0;
-    else if (n.startsWith(q)) score = 1;
-    else if (n.toUpperCase().startsWith(qu)) score = 1;
-    else if (n.includes(q)) score = 2;
-    if (score >= 0) hits.push({ e, score });
+    else if (core && (n === core || bare === core)) score = 0;
+    else if (n.startsWith(q) || (core && n.startsWith(core))) score = 1;
+    else if (n.toUpperCase().startsWith(qu) ||
+             (core && n.toUpperCase().startsWith(cu))) score = 1;
+    else if (n.includes(q) || (core && core.length >= 2 && n.includes(core)))
+      score = 2;
+    if (score < 0) continue;
+    // Exact station-name matches first; with station intent MTR
+    // stations outrank everything else at the same match level.
+    const stationExact = e.mtr && core && bare === core ? 0 : 1;
+    const kindRank = stationIntent
+      ? (e.mtr ? 0 : e.kind === '車站' ? 1 : 2)
+      : (e.mtr && score === 0 ? 0 : 1);
+    hits.push({ e, score, stationExact, kindRank });
   }
-  hits.sort((a, b) => a.score - b.score || a.e.name.length - b.e.name.length);
+  hits.sort((a, b) => a.stationExact - b.stationExact ||
+    a.score - b.score || a.kindRank - b.kindRank ||
+    a.e.name.length - b.e.name.length);
   const seen = new Set(), out = [];
   for (const h of hits) {
     if (seen.has(h.e.name)) continue;
@@ -358,12 +419,16 @@ function parseAls(json, query) {
     });
   }
   out.sort((a, b) => b.quality - a.quality || b.score - a.score);
-  const seen = new Set(), deduped = [];
+  const deduped = [];
   for (const cand of out) {
-    const key = cand.name + '|' + cand.district + '|' +
-      Math.round(cand.lat / 0.003) + ',' + Math.round(cand.lng / 0.003);
-    if (seen.has(key)) continue;
-    seen.add(key); deduped.push(cand);
+    // Same name + district and (same street address or nearby
+    // coordinates) = same place: estate blocks （田灣邨） and ALS
+    // duplicates （黃大仙上邨垃圾站・黃大仙道8號 twice).
+    if (deduped.some(x => x.name === cand.name &&
+        x.district === cand.district &&
+        ((x.street && x.street === cand.street) ||
+         haversine(x.lat, x.lng, cand.lat, cand.lng) < 350))) continue;
+    deduped.push(cand);
   }
   return deduped.slice(0, 10);
 }
@@ -375,6 +440,15 @@ function pickResolvedPlace(query, localHits, alsCandidates) {
   const local = localHits || [];
   const exactLocal = local.find(h => h.name === q);
   if (exactLocal) return { place: exactLocal };
+  // 「黃大仙地鐵」/「長沙灣站」: an exact MTR station match beats
+  // any ALS building result, no choices prompt.
+  const { core, stationIntent } = normalizePlaceQuery(q);
+  if (core) {
+    const station = local.find(h => h.mtr &&
+      (h.name === core || h.name === core + '站'));
+    if (station && (stationIntent || q === station.name))
+      return { place: station };
+  }
   const cands = alsCandidates || [];
   if (cands.length) {
     const top = cands[0];
@@ -405,21 +479,35 @@ function pickResolvedPlace(query, localHits, alsCandidates) {
     if (choices.length) return { choices };
   }
   const hit = local[0];
-  if (hit && (hit.name.startsWith(q) || q.startsWith(hit.name)))
+  if (hit && (hit.name.startsWith(q) || q.startsWith(hit.name) ||
+      (core && (hit.name === core || hit.name === core + '站' ||
+        hit.name.startsWith(core)))))
     return { place: hit };
   return { none: true };
 }
 function mergeSuggestions(localHits, remoteHits, query, limit) {
   const q = (query || '').trim();
-  const all = (localHits || []).map(e => ({ ...e, sub: e.sub || e.kind }))
-    .concat(remoteHits || []);
+  const { core, stationIntent } = normalizePlaceQuery(q);
+  const local = (localHits || []).map(e => ({ ...e, sub: e.sub || e.kind }));
+  let remote = remoteHits || [];
+  // Clear station intent with an exact station hit: ALS buildings
+  // （垃圾站／大廈） are noise — station/stop suggestions only.
+  const stationExact = local.some(e => e.mtr && core &&
+    (e.name === core || e.name === core + '站'));
+  if (stationIntent && stationExact) remote = [];
+  const all = local.concat(remote);
   const out = [];
   for (const e of all) {
     if (out.some(x => x.name === e.name &&
-        haversine(x.lat, x.lng, e.lat, e.lng) < 600)) continue;
+        (haversine(x.lat, x.lng, e.lat, e.lng) < 600 ||
+         (x.sub && e.sub && x.sub === e.sub)))) continue;
     out.push(e);
   }
-  out.sort((a, b) => (b.name === q) - (a.name === q));
+  // Local order is already ranked (stations first); only float an
+  // exact-name match to the very top, never let ALS jump the queue.
+  const exactIdx = out.findIndex(e => e.name === q ||
+    (core && e.mtr && e.name === core + '站'));
+  if (exactIdx > 0) out.unshift(out.splice(exactIdx, 1)[0]);
   return out.slice(0, limit || 10);
 }
 
@@ -1503,6 +1591,56 @@ function sortOptions(options, sortMode, fareType) {
   return arr;
 }
 
+/* ---------- journey mode diversity / preference (pure) ----------
+   米：搜尋黃大仙，下面冇地鐵線揀。Guarantee a reasonable
+   MTR-including option is visible and let the user re-rank by
+   mode preference without re-searching. */
+const optionHasMtr = o => o.legs.some(l => routeMode(l.route) === 3);
+const JOURNEY_MODE_PREFS = [
+  { key: 'all', name: '全部' },
+  { key: 'mtr', name: '🚇 港鐵優先' },
+  { key: 'road', name: '🚌 巴士／小巴優先' }
+];
+function applyModePref(sorted, pref) {
+  if (pref !== 'mtr' && pref !== 'road') return [...sorted];
+  const want = pref === 'mtr';
+  return [...sorted.filter(o => optionHasMtr(o) === want),
+          ...sorted.filter(o => optionHasMtr(o) !== want)];
+}
+/* Top-`limit` display list; if none includes MTR but the pool has
+   one within +20 min of the fastest, swap it in (labelled). */
+function ensureMtrOption(sorted, limit) {
+  const shown = sorted.slice(0, limit);
+  if (!shown.length || shown.some(optionHasMtr)) return shown;
+  const fastest = Math.min(...sorted.map(o => o.total));
+  const mtr = sorted.find(o => optionHasMtr(o) &&
+    o.total <= fastest + 20);
+  if (!mtr) return shown;
+  mtr._mtrPick = true;
+  if (shown.length < limit) shown.push(mtr);
+  else shown[shown.length - 1] = mtr;
+  return shown;
+}
+/* Planner pool with diversity: main pool + MTR-only pool merged,
+   so a pure-MTR journey （長沙灣站荃灣綫→太子轉觀塘綫→黃大仙站）
+   is always in the pool when one exists, even if slower buses
+   crowd the top results. */
+function planJourneyDiverse(origin, dest, modes, opts) {
+  const main = planJourney(origin, dest, modes, opts);
+  if (!modes || !modes.has(3) || modes.size < 2) return main;
+  const mtrOnly = planJourney(origin, dest, new Set([3]),
+    { ...(opts || {}), maxResults: 6 });
+  if (!mtrOnly.length) return main;
+  const keyOf = o => o.legs.map(l => routeMode(l.route) + '|' +
+    routeCode(l.route) + '|' + stopName(l.boardStop) + '|' +
+    stopName(l.alightStop)).join('>');
+  const seen = new Set(main.map(keyOf));
+  const out = [...main];
+  for (const o of mtrOnly)
+    if (!seen.has(keyOf(o))) { seen.add(keyOf(o)); out.push(o); }
+  return out;
+}
+
 /* ---------- saved places / recents / favourite journeys (pure) ---------- */
 function addRecent(list, entry, max) {
   const key = entry.from.name + '→' + entry.to.name;
@@ -2079,6 +2217,8 @@ if (typeof module !== 'undefined' && module.exports) {
     etaUrl, parseEta, parseWeather, haversine, favKey, legDetailTarget,
     nearestStopPosOnRoute, distText,
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
+    normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
+    planJourneyDiverse, JOURNEY_MODE_PREFS,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -2231,6 +2371,7 @@ const state = {
   weather: null,
   // v2.0
   sortMode: store.get('sortMode') || 'fast',
+  jModePref: store.get('jModePref') || 'all', // all | mtr | road
   fareType: store.get('fareType') || 'adult',
   leadMin: Number(store.get('leadMin')) || 10,
   savedPlaces: storeJson('savedPlaces', {}),   // {home:{name,lat,lng}, work:{...}}
@@ -2389,6 +2530,11 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
       : '') +
     hits.map((h, i) =>
       '<div data-i="' + i + '">' + esc(h.name) +
+      (h.mtr && h.lines && h.lines.length
+        ? h.lines.map(line =>
+            '<span class="suggest-badge"' + badgeStyleFor(3, line) + '>' +
+            esc(line) + '</span>').join('')
+        : '') +
       '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('');
   box.classList.remove('hidden');
   const clearBtn = box.querySelector('.suggest-clear');
@@ -2441,7 +2587,12 @@ function attachSuggest(input, box, onPick, opts) {
   const mergeWithHistory = (q, suggestions) => {
     const hist = historyHits(q);
     if (!hist.length) return suggestions;
-    const out = [...hist];
+    // An exact MTR station match （黃大仙地鐵 -> 黃大仙站） stays on
+    // top, ahead of history and ALS buildings.
+    const { core } = normalizePlaceQuery(q);
+    const stationTop = suggestions.length && suggestions[0].mtr && core &&
+      (suggestions[0].name === core || suggestions[0].name === core + '站');
+    const out = stationTop ? [suggestions[0], ...hist] : [...hist];
     for (const s of suggestions) {
       if (out.some(x => x.name === s.name &&
           haversine(x.lat, x.lng, s.lat, s.lng) < 600)) continue;
@@ -2504,6 +2655,10 @@ async function resolveField(input, selected) {
   if (!q) return { none: true, empty: true, query: q };
   const local = suggestPlaces(q, 8);
   if (local.some(h => h.name === q)) return { place: local.find(h => h.name === q) };
+  const { core, stationIntent } = normalizePlaceQuery(q);
+  const station = core && local.find(h => h.mtr &&
+    (h.name === core || h.name === core + '站'));
+  if (station && stationIntent) return { place: station };
   const als = await alsLookup(q);
   const decision = pickResolvedPlace(q, local, als.candidates);
   decision.query = q;
@@ -2893,13 +3048,32 @@ function inlineJourneyKey() {
           state.lastGps.lat.toFixed(4), state.lastGps.lng.toFixed(4),
           state.sortMode, state.fareType].join('|');
 }
+function modePrefChipsHtml() {
+  return '<div class="seg seg-wide j-mode-pref" role="group" ' +
+    'aria-label="交通工具偏好">' +
+    JOURNEY_MODE_PREFS.map(p =>
+      '<button type="button" data-mode-pref="' + p.key + '"' +
+      (state.jModePref === p.key ? ' class="on"' : '') + '>' +
+      esc(p.name) + '</button>').join('') + '</div>';
+}
+function wireModePrefChips(box, rerender) {
+  box.querySelectorAll('[data-mode-pref]').forEach(b =>
+    b.addEventListener('click', () => {
+      if (state.jModePref === b.dataset.modePref) return;
+      state.jModePref = b.dataset.modePref;
+      store.set('jModePref', state.jModePref);
+      rerender();
+    }));
+}
+const mtrTagHtml = o => optionHasMtr(o)
+  ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
 function inlineJourneyCardHtml(o, to) {
   o._fare = optionFare(o, state.fareType);
   o._disruption = optionDisruption(o, state.disruptions);
   o.disruptionSeverity = o._disruption.severity;
   return '<div class="result-card static inline-journey-card">' +
     '<div class="j-total"><span>' +
-    (o.legs.length === 1 ? '直達' : '轉一次車') +
+    (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米</span>' +
     '<span class="mins">約 ' + Math.round(o.total) + ' 分鐘</span></div>' +
     fareLineHtml(o) + disruptionHtml(o) +
@@ -2954,21 +3128,37 @@ function updateInlineJourney() {
                  lng: state.lastGps.lng };
   const to = { name: state.centre.label || '目的地',
                lat: state.centre.lat, lng: state.centre.lng };
-  // All modes/lines, whatever the nearby filter chips say.
-  const options = sortOptions(
-    planJourney(from, to, new Set([0, 1, 2, 3]), { maxResults: 30 }),
-    state.sortMode, state.fareType).slice(0, 3);
-  state.inlineJourney = { key, options, from, to, etaAt: Date.now() };
+  // All modes/lines, whatever the nearby filter chips say; pool
+  // includes pure-MTR journeys so 港鐵搭法 is always choosable.
+  const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3]),
+    { maxResults: 30 });
+  state.inlineJourney = { key, pool, options: [], from, to,
+                          etaAt: Date.now() };
+  renderInlineJourneyBox();
+}
+function renderInlineJourneyBox() {
+  const box = $('#nearby-journey');
+  const cached = state.inlineJourney;
+  if (!box || !cached) return;
+  const { pool, to } = cached;
+  const sorted = applyModePref(
+    sortOptions(pool, state.sortMode, state.fareType), state.jModePref);
+  const options = state.jModePref === 'all'
+    ? ensureMtrOption(sorted, 3) : sorted.slice(0, 3);
+  cached.options = options;
+  cached.etaAt = Date.now();
   box.innerHTML =
     '<h2 class="inline-journey-head">🧭 由我而家位置去「' + esc(to.name) +
     '」</h2>' +
     '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
     '時間係估計，等車時間係即時。</p>' +
+    modePrefChipsHtml() +
     (options.length
       ? options.map(o => inlineJourneyCardHtml(o, to)).join('')
       : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
     '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
     '<h2 class="inline-journey-head">📍 「' + esc(to.name) + '」附近嘅車</h2>';
+  wireModePrefChips(box, renderInlineJourneyBox);
   const all = box.querySelector('#btn-inline-all');
   if (all) all.addEventListener('click', () => planJourneyToPlace(to));
   if (options.length) refreshInlineJourneyEtas(box, options);
@@ -3175,7 +3365,7 @@ async function renderJourney() {
   state.jSearched = true;
   status.textContent = '計緊搭法…';
   await new Promise(r => setTimeout(r, 30));
-  const options = planJourney(from, to, state.modes.journey,
+  const options = planJourneyDiverse(from, to, state.modes.journey,
     timed ? { timed, maxResults: 30 } : { maxResults: 30 });
   if (!options.length) {
     status.textContent = '';
@@ -3253,11 +3443,14 @@ function renderJourneyResults() {
     o._disruption = optionDisruption(o, state.disruptions);
     o.disruptionSeverity = o._disruption.severity;
   });
-  const sorted = sortOptions(options, state.sortMode, state.fareType)
-    .slice(0, 12);
+  const ranked = applyModePref(
+    sortOptions(options, state.sortMode, state.fareType), state.jModePref);
+  const sorted = state.jModePref === 'all'
+    ? ensureMtrOption(ranked, 12) : ranked.slice(0, 12);
   state.jShown = sorted;
   const sortName = (SORT_MODES.find(m => m.key === state.sortMode) || {}).name;
   box.innerHTML =
+    modePrefChipsHtml() +
     '<p class="hint" style="margin:2px 2px 10px">按「' + esc(sortName) +
     '」排序，顯示 ' + sorted.length + ' 個搭法' +
     (state.sortMode === 'cheap'
@@ -3268,7 +3461,7 @@ function renderJourneyResults() {
     sorted.map((o, idx) =>
     '<div class="result-card static">' +
     '<div class="j-total"><span>' +
-    (o.legs.length === 1 ? '直達' : '轉一次車') +
+    (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
     (timed && timed.mode === 'arrive'
       ? '<br>最遲約 ' + clockText(o.departMs) + ' 出發 · 約 ' +
@@ -3306,6 +3499,7 @@ function renderJourneyResults() {
     '" style="align-self:center">Google 地圖睇成程 ›</a></div>' +
     '<p class="hint" data-opt-note="' + idx + '"></p></div>'
   ).join('');
+  wireModePrefChips(box, renderJourneyResults);
   const note = (idx, text) => {
     const el = box.querySelector('[data-opt-note="' + idx + '"]');
     if (el) el.textContent = text;
@@ -4393,7 +4587,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.9-web.1' +
+    foot.textContent = '香港交通網站版 v2.10-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4982,7 +5176,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.9-web.1';
+    supportVer.textContent = '香港交通網站版 v2.10-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
