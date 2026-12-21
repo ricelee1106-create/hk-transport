@@ -3199,6 +3199,28 @@ const I18N_PHRASES = [
    phrase matching, so a shorter street name inside a longer one
    （山道 Hill Road inside 青山道） can never cut it apart. Unknown
    street+number addresses pass through whole, untranslated. */
+
+const I18N_PHRASES_V244 = [
+['⭐ 我嘅常用','⭐ 我的常用','⭐ My usual'],
+['常用路線下一班','常用路线下一班','Next departures on favourite routes'],
+['未有收藏路線：去「附近」或者「查路線」㩒 ☆ 收藏常用車，之後一開網站就喺度睇到下一班。','未有收藏路线：去「附近」或者「查路线」点击 ☆ 收藏常用车，之后一开网站就在这里看到下一班。','No favourite routes yet: tap ☆ in Nearby or Routes to save your usual buses, then see their next departures here as soon as you open the site.'],
+['去收藏常用車','去收藏常用车','Add favourite routes'],
+['📣 分享俾朋友','📣 分享给朋友','📣 Share with friends'],
+['覺得好用，分享俾朋友一齊查車：一個網站查齊九巴、城巴、港鐵同綠色小巴，免費、唔使登入、冇廣告。','觉得好用，分享给朋友一起查车：一个网站查齐九巴、城巴、港铁和绿色小巴，免费、不用登录、没有广告。','If this helps, share it with friends: one site for KMB, Citybus, MTR and green minibuses — free, no login, no ads.'],
+['已複製分享文字，可以貼去 WhatsApp 俾朋友。','已复制分享文字，可以粘贴到 WhatsApp 给朋友。','Share text copied — paste it into WhatsApp for your friends.'],
+['🆕 最近更新','🆕 最近更新','🆕 Recent updates'],
+['🧭 搵替代搭法','🧭 找替代路线','🧭 Find an alternative journey'],
+['⚠️ 嚴重服務／天氣提示','⚠️ 严重服务／天气提示','⚠️ Major service / weather alert'],
+['資料來源','资料来源','Source'],
+['呢個站所有路線','这个站所有路线','All routes at this stop'],
+['㩒路線睇全線等車時間','点击路线看全线等车时间','Tap a route for waiting times at every stop'],
+['車站頁','车站页','Station page'],
+['睇呢個站所有車','看这个站所有车','See all routes at this stop'],
+['暫時冇路線資料','暂时没有路线资料','No route data for this stop'],
+['屋企／公司快捷搭法','家里／公司快捷路线','Home / work shortcuts'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V244);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -3771,7 +3793,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.43';
+const APP_VERSION = '2.44';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3812,6 +3834,81 @@ function googleTransitUrl(from, to, option) {
     url += '&waypoints=' + encodeURIComponent(pts.join('|'));
   return url;
 }
+/* v2.44 pure helpers */
+const SHARE_APP_URL = 'https://ricelee1106-create.github.io/hk-transport/';
+function shareAppText(lang) {
+  lang = lang || (typeof curLang === 'function' ? curLang() : 'tc');
+  if (lang === 'en')
+    return '🚌 HK Transport — one site for KMB, Citybus, MTR and green minibuses: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
+      SHARE_APP_URL + '\nMade by an ordinary Hong Konger for everyone.';
+  if (lang === 'sc')
+    return '🚌 香港交通 — 一个网站查齐九巴、城巴、港铁和绿色小巴：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
+      SHARE_APP_URL + '\n由一个普通香港人自己研发，方便大众的交通网站。';
+  return '🚌 香港交通 — 一個網站查齊九巴、城巴、港鐵同綠色小巴：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
+    SHARE_APP_URL + '\n由一個普通香港人自己研發，方便大眾嘅交通網站。';
+}
+function severeWeatherItems(weather) {
+  const names = ((weather && weather.warnings) || []).map(w => w.name || '');
+  return names.filter(n =>
+    /八號|九號|十號|黑色暴雨|紅色暴雨|山泥傾瀉|海嘯|強烈季候風/.test(n) &&
+    !/一號|三號/.test(n));
+}
+function searchStations(query, modes, limit) {
+  const q = (query || '').trim();
+  if (q.length < 2 || !DATA) return [];
+  const byKey = new Map();
+  DATA.stops.forEach((s, i) => {
+    if (!s[2] || !s[2].includes(q)) return;
+    if (modes && !modes.has(s[0])) return;
+    const key = s[0] + '|' + s[2];
+    const cur = byKey.get(key);
+    const routeCount = (stopRoutes[i] || []).length;
+    if (!cur || routeCount > cur.routes)
+      byKey.set(key, { stop: i, name: s[2], mode: s[0],
+        routes: routeCount, exact: s[2] === q });
+  });
+  return [...byKey.values()]
+    .sort((a, b) => (b.exact - a.exact) || b.routes - a.routes)
+    .slice(0, limit || 6);
+}
+function stationRouteList(stopIdx) {
+  const name = stopName(stopIdx), mode = stopMode(stopIdx);
+  const stopIdxs = mode === 3
+    ? DATA.stops.map((s, i) => i).filter(i =>
+        DATA.stops[i][0] === 3 && DATA.stops[i][2] === name)
+    : [stopIdx];
+  const seen = new Set(), out = [];
+  stopIdxs.forEach(si => {
+    (stopRoutes[si] || []).forEach(([r, pos]) => {
+      if (pos >= routeStops(r).length - 1 && routeStops(r).length > 1)
+        return; // terminus arrival only
+      const key = r + ':' + pos;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ route: r, stop: si, pos });
+    });
+  });
+  out.sort((a, b) => routeMode(a.route) - routeMode(b.route) ||
+    String(routeCode(a.route)).localeCompare(
+      String(routeCode(b.route)), 'en', { numeric: true }));
+  return out;
+}
+const CHANGELOG = [
+  ['v2.44', '首頁「我嘅常用」一開即見收藏車下一班；一㩒分享俾朋友；事故／打風醒目提示加替代搭法；車站頁睇晒一個站所有車；開站速度優化；新增最近更新頁。',
+    '首页「我的常用」一开即见收藏车下一班；一键分享给朋友；事故／台风醒目提示加替代路线；车站页看齐一个站所有车；开站速度优化；新增最近更新页。',
+    'Home “My usual” next departures, one-tap sharing, major incident/typhoon alerts with alternatives, station pages, faster loading, and this changelog.'],
+  ['v2.43', '查路線提示排版整齊兩行。', '查路线提示排版整齐两行。', 'Tidier route-search hint layout.'],
+  ['v2.42', '查路線例子改為 1、6、40、68X，港九新界各站名或總站名搜尋。', '查路线例子改为 1、6、40、68X，港九新界各站名或总站名搜索。', 'Route-search examples updated.'],
+  ['v2.41', '去邊度版面簡潔化，最近搜尋最多 4 個。', '去哪里版面简洁化，最近搜索最多 4 个。', 'Simpler Journey page; recent searches capped at 4.'],
+  ['v2.40', '九巴／城巴／小巴／港鐵掣搬到「搜尋搭法」上面。', '九巴／城巴／小巴／港铁按钮搬到「搜索路线」上面。', 'Mode toggles moved above the search button.'],
+  ['v2.39', '起點／目的地／出發時間／優先標籤放大突出。', '起点／目的地／出发时间／优先标签放大突出。', 'Bigger, clearer form labels.'],
+  ['v2.38', '介面主題三組各 6 款，共 18 款，新增動物同場景主題。', '界面主题三组各 6 款，共 18 款，新增动物和场景主题。', '18 themes in three groups of six.'],
+  ['v2.36', '新增貓咪日常、狗狗散步動物主題。', '新增猫咪日常、狗狗散步动物主题。', 'Cat and dog animal themes.'],
+  ['v2.34', '行程編號步驟時間線，路面交通改為參考資料，Google 地圖連結加上下車站。', '行程编号步骤时间线，路面交通改为参考资料，Google 地图链接加上下车站。', 'Numbered journey steps and better Google Maps links.'],
+  ['v2.31–2.33', '繁體／簡體／英文全介面統一，站名同地址用官方譯名。', '繁体／简体／英文全界面统一，站名和地址用官方译名。', 'Full Traditional / Simplified / English interface with official names.'],
+  ['v2.28–2.30', '附近偵測位置後搜尋目的地，即刻列出唔同交通搭法。', '附近定位后搜索目的地，即刻列出不同交通路线。', 'Nearby: locate, search a destination, see transport options.']
+];
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
@@ -3841,6 +3938,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
+    searchStations, stationRouteList, shareAppText, severeWeatherItems, CHANGELOG,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -3956,7 +4054,8 @@ const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
   ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
   ['Android App', 'apk'], ['支持小弟', 'support'],
-  ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback']
+  ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback'],
+  ['分享俾朋友', 'share'], ['最近更新', 'changelog']
 ];
 function settingsSummary(key) {
   try {
@@ -3992,6 +4091,8 @@ function settingsSummary(key) {
     if (key === 'terms') return '資料來源 · 私隱';
     if (key === 'feedback') return '話俾開發者知';
     if (key === 'lang') return (LANGS.find(x => x.key === curLang()) || {}).name || '';
+    if (key === 'share') return '一㩒轉發';
+    if (key === 'changelog') return 'v' + APP_VERSION;
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -4177,7 +4278,8 @@ const state = {
   jMapSel: 0,
   jMapCollapsed: store.get('jMapCollapsed') === '1',
   festivalText: '', festivalMs: null,
-  weatherMainHtml: '', weatherShortHtml: ''
+  weatherMainHtml: '', weatherShortHtml: '',
+  stationStop: null, stationTimer: null, homeCommonTimer: null
 };
 /* First run with place history: seed it from what the user already
    has on this device (recent journeys, home/work, remembered manual
@@ -4295,6 +4397,7 @@ document.addEventListener('click', e => {
     star.classList.toggle('on');
     star.textContent = star.classList.contains('on') ? '★' : '☆';
     if (state.tab === 'favs') renderFavs();
+    if (typeof renderHomeCommon === 'function') renderHomeCommon();
     return;
   }
   const opener = e.target.closest('[data-open-route]');
@@ -5154,6 +5257,8 @@ function initJourneyMap(panelId, option, from, to) {
     const el = document.getElementById(panelId + '-map');
     if (!el || el.classList.contains('hidden')) return;
     if (typeof L === 'undefined') {
+      if (typeof ensureLeaflet === 'function')
+        ensureLeaflet().then(() => initJourneyMap(panelId, option, from, to));
       const note = document.getElementById(panelId + '-note');
       if (note) note.textContent =
         '地圖元件載入唔到，下面搭法照樣睇到，或者用 Google 地圖連結。';
@@ -5475,7 +5580,8 @@ async function renderNearby(fetchEtas) {
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
         (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
-        ' · ' + esc(stopName(item.stop)) + '上車 · 步行約 ' +
+        ' · <button type="button" class="stop-name-link" data-open-station="' +
+        item.stop + '">' + esc(stopName(item.stop)) + '</button>上車 · 步行約 ' +
         Math.round(item.dist) + ' 米 ' +
         '<a class="map-link" href="#" data-walk="' + item.stop + '">Google 地圖點行 ›</a>' +
         ' <span class="open-hint">㩒入睇全線等車時間 ›</span></div>' +
@@ -5635,6 +5741,7 @@ function journeyWhenText(ms) {
     holiday + '）' + clockText(ms);
 }
 async function renderJourney() {
+  await ensureJourneyDatasets();
   const status = $('#j-status'), box = $('#j-results');
   status.textContent = '搵緊地點…';
   const qFrom = $('#j-from').value.trim(), qTo = $('#j-to').value.trim();
@@ -6170,6 +6277,14 @@ function openMapOverlay(title, note) {
   $('#map-title').textContent = title;
   $('#map-note').textContent = note || '';
   $('#map-overlay').classList.remove('hidden');
+  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function') {
+    $('#map-note').textContent = '地圖載入緊…';
+    ensureLeaflet().then(() => {
+      if (!$('#map-overlay').classList.contains('hidden'))
+        openMapOverlay(title, note);
+    });
+    return null;
+  }
   const map = ensureMap();
   if (map) {
     state.mapLayer.clearLayers();
@@ -6277,11 +6392,17 @@ function renderRouteSearch() {
     return;
   }
   const results = searchRoutes(q, state.modes.routes, 80);
-  if (!results.length) {
+  const stationHits = searchStations(q, state.modes.routes, 6);
+  if (!results.length && !stationHits.length) {
     box.innerHTML = '<div class="empty">搵唔到相關路線，試吓入少啲字。</div>';
     return;
   }
-  box.innerHTML = results.map(r =>
+  box.innerHTML = stationHits.map(h =>
+    '<div class="result-card station-hit" data-open-station="' + h.stop + '">' +
+    '<div class="rc-top"><span class="badge station-badge">🚏</span>' +
+    '<div class="rc-dest">' + esc(h.name) + '</div></div>' +
+    '<div class="rc-sub">車站頁 · ' + h.routes + ' 條路線 · 睇呢個站所有車 ›</div></div>'
+  ).join('') + results.map(r =>
     '<div class="result-card" data-open-route="' + r +
     '" data-detail-source="routes">' +
     '<div class="rc-top">' + badgeHtml(r) +
@@ -6469,8 +6590,9 @@ function openDetail(routeIdx, opts) {
         '<span class="stop-seq"' +
         badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
         (pos + 1) + '</span>' +
-        '<span class="stop-name">' + esc(stopName(stopIdx)) + tags +
-        '</span>' +
+        '<button type="button" class="stop-name stop-name-link" data-open-station="' +
+        stopIdx + '" title="睇呢個站所有車">' + esc(stopName(stopIdx)) +
+        '</button>' + tags +
         (stopLat(stopIdx) != null
           ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">地圖 ›</a>' : '') +
         starHtml(routeIdx, stopIdx) + '</div>' +
@@ -6706,6 +6828,7 @@ async function loadWeather() {
   state.weatherShortHtml = '🌤 ' +
     (w.temp != null ? '<b>' + w.temp + '°C</b>' : '天氣') + warnHtml;
   renderWeatherStrip();
+  if (typeof renderSevereAlert === 'function') renderSevereAlert();
   const detail = $('#weather-detail');
   detail.innerHTML =
     (w.warnings.length
@@ -6850,20 +6973,24 @@ function renderDisruptionStrip() {
     !d.id.startsWith('td-notice-'));
   if (!items.length) {
     strip.classList.add('hidden');
+    if (typeof renderSevereAlert === 'function') renderSevereAlert();
     return;
   }
   const severe = items.some(d => d.severity >= 2);
   strip.classList.remove('hidden');
   strip.classList.toggle('amber', !severe);
+  strip.classList.toggle('prominent', severe);
   const collapsed = bannerCollapsed('disruption');
   strip.setAttribute('aria-expanded', String(!collapsed));
   strip.innerHTML = '<span class="banner-summary">' +
-    (severe ? '⛔' : '⚠️') + ' 現時有 ' + items.length +
+    (severe ? '⛔ 嚴重服務／交通提示：' : '⚠️') + ' 現時有 ' + items.length +
     ' 則服務／交通提示</span>' + bannerToggleHtml(collapsed) +
     (collapsed ? ''
       : items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
           (d.detail ? '：' + esc(d.detail) : '') +
-          '（' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join(''));
+          '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('') +
+        '<br><button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>');
+  if (typeof renderSevereAlert === 'function') renderSevereAlert();
 }
 
 /* --- 資料自動更新：載入已更新數據／狀態／還原 --- */
@@ -6918,7 +7045,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.43-web.1' +
+    foot.textContent = '香港交通網站版 v2.44-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7581,6 +7708,280 @@ function initV217() {
   renderCommuteCard();
 }
 
+/* ================= v2.44 batch (1,2,5,6,7,8) ================= */
+/* 6. Lazy datasets: initial load is data.js + app.js only.
+   freq/fares/access/traffic/names/exits load at idle; Leaflet
+   loads when a map is opened (or idle). Offline: service worker
+   precaches all files; Android assets are local. */
+const _scriptPromises = {};
+function loadScriptOnce(src) {
+  if (_scriptPromises[src]) return _scriptPromises[src];
+  _scriptPromises[src] = new Promise(resolve => {
+    if (typeof document === 'undefined') { resolve(false); return; }
+    const el = document.createElement('script');
+    el.src = src; el.async = true;
+    const timer = setTimeout(() => resolve(false), 4000);
+    el.onload = () => { clearTimeout(timer); resolve(true); };
+    el.onerror = () => { clearTimeout(timer); resolve(false); };
+    document.head.appendChild(el);
+  });
+  return _scriptPromises[src];
+}
+let _coreDataPromise = null;
+function ensureCoreDatasets() {
+  if (window.FREQ && window.FARES && window.ACCESS &&
+      window.TRAFFIC_SEGMENTS && window.NAMES && window.MTR_EXITS)
+    return Promise.resolve(true);
+  if (_coreDataPromise) return _coreDataPromise;
+  _coreDataPromise = (async () => {
+    const updated = (typeof loadUpdatedDatasets === 'function')
+      ? loadUpdatedDatasets() : {};
+    await Promise.all([
+      window.FREQ ? null : loadScriptOnce('freq.js'),
+      window.FARES ? null : loadScriptOnce('fares.js'),
+      window.ACCESS ? null : loadScriptOnce('access.js'),
+      window.TRAFFIC_SEGMENTS ? null : loadScriptOnce('traffic-segments.js'),
+      window.NAMES ? null : loadScriptOnce('names.js'),
+      window.MTR_EXITS ? null : loadScriptOnce('exits.js')
+    ]);
+    if (!FREQ) initFreq(updated.freq || window.FREQ);
+    if (!FARE_DATA) initFares(updated.fares || window.FARES);
+    if (!ACCESS_DATA) initAccess(window.ACCESS);
+    if (!trafficSegs.length) initTrafficSegments(window.TRAFFIC_SEGMENTS);
+    if (curLang() !== 'tc') translateDom(document.body, curLang());
+    renderDataStatus();
+    return true;
+  })();
+  return _coreDataPromise;
+}
+async function ensureJourneyDatasets() {
+  if (window.FREQ && window.FARES && window.ACCESS &&
+      window.TRAFFIC_SEGMENTS) return true;
+  // Wait at most 1.2s: planner has labelled fallbacks, never hang search.
+  await Promise.race([ensureCoreDatasets(),
+    new Promise(r => setTimeout(r, 1200))]);
+  return true;
+}
+let _leafletPromise = null;
+function ensureLeaflet() {
+  if (typeof L !== 'undefined') return Promise.resolve(true);
+  if (_leafletPromise) return _leafletPromise;
+  _leafletPromise = (async () => {
+    if (!document.querySelector('link[href="leaflet.css"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet'; link.href = 'leaflet.css';
+      document.head.appendChild(link);
+    }
+    return loadScriptOnce('leaflet.js');
+  })();
+  return _leafletPromise;
+}
+
+/* 1. 首頁「我嘅常用」 */
+async function renderHomeCommon() {
+  const box = $('#home-common');
+  if (!box) return;
+  const collapsed = store.get('homeCommonCollapsed') === '1';
+  const sp = state.savedPlaces || {};
+  const favs = (state.favs || []).slice(0, 6);
+  let body = '';
+  if (!collapsed) {
+    body += '<div class="home-common-actions">' +
+      '<button type="button" class="btn small" data-home-go="home">🏠 返屋企' +
+      (sp.home ? '：' + esc(sp.home.name) : '（未設定）') + '</button>' +
+      '<button type="button" class="btn small" data-home-go="work">💼 返工' +
+      (sp.work ? '：' + esc(sp.work.name) : '（未設定）') + '</button></div>';
+    if (favs.length) {
+      body += '<p class="hint home-common-sub">常用路線下一班</p>' +
+        favs.map((f, i) => {
+          const resolved = favKeyIndex.get(f.key);
+          return '<div class="home-common-row"' +
+            (resolved ? ' data-open-route="' + resolved[0] +
+              '" data-board-pos="' + resolved[1] +
+              '" data-detail-source="favs"' : '') + '>' +
+            '<span class="badge ' + MODE_KEYS[f.mode] + '"' +
+            badgeStyleFor(f.mode, f.code) + '>' + esc(f.code) + '</span>' +
+            '<span class="home-common-dest">往 ' + esc(f.dest) +
+            '<span class="sub"> · ' + esc(f.stopName) + '上車</span></span>' +
+            '<span class="eta-row" data-home-eta="' + i + '">' +
+            etaChipsHtml(null) + '</span></div>';
+        }).join('');
+    } else {
+      body += '<p class="hint">未有收藏路線：去「附近」或者「查路線」㩒 ☆ 收藏常用車，之後一開網站就喺度睇到下一班。</p>' +
+        '<div class="btn-row"><button type="button" class="btn small primary" data-home-add-fav>去收藏常用車</button></div>';
+    }
+  }
+  box.innerHTML = '<div class="card home-common-card">' +
+    '<div class="commute-head"><b>⭐ 我嘅常用</b>' +
+    '<button type="button" class="btn small" id="btn-home-common-toggle">' +
+    (collapsed ? '展開 ▸' : '收起 ▴') + '</button></div>' + body + '</div>';
+  const tg = box.querySelector('#btn-home-common-toggle');
+  if (tg) tg.addEventListener('click', () => {
+    store.set('homeCommonCollapsed', collapsed ? '0' : '1');
+    renderHomeCommon();
+  });
+  box.querySelectorAll('[data-home-go]').forEach(b =>
+    b.addEventListener('click', () => goSavedPlace(b.dataset.homeGo)));
+  const addBtn = box.querySelector('[data-home-add-fav]');
+  if (addBtn) addBtn.addEventListener('click', () => switchTab('routes'));
+  if (!collapsed) {
+    favs.forEach(async (f, i) => {
+      const resolved = favKeyIndex.get(f.key);
+      const el = box.querySelector('[data-home-eta="' + i + '"]');
+      if (!el) return;
+      if (!resolved) {
+        el.innerHTML = '<span class="eta-chip none">搵唔返收藏</span>';
+        return;
+      }
+      const [r, pos] = resolved;
+      const etas = await fetchEta(r, routeStops(r)[pos], pos);
+      if (el.isConnected) el.innerHTML = etaChipsHtml(etas || []);
+    });
+  }
+  clearInterval(state.homeCommonTimer);
+  if (!collapsed && favs.length)
+    state.homeCommonTimer = setInterval(() => {
+      if (state.tab === 'journey' && !document.hidden) renderHomeCommon();
+    }, 30000);
+}
+
+/* 2. 一㩒分享俾朋友 */
+async function shareApp() {
+  const text = shareAppText();
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: '香港交通', text, url: SHARE_APP_URL });
+      return;
+    }
+    throw new Error('no share');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toastMsg('已複製分享文字，可以貼去 WhatsApp 俾朋友。');
+    } catch (e2) { toastMsg(text); }
+  }
+}
+
+/* 5. 事故／打風醒目提示 */
+function renderSevereAlert() {
+  const box = $('#severe-alert');
+  if (!box) return;
+  const wx = severeWeatherItems(state.weather);
+  const severe = (state.disruptions || []).filter(d =>
+    d.severity >= 2 && !d.id.startsWith('td-notice-'));
+  if (!wx.length && !severe.length) {
+    box.classList.add('hidden'); box.innerHTML = ''; return;
+  }
+  const lines = [];
+  wx.forEach(n => lines.push('🌪 <b>' + esc(n) + '</b>生效中（資料來源：香港天文台）'));
+  severe.forEach(d => lines.push('⛔ <b>' + esc(d.title) + '</b>' +
+    (d.detail ? '：' + esc(d.detail) : '') +
+    '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）'));
+  box.innerHTML = '<div class="severe-alert-title">⚠️ 嚴重服務／天氣提示</div>' +
+    lines.map(l => '<div>' + l + '</div>').join('') +
+    '<div class="hint">服務可能暫停或者改道，出門前請再核對官方公布。</div>' +
+    '<button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>';
+  box.classList.remove('hidden');
+}
+function openAlternativePlanner() {
+  switchTab('journey');
+  const st = $('#j-status');
+  if (st) st.textContent = '入起點同目的地搜尋替代搭法；受事故影響嘅搭法會標明，嚴重受影響會排後。';
+  const to = $('#j-to');
+  if (to && !to.value) to.focus();
+  window.scrollTo(0, 0);
+}
+
+/* 7. 車站頁 */
+async function loadStationEtas(stopIdx) {
+  const list = stationRouteList(stopIdx).slice(0, 40);
+  list.forEach(async (item, i) => {
+    const etas = await fetchEta(item.route, item.stop, item.pos);
+    if (state.stationStop !== stopIdx) return;
+    const el = document.querySelector('[data-station-eta="' + i + '"]');
+    if (el) el.innerHTML = etaChipsHtml(etas || []);
+  });
+}
+function openStation(stopIdx) {
+  if (stopIdx == null || !DATA.stops[stopIdx]) return;
+  state.stationStop = stopIdx;
+  const list = stationRouteList(stopIdx);
+  $('#station-title').textContent = '🚏 ' + stopName(stopIdx);
+  $('#station-body').innerHTML =
+    '<div class="card"><b>呢個站所有路線</b>' +
+    '<p class="hint" style="margin:4px 0 0">㩒路線睇全線等車時間 · 即時時間 30 秒自動更新</p></div>' +
+    (list.length ? list.slice(0, 40).map((item, i) => {
+      const r = item.route;
+      return '<div class="result-card" data-open-route="' + r +
+        '" data-board-pos="' + item.pos + '" data-detail-source="station">' +
+        '<div class="rc-top">' + badgeHtml(r) +
+        '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
+        starHtml(r, item.stop) + '</div>' +
+        '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+        (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
+        ' · ' + esc(stopName(item.stop)) + '上車</div>' +
+        '<div class="eta-row" data-station-eta="' + i + '">' +
+        etaChipsHtml(null) + '</div></div>';
+    }).join('')
+      : '<div class="empty">暫時冇路線資料</div>');
+  const ov = $('#station-overlay');
+  ov.classList.remove('hidden');
+  ov.scrollTop = 0;
+  loadStationEtas(stopIdx);
+  clearInterval(state.stationTimer);
+  state.stationTimer = setInterval(() => {
+    if (state.stationStop === stopIdx &&
+        !ov.classList.contains('hidden')) loadStationEtas(stopIdx);
+  }, 30000);
+}
+function closeStation() {
+  state.stationStop = null;
+  clearInterval(state.stationTimer);
+  $('#station-overlay').classList.add('hidden');
+}
+
+/* 8. 最近更新 */
+function renderChangelog() {
+  const box = $('#changelog-list');
+  if (!box) return;
+  const idx = curLang() === 'sc' ? 2 : curLang() === 'en' ? 3 : 1;
+  box.innerHTML = CHANGELOG.map(row =>
+    '<div class="changelog-row"><b>' + esc(row[0]) + '</b>' +
+    '<span>' + esc(row[idx]) + '</span></div>').join('');
+}
+
+function initV244() {
+  window.__hk244 = { state, renderSevereAlert, openStation, shareApp };
+  renderHomeCommon();
+  renderChangelog();
+  document.addEventListener('click', e => {
+    const shareBtn = e.target.closest('[data-share-app]');
+    if (shareBtn) { shareApp(); return; }
+    const alertBtn = e.target.closest('[data-alert-plan]');
+    if (alertBtn) {
+      e.preventDefault(); e.stopPropagation();
+      openAlternativePlanner(); return;
+    }
+    const stationBtn = e.target.closest('[data-open-station]');
+    if (stationBtn && !e.target.closest('[data-fav]')) {
+      e.preventDefault(); e.stopPropagation();
+      openStation(Number(stationBtn.dataset.openStation));
+    }
+  });
+  const back = $('#btn-station-back');
+  if (back) back.addEventListener('click', closeStation);
+  const refresh = $('#btn-station-refresh');
+  if (refresh) refresh.addEventListener('click', () => {
+    if (state.stationStop != null) loadStationEtas(state.stationStop);
+  });
+  // Idle-load secondary datasets after first paint.
+  const idle = window.requestIdleCallback ||
+    (fn => setTimeout(fn, 350));
+  idle(() => { ensureCoreDatasets(); });
+  idle(() => { setTimeout(ensureLeaflet, 1500); });
+}
+
 function switchTab(tab) {
   state.tab = tab;
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -7590,12 +7991,17 @@ function switchTab(tab) {
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderSavedPlacesSettings(); renderDataStatus();
+    if (typeof renderChangelog === 'function') renderChangelog();
     updateSettingsSummaries();
   }
   if (tab === 'nearby') { renderCommuteCard(); if (state.centre) renderNearby(true); }
+  if (tab === 'journey' && typeof renderHomeCommon === 'function') renderHomeCommon();
   window.scrollTo(0, 0);
 }
 window.__back = () => {
+  if (!$('#station-overlay').classList.contains('hidden')) {
+    closeStation(); return 'handled';
+  }
   if (!$('#terms-overlay').classList.contains('hidden')) {
     $('#terms-overlay').classList.add('hidden'); return 'handled';
   }
@@ -7629,6 +8035,7 @@ function init() {
   renderDataStatus();
   renderModeChips();
   renderSavedBox();
+  initV244();
   loadDisruptions();
   setInterval(loadDisruptions, 300000);
   armAllWebReminders();
@@ -7995,7 +8402,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.43-web.1';
+    supportVer.textContent = '香港交通網站版 v2.44-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
