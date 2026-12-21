@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.28';
+const APP_VERSION = '2.29';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2691,9 +2691,16 @@ async function alsLookup(query) {
   if (q.length < 2) return { candidates: [] };
   const hit = alsCache.get(q);
   if (hit && Date.now() - hit.at < 600000) return { candidates: hit.candidates };
-  const json = await httpGetJson(alsUrl(q), 600000, {
-    'Accept': 'application/json', 'Accept-Language': 'zh-Hant'
-  }, true); // priority: never stuck behind ETA queue while typing
+  // v2.29: ALS must never hang the 搜尋 button. Suggestion taps
+  // bypass resolveField, so 米 saw taps work but free-text search
+  // show nothing: the ALS await had no timeout and a slow/stuck
+  // bridge callback left doNearbyPlace pending forever. Race it.
+  const json = await Promise.race([
+    httpGetJson(alsUrl(q), 600000, {
+      'Accept': 'application/json', 'Accept-Language': 'zh-Hant'
+    }, true), // priority: never stuck behind ETA queue while typing
+    new Promise(r => setTimeout(() => r(null), 6000))
+  ]);
   if (!json) return { candidates: [], error: true };
   const candidates = parseAls(json, q);
   alsCache.set(q, { at: Date.now(), candidates });
@@ -5458,7 +5465,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.28-web.1' +
+    foot.textContent = '香港交通網站版 v2.29-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6186,7 +6193,19 @@ function init() {
   const doNearbyPlace = async () => {
     const req = ++centreReq;
     const q0 = $('#nearby-place').value.trim();
-    setLocateStatus('搵緊地點…');
+    // v2.29: pressing 搜尋 must behave exactly like picking a
+    // suggestion. Cancel pending suggestion renders (a late ALS
+    // list must not reopen over the journey), close the box and
+    // keyboard so the transport options are visible.
+    const sBox = $('#nearby-suggest');
+    if (sBox._cancelSuggest) sBox._cancelSuggest();
+    sBox.classList.add('hidden');
+    if ($('#nearby-place').blur) $('#nearby-place').blur();
+    if (!q0) {
+      setLocateStatus('請入目的地地點，例：尖沙咀、宏利廣場、旺角站。');
+      return;
+    }
+    setLocateStatus('搵緊「' + q0 + '」…');
     const res = await resolveField($('#nearby-place'), nearbyPicked);
     if (req !== centreReq) return; // user switched centre meanwhile
     if ($('#nearby-place').value.trim() !== q0) {
@@ -6201,7 +6220,8 @@ function init() {
         '「' + res.query + '」有幾個相似地點，請㩒一個：');
       renderSuggestBox($('#nearby-place'), $('#nearby-suggest'), res.choices, h => {
         nearbyPicked = h; applyNearbyPlace(h);
-      });
+        scrollToJourney();
+      }, { force: true });
       return;
     }
     if (!res.place) {
@@ -6211,6 +6231,13 @@ function init() {
     nearbyPicked = res.place;
     $('#nearby-place').value = res.place.name;
     applyNearbyPlace(res.place);
+    scrollToJourney();
+  };
+  const scrollToJourney = () => {
+    const box = $('#nearby-journey');
+    if (box && box.scrollIntoView)
+      setTimeout(() => box.scrollIntoView({ behavior: 'smooth',
+                                            block: 'start' }), 60);
   };
   $('#btn-nearby-place').addEventListener('click', doNearbyPlace);
   $('#nearby-place').addEventListener('keydown', e => {
@@ -6432,7 +6459,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.28-web.1';
+    supportVer.textContent = '香港交通網站版 v2.29-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
