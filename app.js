@@ -2371,6 +2371,722 @@ function t(key, lang) {
   return row[i] || row[0];
 }
 
+/* v2.31 full i18n phrase table: [繁體， 简体， English].
+   Applied to rendered UI text (longest match); place/route/stop
+   proper names are not in this table and stay original. */
+const I18N_PHRASES = [
+['香港交通','香港交通','HK Transport'],
+['九巴 · 城巴 · 港鐵 · 綠色小巴','九巴 · 城巴 · 港铁 · 绿色小巴','KMB · Citybus · MTR · Green minibuses'],
+['九巴／龍運','九巴／龙运','KMB/LWB'],
+['綠色小巴','绿色小巴','Green minibus'],
+['九巴','九巴','KMB'],['城巴','城巴','Citybus'],['港鐵','港铁','MTR'],
+['小巴','小巴','Minibus'],['巴士','巴士','Bus'],
+['東鐵綫','东铁线','East Rail Line'],['觀塘綫','观塘线','Kwun Tong Line'],
+['荃灣綫','荃湾线','Tsuen Wan Line'],['港島綫','港岛线','Island Line'],
+['屯馬綫','屯马线','Tuen Ma Line'],['將軍澳綫','将军澳线','Tseung Kwan O Line'],
+['東涌綫','东涌线','Tung Chung Line'],['機場快綫','机场快线','Airport Express'],
+['迪士尼綫','迪士尼线','Disneyland Resort Line'],['南港島綫','南港岛线','South Island Line'],
+['天氣載入中…','天气载入中…','Loading weather…'],
+['天氣資料暫時攞唔到，㩒詳情再試','天气资料暂时取不到，点击详情再试','Weather unavailable — tap Details to retry'],
+['詳情 ▾','详情 ▾','Details ▾'],['收起詳情 ▴','收起详情 ▴','Hide details ▴'],
+['詳情','详情','Details'],['展開 ▸','展开 ▸','Expand ▸'],['收起 ▴','收起 ▴','Collapse ▴'],
+['展開','展开','Expand'],['收起','收起','Collapse'],
+['搜尋目的地：地點／車站／大廈','搜索目的地：地点／车站／大厦','Search destination: place / station / building'],
+['篩選／睇其他地區附近嘅車','筛选／看其他地区附近的车','Filters / buses near other districts'],
+['點用：先㩒「偵測位置」，再喺上面搜尋目的地，就會列出由你位置去嗰度嘅唔同交通搭法，目的地附近嘅車喺下面。想睇其他地區附近嘅車，㩒下面地區掣轉中心。入過嘅地點會自動記低（只存喺呢部機）；GPS 位置唔會儲存。','用法：先点击「定位」，再在上面搜索目的地，就会列出从你位置到那里的不同交通路线，目的地附近的车在下面。想看其他地区附近的车，点击下面地区按钮切换中心。输入过的地点会自动记录（只存在这部手机）；GPS 位置不会储存。','How to use: tap Locate me first, then search a destination above to see transport options from your location, with buses near the destination below. To browse another district, tap a district below. Entered places are remembered on this device only; your GPS location is never stored.'],
+['300米','300米','300 m'],['500米','500米','500 m'],['800米','800米','800 m'],
+['最近','最近','Nearest'],['最快有車','最快有车','Soonest bus'],
+['🗺 地圖睇附近車站','🗺 地图看附近车站','🗺 Map of nearby stops'],
+['入起點：大廈／屋邨／街道／站名','输入起点：大厦／屋邨／街道／站名','Enter origin: building / estate / street / station'],
+['入目的地：大廈／屋邨／街道／站名','输入目的地：大厦／屋邨／街道／站名','Enter destination: building / estate / street / station'],
+['用我嘅位置','用我的位置','Use my location'],
+['指定時間嘅搭法按班次頻率估計，唔係確實開車時間，亦唔係即時班次；冇行嗰個時間嘅路線唔會顯示。','指定时间的路线按班次频率估计，不是确切开车时间，也不是实时班次；那个时间没有服务的路线不会显示。','Timed journeys are estimated from service frequencies, not exact departure times or live data; routes not running then are hidden.'],
+['入路線編號／站名／總站名，例：1A、旺角、沙田','输入路线编号／站名／总站名，例：1A、旺角、沙田','Enter route no. / stop / terminus, e.g. 1A'],
+['㩒入路線睇沿途每個站嘅即時等候時間。','点击路线看沿途每个站的实时等候时间。','Tap a route to see live waiting times at every stop.'],
+['介面文字切換；站名、路線名同地點名保持原名。','界面文字切换；站名、路线名和地点名保持原名。','Interface language; station, route and place names stay original. '],
+['顯示每日通勤小結（附近頁頂部）','显示每日通勤小结（附近页顶部）','Show daily commute summary (top of Nearby)'],
+['落雨嗰陣推介少步行／港鐵搭法','下雨时推荐少步行／港铁路线','Recommend less-walking / MTR options when raining'],
+['揀你鍾意嘅顏色，即刻生效，選擇會記喺呢部機。港鐵線路顏色同巴士公司徽章唔受主題影響，照跟官方顏色。','选你喜欢的颜色，即时生效，选择会记在这部手机。港铁线路颜色和巴士公司徽章不受主题影响，照跟官方颜色。','Pick a colour — it applies instantly and is remembered on this device. MTR line colours and operator badges always stay official.'],
+['成人八達通','成人八达通','Adult Octopus'],['小童','小童','Child'],
+['長者／合資格 $2','长者／合资格 $2','Elderly / eligible $2'],
+['車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。','车费来源：运输署／港铁公司开放数据（DATA.GOV.HK），按上落车站分段计算。转乘优惠只计港铁公布的港铁↔绿色小巴和指定路线优惠，巴士转巴士优惠没有公开电子资料，未能计入，总车费可能高于实际。没有资料的路线会写「车费资料暂缺」，不会估。','Fares from Transport Department / MTR open data (DATA.GOV.HK), by boarding/alighting section. Only published MTR↔green-minibus and specified interchange discounts are counted; bus-to-bus discounts have no public dataset, so totals may exceed the actual charge. Routes without fare data are labelled, never guessed.'],
+['預設提早幾耐提醒出門','默认提前多久提醒出门','Default leave-home reminder lead time'],
+['通知狀態載入中…','通知状态载入中…','Loading notification status…'],
+['開啟通知權限','开启通知权限','Enable notifications'],
+['開啟準時提醒','开启准时提醒','Enable exact reminders'],
+['落車提醒會喺搭車期間用 GPS（前景服務，通知欄會顯示進行中，可隨時停止）；位置唔會儲存或者傳送。提醒會用少少電，唔用嗰陣唔會追蹤位置。','下车提醒会在乘车期间用 GPS（前景服务，通知栏会显示进行中，可随时停止）；位置不会储存或传送。提醒会用少少电，不用时不会追踪位置。','Get-off reminders use GPS during the ride (foreground service shown in notifications, stop anytime); location is never stored or sent. No tracking when not in use.'],
+['直接喺上面入屋企／公司地點（大廈、屋邨、站名都得），㩒「儲存」就得；附近頁一㩒返屋企／返工即刻出搭法。','直接在上面输入家里／公司地点（大厦、屋邨、站名都可以），点击「储存」即可；附近页一键回家／上班即刻出路线。','Enter home/work above (building, estate or station) and tap Save; one-tap Home/Work on Nearby then shows journeys instantly.'],
+['資料版本載入中…','资料版本载入中…','Loading data version…'],
+['檢查同更新資料','检查和更新资料','Check & update data'],
+['還原內置資料','还原内置资料','Restore built-in data'],
+['取消更新','取消更新','Cancel update'],
+['每星期自動檢查（只喺 Wi-Fi 同開 app 嗰陣，有新資料會提示，唔會靜靜雞下載）','每星期自动检查（只在 Wi-Fi 和开 app 时，有新资料会提示，不会悄悄下载）','Check weekly (Wi-Fi + app open only; prompts before downloading)'],
+['更新直接向官方公開數據下載（九巴／城巴／綠色小巴／港鐵／運輸署），驗證合格先會換，失敗會保留舊資料。路面交通路段幾何唔可以自動更新，會顯示佢嘅日期；綠色小巴用運輸署雙週版資料，可能比營辦商遲一至三星期。','更新直接向官方公开数据下载（九巴／城巴／绿色小巴／港铁／运输署），验证合格才会换，失败会保留旧资料。路面交通路段几何不可以自动更新，会显示它的日期；绿色小巴用运输署双周版资料，可能比营办商迟一至三星期。','Updates download from official open data (KMB/Citybus/green minibus/MTR/TD) and only replace data after validation; failures keep old data. Traffic segment geometry cannot auto-update (its date is shown); green-minibus data is the TD biweekly edition and may lag operators by 1–3 weeks.'],
+['主畫面小工具','主画面小工具','Home-screen widget'],
+['長㩒手機主畫面空白位 → 小工具 → 揀「香港交通收藏」拖出嚟，就會顯示收藏路線下一班車同天氣，每 30 分鐘自動更新，㩒 ↻ 可以即時更新。','长按手机主画面空白处 → 小工具 → 选「香港交通收藏」拖出来，就会显示收藏路线下一班车和天气，每 30 分钟自动更新，点击 ↻ 可以即时更新。','Long-press your home screen → Widgets → drag out “HK Transport Favourites” to see next departures and weather, updated every 30 minutes (tap ↻ to refresh).'],
+['💬 意見收集箱','💬 意见收集箱','💬 Feedback box'],
+['做得好想讚賞、有咩想改善、想要咩新功能，或者發現資料有錯，都歡迎話俾開發者知，一齊令「香港交通」越做越好。','做得好想赞赏、有什么想改善、想要什么新功能，或发现资料有错，都欢迎告诉开发者，一起令「香港交通」越做越好。','Praise, improvements, feature ideas or data errors — tell the developer and help make HK Transport better.'],
+['意見類型','意见类型','Feedback type'],
+['💛 讚賞／鼓勵','💛 赞赏／鼓励','💛 Praise / encouragement'],
+['功能建議','功能建议','Feature suggestion'],['報問題','报问题','Report a problem'],
+['路線資料有錯','路线资料有错','Route data error'],['其他','其他','Other'],
+['意見內容','意见内容','Your feedback'],
+['邊樣功能幫到你？話俾開發者知，等佢知邊度做得好 💛','哪样功能帮到你？告诉开发者，让他知道哪里做得好 💛','Which feature helped you? Tell the developer what works well 💛'],
+['想要咩新功能？點解有用？','想要什么新功能？为什么有用？','What new feature, and why would it help?'],
+['發生咩問題？邊條路線／邊個地點？','发生什么问题？哪条路线／哪个地点？','What went wrong? Which route / place?'],
+['邊條路線／邊個站資料有錯？正確係點？','哪条路线／哪个站资料有错？正确是怎样？','Which route/stop data is wrong? What is correct?'],
+['寫低你嘅意見…','写下你的意见…','Write your feedback…'],
+['聯絡方法（可留空）','联络方法（可留空）','Contact (optional)'],
+['電郵／電話（想開發者覆你先填）','电邮／电话（想开发者回复才填）','Email / phone (only if you want a reply)'],
+['提交會開你嘅電郵 app，㩒傳送就得；意見會 email 俾開發者。聯絡方法可留空，唔填都交到；填咗即係同意開發者用嚟回覆你。','提交会打开你的电邮 app，点击传送即可；意见会 email 给开发者。联络方法可留空，不填也交到；填了即同意开发者用来回复你。','Submitting opens your email app — just tap send. Contact is optional; if given, the developer may reply to it.'],
+['📧 提交意見','📧 提交意见','📧 Send feedback'],
+['複製意見文字','复制意见文字','Copy feedback text'],
+['☕ 支持小弟（官方收款碼）','☕ 支持开发者（官方收款码）','☕ Support the developer (official codes)'],
+['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺 app 入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在 app 里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live inside the app so they cannot be swapped in shared images.'],
+['睇官方收款碼','看官方收款码','View official payment codes'],
+['📜 使用條款及免責聲明','📜 使用条款及免责声明','📜 Terms & disclaimer'],
+['用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。','用之前请看一看：资料来源、估计性质、私隐和随心支持的说法都写在里面。','Please read: data sources, estimates, privacy and voluntary support are explained inside.'],
+['睇使用條款及免責聲明','看使用条款及免责声明','Read terms & disclaimer'],
+['© 2026 香港交通（Lee Rice）版權所有','© 2026 香港交通（Lee Rice）版权所有','© 2026 HK Transport (Lee Rice). All rights reserved'],
+['官方網站：','官方网站：','Official website: '],
+['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','No unauthorised copying, adaptation, impersonation, commercial use or paid resale.'],
+['即時班次：九巴／龍運、城巴、港鐵、綠色小巴公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九巴／龙运、城巴、港铁、绿色小巴公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: KMB/LWB, Citybus, MTR and green-minibus open data; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
+['← 返回','← 返回','← Back'],['地圖','地图','Map'],
+['如果大家覺得個 App 好用，歡迎隨心支持小弟繼續研發更多方便香港人嘅 App，請我飲杯茶、食個包 ☕','如果大家觉得这个 App 好用，欢迎随心支持开发者继续研发更多方便香港人的 App，请我喝杯茶、吃个包 ☕','If this app helps you, voluntary support to keep building useful apps for Hong Kong people is welcome — treat me to tea and a bun ☕'],
+['唔支持都完全冇問題，個 App 照樣免費任用！','不支持也完全没问题，这个 App 照样免费任用！','No support is completely fine — the app stays free to use!'],
+['⚠️ 官方收款人：','⚠️ 官方收款人：','⚠️ Official recipient: '],
+['。掃碼後請核對收款人名稱，唔啱名唔好俾錢。','。扫码后请核对收款人名称，不对名不要付款。','. After scanning, check the recipient name — do not pay if it differs.'],
+['本 App 完全免費，冇收費版／解鎖費；如有人向你收費，即屬假冒。','本 App 完全免费，没有收费版／解锁费；如有人向你收费，即属假冒。','This app is completely free with no paid version or unlock fee; anyone charging you is an impostor.'],
+['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以 app 入面呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以 app 里面这页为准，不要付款给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this page and do not pay anyone else.'],
+['轉數快 FPS','转数快 FPS','FPS'],
+['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP','♥ 由一个普通香港人自己研发，方便大众的交通 APP','♥ Built by an ordinary Hong Kong person, for everyone'],
+['歡迎使用「香港交通」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。','欢迎使用「香港交通」（下称「本 App／网站」）。本 App／网站由一位普通香港市民个人研发，免费给大家查香港公共交通资料。使用本 App／网站，即表示你同意以下条款；如果不同意，请不要使用。','Welcome to HK Transport (the App/Website), built by an ordinary Hong Kong resident to check public transport for free. By using it you agree to these terms; if you do not agree, please do not use it.'],
+['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
+['本 App／網站供個人、非商業用途免費使用。你唔可以將本 App／網站或者入面嘅資料用作收費服務、轉售，或者冒充官方渠道向其他人收費。','本 App／网站供个人、非商业用途免费使用。你不可以将本 App／网站或里面的资料用作收费服务、转售，或冒充官方渠道向其他人收费。','For personal, non-commercial use only. You must not use the App/Website or its data for paid services, resale, or impersonating official channels to charge others.'],
+['2. 資料來源','2. 资料来源','2. Data sources'],
+['路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、港鐵、九巴／龍運、城巴、綠色小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。','路线、车站、实时等候时间、车费、路面交通、天气、地图和地址等资料，来自官方公开数据，包括运输署、港铁、九巴／龙运、城巴、绿色小巴营办商、香港天文台、地政总署（地图）和政府地址搜索服务等，版权属各资料提供者所有。本 App／网站只是将公开资料整理显示，方便大家查阅。','Routes, stops, live waiting times, fares, traffic, weather, maps and addresses come from official open data (Transport Department, MTR, KMB/LWB, Citybus, green-minibus operators, Hong Kong Observatory, Lands Department maps, Address Lookup Service). Copyright belongs to the providers; this app only organises public data for easy checking.'],
+['3. 資料只供參考，唔保證準確','3. 资料只供参考，不保证准确','3. Reference only, no accuracy guarantee'],
+['公開數據可能有延誤、遺漏或者錯誤；顯示嘅等候時間、行程時間、車費、塞車情況、節日加密／通宵班次頻率等，有部分係按班次頻率同一般情況作出嘅估計，唔係營辦商嘅正式承諾。實際班次、收費同服務安排，一律以營辦商同官方最新公布為準。出門搭車前，特別係趕時間、尾班車或者節日特別安排，請再核對官方消息。','公开数据可能有延误、遗漏或错误；显示的等候时间、行程时间、车费、塞车情况、节日加密／通宵班次频率等，有部分是按班次频率和一般情况作出的估计，不是营办商的正式承诺。实际班次、收费和服务安排，一律以营办商和官方最新公布为准。出门乘车前，特别是赶时间、末班车或节日特别安排，请再核对官方消息。','Open data may be delayed, incomplete or wrong. Waiting/journey times, fares, congestion and festival/overnight frequencies are partly estimates, not operator commitments. Actual services and fares follow operators’ latest announcements — check official sources for tight connections, last services and festival arrangements.'],
+['4. 同營辦商／政府冇關','4. 与营办商／政府无关','4. No affiliation'],
+['本 App／網站係個人作品，同港鐵、九巴、城巴、小巴營辦商、運輸署或者香港政府冇任何從屬、合作或者背書關係。各公司名稱、路線名稱同標誌，版權屬其擁有人所有，提及只係為咗識別路線同服務。','本 App／网站是个人作品，与港铁、九巴、城巴、小巴营办商、运输署或香港政府没有任何从属、合作或背书关系。各公司名称、路线名称和标志，版权属其拥人所有，提及只是为了识别路线和服务。','A personal project with no affiliation, partnership or endorsement from MTR, KMB, Citybus, minibus operators, the Transport Department or the Hong Kong Government. Company/route names and marks belong to their owners and are mentioned only to identify services.'],
+['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
+['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
+['6. 私隱','6. 私隐','6. Privacy'],
+['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、常用地點、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、常用地点、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved places, history and settings stay on your device and can be cleared anytime. No login, no ad tracking.'],
+['7. 隨心支持','7. 随心支持','7. Voluntary support'],
+['如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 ','如果你觉得好用，可以随心支持开发者，请他喝杯茶、吃个包。支持是自愿的，不是购买产品或服务，也不是慈善捐款，不会换取任何权益、功能或优先服务，一般也不设退款。不支持完全没问题，本 App／网站照样免费任用。付款之前，请核对收款人是 ','If it helps, you may voluntarily support the developer (tea and a bun). Support is not a purchase or charity donation, buys no rights/features/priority, and is generally non-refundable. Not supporting is fine — it stays free. Before paying, check the recipient is '],
+['，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。','，不对名不要付款；官方收款码以本 App／网站「设置」里面的官方支持页为准。',' — do not pay a different name; official codes are on the support page in Settings.'],
+['8. 版權、知識產權同唔好冒充','8. 版权、知识产权和不要冒充','8. Copyright & no impersonation'],
+['「香港交通」名稱、標誌、本 App／網站嘅程式碼、版面設計同原創內容，版權屬開發者 Lee Rice 所有，受香港版權法例保護。','「香港交通」名称、标志、本 App／网站的程序码、版面设计和原创内容，版权属开发者 Lee Rice 所有，受香港版权法例保护。','The HK Transport name, logo, code, design and original content belong to developer Lee Rice under Hong Kong copyright law.'],
+['未經開發者書面授權，唔可以複製、改作、重新包裝、換名冒充本 App／網站，亦唔可以將佢或者改版用作商業用途、收費服務或者轉售收費。請唔好將改版或者冒充嘅版本當係官方版本散播，更加唔好用嚟向其他人收費或者呃人付款。','未经开发者书面授权，不可以复制、改作、重新包装、换名冒充本 App／网站，也不可以将它或改版用作商业用途、收费服务或转售收费。请不要将改版或冒充的版本当是官方版本散播，更加不要用来向其他人收费或骗人付款。','Without written permission you must not copy, adapt, repackage or rebrand it, or use it/modifications commercially or for paid resale. Do not distribute imitations as official or use them to charge or defraud others.'],
+['要分清楚：路線、班次、車費、天氣等公共交通資料，係嚟自運輸署、港鐵、巴士／小巴營辦商、香港天文台等嘅公開數據，版權屬各營辦商／政府所有，開發者唔會聲稱擁有呢啲資料；其他人用同一啲公開資料整自己嘅工具，唔受呢條限制。受保護嘅係本 App／網站嘅程式碼、設計、名稱同標誌。','要分清楚：路线、班次、车费、天气等公共交通资料，是来自运输署、港铁、巴士／小巴营办商、香港天文台等的公开数据，版权属各营办商／政府所有，开发者不会声称拥有这些资料；其他人用同一批公开资料做自己的工具，不受这条限制。受保护的是本 App／网站的程序码、设计、名称和标志。','To be clear: transport data comes from public open data owned by operators/government; the developer claims no ownership, and others may build their own tools from the same data. What is protected is this app’s code, design, name and logo.'],
+['官方渠道只有：官方網站 ','官方渠道只有：官方网站 ','Official channels only: '],
+[' 同本 App／網站「設定」入面嘅官方支持頁（官方收款人：Lee Rice）。其他網站、App 或者收款碼如果聲稱係「香港交通」官方，唔好輕信，唔好俾錢。',' 和本 App／网站「设置」里面的官方支持页（官方收款人：Lee Rice）。其他网站、App 或收款码如果声称是「香港交通」官方，不要轻信，不要付款。',' and the official support page in Settings (recipient: Lee Rice). Do not trust or pay other sites/apps/codes claiming to be official.'],
+['如果你發現有人抄襲、冒充或者收費轉售本 App／網站，歡迎經官方網站聯絡開發者舉報，開發者保留要求下架同追究嘅權利。','如果你发现有人抄袭、冒充或收费转售本 App／网站，欢迎经官方网站联络开发者举报，开发者保留要求下架和追究的权利。','If you find copying, impersonation or paid resale, please report it via the official website; the developer reserves takedown and legal rights.'],
+['9. 條款更新','9. 条款更新','9. Terms updates'],
+['開發者可以按功能或者資料來源變化，更新呢份條款，更新會跟新版本一齊公布，繼續使用即表示接受更新後嘅條款。','开发者可以按功能或资料来源变化，更新这份条款，更新会跟新版本一起公布，继续使用即表示接受更新后的条款。','Terms may be updated with new versions as features/data change; continued use means acceptance.'],
+['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP。多謝你使用同支持。','♥ 由一个普通香港人自己研发，方便大众的交通 APP。多谢你使用和支持。','♥ Built by an ordinary Hong Kong person, for everyone. Thank you for using and supporting it.'],
+['綠藍','绿蓝','Green-blue'],['深海藍','深海蓝','Deep sea blue'],['櫻花粉','樱花粉','Sakura pink'],
+['活力橙','活力橙','Vivid orange'],['葡萄紫','葡萄紫','Grape purple'],['薄荷綠','薄荷绿','Mint green'],
+['海洋冒險','海洋冒险','Ocean adventure'],['劍士之夜','剑士之夜','Swordsman night'],
+['花生小狗','花生小狗','Peanut pup'],['粉紅蝴蝶結','粉红蝴蝶结','Pink bow'],
+['獵人森林','猎人森林','Hunter forest'],['深色模式','深色模式','Dark mode'],
+['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或搜索目的地，即刻列出从你位置到那里的不同交通。','Tap Locate me for nearby transport, or search a destination for options from your location.'],
+['入路線編號（例：1A、720、44、港島綫站名）或者總站名搜尋。','输入路线编号（例：1A、720、44、港岛线站名）或总站名搜索。','Enter a route number (e.g. 1A, 720, 44), station or terminus.'],
+['呢個範圍內冇站。試吓加大到 800 米，或者揀過第二個地點。','这个范围内没有站。试下加大到 800 米，或选过第二个地点。','No stops in this range. Try 800 m or another place.'],
+['搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。','找不到直达或转一次车的路线，试下点击下面看所有路线或改目的地。','No direct or one-transfer journey found. Try all options below or change destination.'],
+['搵唔到相關路線，試吓入少啲字。','找不到相关路线，试下输入少些字。','No matching routes. Try fewer characters.'],
+['未有收藏。喺「附近」或者路線詳情㩒 ☆，就可以收藏常用路線同車站。','未有收藏。在「附近」或路线详情点击 ☆，就可以收藏常用路线和车站。','No favourites yet. Tap ☆ in Nearby or route details to save routes and stops.'],
+['睇晒所有搭法 ›','看所有路线 ›','See all options ›'],
+['清除記錄','清除记录','Clear history'],
+['🕘 最近入過（只存喺呢部機）','🕘 最近输入过（只存在这部手机）','🕘 Recent (on this device only)'],
+['🕘 最近入過','🕘 最近输入过','🕘 Recent'],
+['路段交通詳情','路段交通详情','Road traffic details'],
+['⚠️ 天氣警告','⚠️ 天气警告','⚠️ Weather warnings'],
+['現時冇警告生效。','现时没有警告生效。','No warnings in force.'],
+['⚠️ 生效中警告','⚠️ 生效中警告','⚠️ Warnings in force'],
+['九天天氣預報','九天天气预报','9-day forecast'],
+['各地氣溫','各地气温','Temperatures by district'],
+['天氣概況','天气概况','Weather summary'],['展望','展望','Outlook'],
+['本港預測','本港预测','Local forecast'],
+['過去一小時各區雨量（毫米）','过去一小时各区雨量（毫米）','Past-hour rainfall by district (mm)'],
+['資料：香港天文台','资料：香港天文台','Source: Hong Kong Observatory'],
+['🎄 聖誕新年港鐵安排','🎄 圣诞新年港铁安排','🎄 Christmas/New Year MTR arrangements'],
+['暫時冇即時班次，等車約 ','暂时没有实时班次，等车约 ','No live times; wait about '],
+['暫時冇即時班次','暂时没有实时班次','No live times'],
+['暫時冇車','暂时没有车','No service now'],
+['路線資料已更新，搵唔返呢個收藏','路线资料已更新，找不到这个收藏','Route data updated; this favourite no longer exists'],
+['載入中…','载入中…','Loading…'],
+['再下一班 ','再下一班 ','Then '],['下一班 ','下一班 ','Next '],
+['呢條路線冇班次資料，用一般估計','这条路线没有班次资料，用一般估计','No timetable data for this route; general estimate'],
+['車費資料暫缺','车费资料暂缺','Fare data unavailable'],
+['睇全線等車時間 ›','看全线等车时间 ›','All stops & waiting times ›'],
+['㩒入睇全線等車時間 ›','点击看全线等车时间 ›','Tap for all stops & waiting times ›'],
+['落車站','下车站','Alighting stop'],['上車站','上车站','Boarding stop'],
+['📍 我附近上車站','📍 我附近上车站','📍 Boarding stop near me'],
+['🚗 攞緊路面交通…','🚗 正在取路面交通…','🚗 Loading road traffic…'],
+['🚗 暫時攞唔到路面交通資料','🚗 暂时取不到路面交通资料','🚗 Road traffic unavailable'],
+['建議用 ','建议用 ',' suggested exit '],
+['出口','出口','exit'],
+['距目的地約 ','距目的地约 ','about '],
+['（出口資料：OpenStreetMap，僅供參考，以站內指示牌為準）','（出口资料：OpenStreetMap，仅供参考，以站内指示牌为准）',' (exit data: OpenStreetMap, reference only — follow station signs)'],
+['有無障礙出入口（港鐵設施資料，唔係升降機即時狀態）；出口位置請跟站內指示牌。','有无障碍出入口（港铁设施资料，不是升降机实时状态）；出口位置请跟站内指示牌。',' has a step-free entrance (MTR facilities data, not live lift status); follow station signs for exits.'],
+['未確認有無障礙出入口，出口位置請跟站內指示牌。','未确认有无障碍出入口，出口位置请跟站内指示牌。',' step-free entrance not confirmed; follow station signs for exits.'],
+['♿ 有港鐵站未確認無障礙通道','♿ 有港铁站未确认无障碍通道','♿ Some MTR stations have unconfirmed step-free access'],
+['♿ 港鐵站有無障礙出入口；巴士／小巴站無障礙資料不詳','♿ 港铁站有无障碍出入口；巴士／小巴站无障碍资料不详','♿ MTR stations step-free; bus/minibus stop access unknown'],
+['♿ 港鐵站有無障礙出入口','♿ 港铁站有无障碍出入口','♿ MTR stations have step-free entrances'],
+['♿ 無障礙資料不詳','♿ 无障碍资料不详','♿ Step-free data unknown'],
+['⚠️ 服務提示','⚠️ 服务提示','⚠️ Service alerts'],
+['⚠️ 請先寫低意見內容，先提交到。','⚠️ 请先写下意见内容，才能提交。','⚠️ Please write your feedback first.'],
+['⚪ 冇車速資料','⚪ 没有车速资料','⚪ No speed data'],
+['⚪ 暫時冇車速資料','⚪ 暂时没有车速资料','⚪ No speed data for now'],
+['⛔ 受事故影響','⛔ 受事故影响','⛔ Affected by incident'],
+['✅ 已儲存','✅ 已储存','✅ Saved'],
+['✅ 暫時冇服務受阻提示','✅ 暂时没有服务受阻提示','✅ No disruption alerts'],
+['。路段配對按車站位置估計，唔係巴士實際行車路線；','。路段配对按车站位置估计，不是巴士实际行车路线；','. Segment matching is estimated from stop locations, not the actual bus path; '],
+['。（未開啟準時提醒，通知可能遲幾分鐘；去「設定」可以開啟）','。（未开启准时提醒，通知可能迟几分钟；去「设置」可以开启）',' (exact reminders off — notifications may be a few minutes late; enable in Settings)'],
+['」上車','」上车','” to board'],['」落車','」下车','” to alight'],
+['」做中心','」做中心','” as centre'],
+['」嘅地址…','」的地址…','” address…'],
+['」嘅搭法暫時顯示唔到，請再試一次。','」的路线暂时显示不到，请再试一次。','” journey cannot be shown right now — please retry.'],
+['」嘅搭法。','」的路线。','” journey.'],
+['」已揀好。㩒下面偵測你而家位置，就會列出唔同交通搭法。','」已选好。点击下面侦测你现在位置，就会列出不同交通路线。','” selected. Tap below to locate you and see transport options.'],
+['」已記住；俾返位置權限再㩒「偵測位置」，就會顯示由你位置去嗰度嘅搭法。','」已记住；给回位置权限再点击「定位」，就会显示从你位置到那里的路线。','” remembered; grant location permission and tap Locate me to see journeys from you.'],
+['」排序，顯示 ','」排序，显示 ','” sorted, showing '],
+['」會全屏提示加震機。','」会全屏提示加震机。','” with full-screen alert and vibration.'],
+['」會震機通知你。通知欄可以隨時停止；位置只會喺提醒期間使用。','」会震机通知你。通知栏可以随时停止；位置只会在提醒期间使用。','” with vibration. Stop anytime from notifications; location used only during the reminder.'],
+['」有幾個相似地點，請㩒一個：','」有几个相似地点，请点击一个：','” has several similar places — tap one:'],
+['」附近嘅車；㩒「返去我而家位置」或者「偵測位置」返去你位置。','」附近的车；点击「回到我现在位置」或「定位」回到你位置。','” nearby transport; tap Back to my location or Locate me to return.'],
+['」附近嘅車','」附近的车','” nearby transport'],
+['」（距你','」（距你','” (' ],['距你','距你','from you '],
+['」，入埋起點再㩒「搜尋搭法」就得。','」，输入起点再点击「搜索路线」即可。','”, enter an origin and tap Search journeys.'],
+['」，試吓加地區或者街道，例：觀塘宏利廣場。','」，试下加地区或街道，例：观塘宏利广场。','” — try adding district/street, e.g. Kwun Tong Manulife Plaza.'],
+['」：下面係由你位置去嗰度嘅唔同交通搭法。','」：下面是从你位置到那里的不同交通路线。','”: transport options from your location are below.'],
+['」；行近窗口再㩒「偵測位置」就會轉返去你嘅位置。','」；走近窗口再点击「定位」就会转回你的位置。','”; move near a window and tap Locate me to return to your position.'],
+['㩒車站睇等車時間。地圖：地政總署。','点击车站看等车时间。地图：地政总署。','Tap a stop for waiting times. Map: Lands Department.'],
+['㩒車站睇路線同等車時間。地圖：地政總署。','点击车站看路线和等车时间。地图：地政总署。','Tap a stop for routes and waiting times. Map: Lands Department.'],
+['上次成功更新：','上次成功更新：','Last successful update: '],
+['下載九巴路線／車站資料…（官方 data.etabus.gov.hk）','下载九巴路线／车站资料…（官方 data.etabus.gov.hk）','Downloading KMB routes/stops… (official data.etabus.gov.hk)'],
+['下載城巴路線車站… ','下载城巴路线车站… ','Downloading Citybus routes/stops… '],
+['下載新車站座標…（城巴 ','下载新车站坐标…（城巴 ','Downloading new stop coordinates… (Citybus '],
+['下面即刻顯示由你位置','下面即刻显示从你位置','Journeys from your location appear below'],
+['中心仍然係「','中心仍然是「','Centre is still “'],
+['主要幹道','主要干道','major roads'],
+['之後班次暫未有資料','之后班次暂未有资料','later departures unavailable'],
+['九巴／龍運車費表','九巴／龙运车费表','KMB/LWB fare table'],
+['城巴車費表','城巴车费表','Citybus fare table'],
+['港鐵車費表','港铁车费表','MTR fare table'],
+['綠色小巴車費表','绿色小巴车费表','Green-minibus fare table'],
+['交通消息','交通消息','traffic news'],
+['今晚尾班車約 ','今晚末班车约 ','Last service tonight about '],
+['例：觀塘宏利廣場、田灣街，或者揀建議入面嘅站名。','例：观塘宏利广场、田湾街，或选建议里面的站名。','E.g. Kwun Tong Manulife Plaza, Tin Wan Street, or pick a suggested station.'],
+['偵測唔到位置（可能室內訊號弱）。試吓行近窗口，或者手動入地點。','侦测不到位置（可能室内讯号弱）。试下走近窗口，或手动输入地点。','Could not locate you (weak indoor signal). Move near a window or enter a place manually.'],
+['偵測唔到位置，請俾位置權限，或者去「去邊度」手動入起點。','侦测不到位置，请给位置权限，或去「去哪里」手动输入起点。','Could not locate you — grant location permission or enter an origin in Journey.'],
+['偵測唔到位置，請再㩒多次「偵測位置」。','侦测不到位置，请再点击「定位」。','Could not locate you — tap Locate me again.'],
+['偵測緊位置…','正在侦测位置…','Locating…'],
+['偵測緊你嘅位置…','正在侦测你的位置…','Locating you…'],
+['入公司地點／大廈／屋邨／站名','输入公司地点／大厦／屋邨／站名','Enter work place / building / estate / station'],
+['入好地點，再儲存。','输入好地点，再储存。','Enter a place, then save.'],
+['入好新地點㩒「搜尋」就會轉過去。','输入新地点点击「搜索」就会转过去。','Enter a new place and tap Search to switch.'],
+['入屋企地點／大廈／屋邨／站名','输入家里地点／大厦／屋邨／站名','Enter home place / building / estate / station'],
+['內置版','内置版','built-in'],
+['全程約 ','全程约 ','Total about '],
+['全部','全部','All'],['公司','公司','Work'],['屋企','家里','Home'],
+['公眾假期清單：更新資料嗰陣會向 1823 攞最新版','公众假期清单：更新资料时会向 1823 取最新版','Public holidays: refreshed from 1823 on data update'],
+['冇探測器嘅街道唔包括。','没有探测器的街道不包括。','Streets without detectors are excluded.'],
+['到 ','到 ','to '],
+['即將到站','即将到站','Arriving'],
+['即時班次同其他搭法：','实时班次和其他路线：','Live times & other options:'],
+['去「設定」可以檢查同更新資料。','去「设置」可以检查和更新资料。','Check/update data in Settings.'],
+['可以喺設定關閉）','可以在设置关闭）','can turn off in Settings)'],
+['呢個時間搵唔到直達或者轉一次車嘅搭法，可能已經收車或者未開車。試吓改第二個時間，','这个时间找不到直达或转一次车的路线，可能已经收车或未开车。试下改第二个时间，','No direct/one-transfer journey at this time — services may have ended or not started. Try another time, '],
+['呢度','这里','here'],
+['呢條路線冇班次頻率資料，估唔到尾班車時間，唔會亂提醒。','这条路线没有班次频率资料，估不到末班车时间，不会乱提醒。','No frequency data for this route, so last-service time cannot be estimated.'],
+['呢部機偵測唔到位置，請手動入地點。','这部手机侦测不到位置，请手动输入地点。','This device cannot locate you; enter a place manually.'],
+['呢部裝置唔支援位置追蹤，開唔到落車提醒。','这部装置不支持位置追踪，开不到下车提醒。','This device does not support location tracking for get-off reminders.'],
+['唔係你所揀時間嘅預測。','不是你所选时间的预测。','not a prediction for your chosen time.'],
+['地圖元件載入唔到，下面搭法照樣睇到，或者用 Google 地圖連結。','地图元件载入不到，下面路线照样看到，或用 Google 地图链接。','Map failed to load; options below still work, or use the Google Maps link.'],
+['地圖元件載入唔到，請用 Google 地圖連結。','地图元件载入不到，请用 Google 地图链接。','Map failed to load; use the Google Maps link.'],
+['地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示。','地图图砖载入不到（可能没有网络），路线和车站标示仍然会显示。','Map tiles failed (maybe offline); route and stops still shown.'],
+['地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示；','地图图砖载入不到（可能没有网络），路线和车站标示仍然会显示；','Map tiles failed (maybe offline); route and stops still shown; '],
+['地點改咗，㩒「儲存」用新地點再試。','地点改了，点击「储存」用新地点再试。','Place changed — tap Save to use the new place.'],
+['地點改咗，㩒「查搭法」用新地點再查。','地点改了，点击「查路线」用新地点再查。','Place changed — tap Plan to search the new place.'],
+['地點，例：宏利廣場、田灣邨、旺角站。','地点，例：宏利广场、田湾邨、旺角站。','place, e.g. Manulife Plaza, Tin Wan Estate, Mong Kok Station.'],
+['定時班次（估計）','定时班次（估计）','Scheduled (estimated)'],
+['寫入新資料…','写入新资料…','Writing new data…'],
+['寫入新資料失敗，舊資料保留。','写入新资料失败，旧资料保留。','Writing new data failed; old data kept.'],
+['就可以更新路線／車站資料（建議用 Wi-Fi）。','就可以更新路线／车站资料（建议用 Wi-Fi）。','to update route/stop data (Wi-Fi recommended).'],
+['就快到','快到了','arriving soon'],
+['就快要出門喇（預計 ','快要出门了（预计 ','Time to leave soon (estimated '],
+['就用到。','就可以用。','to use it.'],
+['尾班車約 ','末班车约 ','Last service about '],
+['尾班車警告','末班车警告','Last-service warning'],
+['已偵測到你嘅位置（誤差約 ','已侦测到你的位置（误差约 ','Located you (accuracy about '],
+['已偵測到你嘅位置','已侦测到你的位置','Located you'],
+['已取消收藏呢個行程。','已取消收藏这个行程。','Journey removed from favourites.'],
+['已取消更新，舊資料保留。','已取消更新，旧资料保留。','Update cancelled; old data kept.'],
+['已填入「','已填入「','Filled in “'],
+['已將「','已将「','Saved “'],
+['已收藏呢個行程，喺上面「常用行程」或者「收藏」分頁一㩒就查到。','已收藏这个行程，在上面「常用行程」或「收藏」分页一键就查到。','Journey saved — find it in Saved journeys above or Favourites.'],
+['已清除','已清除','Cleared'],
+['已複製，貼去電郵寄俾開發者就得。','已复制，粘贴到电邮寄给开发者即可。','Copied — paste into an email to the developer.'],
+['已還原內置資料，重新開 app 就會生效。','已还原内置资料，重新开 app 就会生效。','Built-in data restored; reopen the app to apply.'],
+['已開啟','已开启','On'],['未開啟（提醒可能遲幾分鐘）','未开启（提醒可能迟几分钟）','Off (reminders may be late)'],
+['未開啟','未开启','Off'],
+['我嘅位置','我的位置','My location'],
+['或者用 Google 地圖睇。','或用 Google 地图看。','or view in Google Maps.'],
+['手機定位未開。開返定位，或者手動入地點。','手机定位未开。开回定位，或手动输入地点。','Phone location is off. Turn it on or enter a place manually.'],
+['搜尋地點附近站','搜索地点附近站','Stop near searched place'],
+['搜尋地點','搜索地点','Search place'],
+['搭到總站，','坐到总站，','ride to terminus, '],
+['搵唔到「','找不到「','Could not find “'],
+['搵唔到直達或者轉一次車嘅搭法。試吓揀近啲嘅站名做起點／目的地，','找不到直达或转一次车的路线。试下选近些的站名做起点／目的地，','No direct/one-transfer journey. Try nearer stations as origin/destination, '],
+['搵緊「','正在找「','Searching “'],['搵緊地點…','正在找地点…','Searching places…'],
+['收藏車站','收藏车站','Favourite stop'],
+['收起地圖 ▴','收起地图 ▴','Hide map ▴'],
+['新資料驗證唔合格（','新资料验证不合格（','New data failed validation ('],
+['方向行車時間顯示：約 ','方向行车时间显示：约 ','direction journey time: about '],
+['日（星期','日（星期',' ('],
+['時間係估計，等車時間係即時。','时间是估计，等车时间是实时。','Times estimated; waiting times live.'],
+['時間太接近，嚟唔切提醒喇。','时间太接近，来不及提醒了。','Too soon to set a reminder.'],
+['暫缺','暂缺','unavailable'],
+['更新失敗：','更新失败：','Update failed: '],
+['更新完成：','更新完成：','Update complete: '],
+['最快搭法。','最快路线。','fastest journey.'],
+['最遲約 ','最迟约 ','Latest about '],
+['有官方資料下載唔到，更新取消，舊資料保留。','有官方资料下载不到，更新取消，旧资料保留。','Some official data could not download; update cancelled, old data kept.'],
+['有延誤','有延误','delayed'],
+['有網絡嗰陣重新開地圖就會有底圖。','有网络时重新开地图就会有底图。','Reopen the map when online for the base map.'],
+['服務受阻','服务受阻','disruption'],['服務延誤','服务延误','service delay'],
+['未俾位置權限。可以去手機設定俾返，或者手動入地點。','未给位置权限。可以去手机设置给回，或手动输入地点。','Location permission not granted. Enable it in phone settings or enter a place manually.'],
+['未俾位置權限或者偵測唔到位置，開唔到落車提醒。','未给位置权限或侦测不到位置，开不到下车提醒。','No location permission or fix — get-off reminder cannot start.'],
+['未俾通知權限，提醒唔會響。可以去「設定」開啟通知權限再試。','未给通知权限，提醒不会响。可以去「设置」开启通知权限再试。','Notifications not allowed, so reminders will not sound. Enable in Settings and retry.'],
+['未俾通知權限，落車提醒唔會響。去「設定」開啟通知權限再試。','未给通知权限，下车提醒不会响。去「设置」开启通知权限再试。','Notifications not allowed, so get-off alerts will not sound. Enable in Settings and retry.'],
+['未設定','未设置','Not set'],
+['港鐵即時班次資料','港铁实时班次资料','MTR live train data'],
+['港鐵即時資料顯示','港铁实时资料显示','MTR live data shows'],
+['港鐵服務提示','港铁服务提示','MTR service alert'],
+['港鐵服務狀況頁','港铁服务状况页','MTR service status page'],
+['港鐵服務狀況顯示','港铁服务状况显示','MTR service status shows'],
+['港鐵站','港铁站','MTR station'],
+['特別交通消息','特别交通消息','Special traffic news'],
+['特別班次（服務類型 ','特别班次（服务类型 ','Special service (type '],
+['班次格式不正確','班次格式不正确','Invalid timetable format'],
+['班次覆蓋率太低（','班次覆盖率太低（','Timetable coverage too low ('],
+['班次頻率按路線對應保留，新路線用一般估計並會標明','班次频率按路线对应保留，新路线用一般估计并会标明','Frequencies carried over by route; new routes use labelled general estimates'],
+['班次頻率資料：運輸署 ','班次频率资料：运输署 ','Frequency data: Transport Department '],
+['現時有延誤，行程時間可能耐過估計。','现时有延误，行程时间可能长过估计。','Delays now; journey may take longer than estimated.'],
+['目的地「','目的地「','Destination “'],
+['目的地已填好「','目的地已填好「','Destination set to “'],
+['直達','直达','Direct'],
+['睇緊「','正在看「','Viewing “'],
+['節日加密班次（估計）','节日加密班次（估计）','Festival extra services (estimated)'],
+['紅／黃／綠粗線係即時路面交通路段（運輸署車速，配對為估計）；','红／黄／绿粗线是实时路面交通路段（运输署车速，配对为估计）；','Red/yellow/green lines are live traffic segments (TD speeds, matching estimated); '],
+['綠色小巴路線：運輸署雙週版（可能比營辦商遲一至三星期）；','绿色小巴路线：运输署双周版（可能比营办商迟一至三星期）；','Green-minibus routes: TD biweekly edition (may lag operators 1–3 weeks); '],
+['網站','网站','Website'],
+['缺少某種交通工具資料','缺少某种交通工具资料','Missing a transport mode’s data'],
+['而家冇即時班次，設定唔到提醒。','现在没有实时班次，设置不到提醒。','No live times now, so no reminder can be set.'],
+['而家冇網絡，更新唔到。舊資料會保留。','现在没有网络，更新不到。旧资料会保留。','Offline — cannot update. Old data kept.'],
+['而家連唔到地址搜尋（可能冇網絡），搵唔到「','现在连不到地址搜索（可能没有网络），找不到「','Cannot reach address search (maybe offline); could not find “'],
+['而家連唔到地址搜尋，試吓入站名／地區，例：尖沙咀、旺角站。','现在连不到地址搜索，试下输入站名／地区，例：尖沙咀、旺角站。','Cannot reach address search — try a station/district, e.g. Tsim Sha Tsui, Mong Kok Station.'],
+['聖誕期間香港站頭班車提早05:35（港鐵公布）','圣诞期间香港站头班车提早05:35（港铁公布）','Christmas: first Airport Express from Hong Kong Station 05:35 (MTR)'],
+['落車提醒已開啟（網頁版要保持頁面開住）：就到「','下车提醒已开启（网页版要保持页面开住）：快到「','Get-off reminder on (keep this page open on web): near “'],
+['落車提醒已開啟：就到「','下车提醒已开启：快到「','Get-off reminder on: near “'],
+['落車步行約 ','下车步行约 ','then walk about '],
+['解析運輸署綠色小巴資料…','解析运输署绿色小巴资料…','Parsing TD green-minibus data…'],
+['計緊搭法…','正在计算路线…','Planning journeys…'],
+['設定屋企同公司之後，呢度會顯示','设置家里和公司之后，这里会显示','After setting home and work, this shows'],
+['請先偵測位置或者入地點，先可以開地圖。','请先侦测位置或输入地点，才可以开地图。','Locate or enter a place first to open the map.'],
+['請先喺','请先在','Please first '],
+['請入目的地地點，例：尖沙咀、宏利廣場、旺角站。','请输入目的地地点，例：尖沙咀、宏利广场、旺角站。','Enter a destination, e.g. Tsim Sha Tsui, Manulife Plaza, Mong Kok Station.'],
+['請入','请输入','Enter '],
+['請揀日期同時間（今日起計 7 日內）。','请选择日期和时间（今日起计 7 日内）。','Pick a date and time (within 7 days).'],
+['資料更新只喺 Android app 入面用到。','资料更新只在 Android app 里面用到。','Data update is only available in the Android app.'],
+['起點「','起点「','Origin “'],
+['起點已設做你嘅位置。','起点已设做你的位置。','Origin set to your location.'],
+['路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。','路线按车站位置直线连接（近似）；地图：地政总署。点击上面时间或卡片可以转路线，地图会跟着转。','Route drawn straight between stops (approximate); map: Lands Department. Tap a time/card to switch option.'],
+['路線數目太少（','路线数目太少（','Too few routes ('],
+['路線數目變化異常','路线数目变化异常','Route count changed abnormally'],
+['路線線條按車站位置直線連接（近似，唔係實際行車路線）；','路线线条按车站位置直线连接（近似，不是实际行车路线）；','Route line is straight between stops (approximate, not actual road path); '],
+['路線車站對應有誤','路线车站对应有误','Route-stop mapping error'],
+['路線／車站資料：','路线／车站资料：','Route/stop data: '],
+['路面交通路段幾何：','路面交通路段几何：','Traffic segment geometry: '],
+['車站座標不足','车站坐标不足','Insufficient stop coordinates'],
+['車站數目太少（','车站数目太少（','Too few stops ('],
+['車站數目變化異常','车站数目变化异常','Stop count changed abnormally'],
+['車費資料：','车费资料：','Fare data: '],
+['轉一次車','转一次车','1 transfer'],
+['轉乘優惠','转乘优惠','Interchange discount'],
+['轉車：','转车：','Transfer: '],
+['通知提醒只喺 Android app 入面用到。','通知提醒只在 Android app 里面用到。','Notification reminders are only in the Android app.'],
+['通知權限：','通知权限：','Notification permission: '],
+['運輸署交通通告','运输署交通通告','TD traffic notices'],
+['運輸署小巴資料唔完整，更新取消，舊資料保留。','运输署小巴资料不完整，更新取消，旧资料保留。','TD minibus data incomplete; update cancelled, old data kept.'],
+['運輸署特別交通消息','运输署特别交通消息','TD special traffic news'],
+['重建路線資料同驗證…','重建路线资料和验证…','Rebuilding and validating route data…'],
+['開唔到落車提醒，請再試。','开不到下车提醒，请再试。','Could not start get-off reminder — please retry.'],
+['開緊你嘅電郵 app…㩒傳送就交到俾開發者，多謝你嘅意見！','正在打开你的电邮 app…点击传送就交到给开发者，多谢你的意见！','Opening your email app… tap send to deliver it. Thank you!'],
+['附近上車嘅路線 · ','附近上车的路线 · ','routes boarding nearby · '],
+['附近車站','附近车站','Nearby stops'],
+['除夕往羅湖尾班車金鐘01:56開出（估計）','除夕往罗湖末班车金钟01:56开出（估计）','New Year’s Eve last train to Lo Wu departs Admiralty 01:56 (estimated)'],
+['除夕迪士尼綫延長至凌晨2時，每8–15分鐘一班（估計）','除夕迪士尼线延长至凌晨2时，每8–15分钟一班（估计）','New Year’s Eve Disneyland Line extended to 02:00, every 8–15 min (estimated)'],
+['預計 ','预计 ','Estimated '],
+['香港天文台','香港天文台','Hong Kong Observatory'],
+['（上車站）','（上车站）','(boarding stop)'],
+['（不適用 $2 優惠）','（不适用 $2 优惠）','($2 scheme not applicable)'],
+['（來源：港鐵12月19日公布；通宵班次頻率係估計，以港鐵為準）','（来源：港铁12月19日公布；通宵班次频率是估计，以港铁为准）','(Source: MTR 19 Dec announcement; overnight frequency estimated, MTR prevails)'],
+['（內置版）','（内置版）','(built-in)'],
+['（全港 ','（全港 ','(territory-wide '],
+['（呢段路附近冇足夠主要幹道車速探測，唔代表暢順）','（这段路附近没有足够主要干道车速探测，不代表畅顺）','(not enough speed detectors near this leg — does not mean smooth)'],
+['（唔可以自動更新，要新版 app）','（不可以自动更新，要新版 app）','(cannot auto-update; needs new app version)'],
+['（天文台有雨／暴雨警告，搭法按少步行＋港鐵優先排；','（天文台有雨／暴雨警告，路线按少步行＋港铁优先排；','(Rain/rainstorm warning — options sorted by less walking + MTR first; '],
+['（已更新版）','（已更新版）','(updated)'],
+['（已知部分 ','（已知部分 ','(known part '],
+['（按班次頻率估計），已經過咗或者就快開出。','（按班次频率估计），已经过了或快开出。','(frequency estimate) has passed or is about to depart.'],
+['（時間係估計，等車時間會更新做即時）','（时间是估计，等车时间会更新做实时）','(times estimated; waiting times update live)'],
+['（未設定）','（未设置）','(not set)'],
+['（生效日期 ','（生效日期 ','(effective '],
+['（落車站）','（下车站）','(alighting stop)'],
+['（誤差約 ','（误差约 ','(accuracy about '],
+['（車速 ','（车速 ','(speed '],
+['（配對到約 ','（配对到约 ','(matched about '],
+['（附近冇足夠主要幹道車速探測，唔代表暢順）','（附近没有足够主要干道车速探测，不代表畅顺）','(not enough nearby speed detectors — does not mean smooth)'],
+['（顯示最近 ','（显示最近 ','(showing nearest '],
+['），舊資料保留。','），旧资料保留。','), old data kept.'],
+['，下面係去「','，下面是去「',', below is to “'],
+['，主要幹道平均車速約 ','，主要干道平均车速约 ',', major-road average speed about '],
+['，仲有約 ','，还有约 ',', about '],
+['，全程約 ','，全程约 ',', total about '],
+['，公眾假期','，公众假期',', public holiday'],
+['，尾班車已開出（按班次頻率估計）','，末班车已开出（按班次频率估计）',', last service has departed (frequency estimate)'],
+['，最慢路段 ','，最慢路段 ',', slowest segment '],
+['，最慢 ','，最慢 ',', slowest '],
+['，行程時間可能耐過估計。','，行程时间可能长过估计。',', journey may take longer than estimated.'],
+['，路段配對為估計','，路段配对为估计',', segment matching estimated'],
+['：下一班約 ','：下一班约 ',': next about '],
+['：今晚尾班車約 ','：今晚末班车约 ',': last service tonight about '],
+['：入好地點之後㩒「將起點存做屋企」或者「將目的地存做公司」。','：输入好地点之后点击「将起点存做家里」或「将目的地存做公司」。',': enter a place, then tap Save origin as Home / destination as Work.'],
+['：喺設定「常用地點」直接入地點㩒儲存就得。','：在设置「常用地点」直接输入地点点击储存即可。',': enter places directly in Settings → Saved places.'],
+['：平均車速約 ','：平均车速约 ',': average speed about '],
+['；再下一班 ','；再下一班 ','; then '],
+['；按班次頻率估計，唔係確實開車時間）','；按班次频率估计，不是确切开车时间）','; frequency estimate, not exact departure)'],
+['；最慢 ','；最慢 ','; slowest '],
+['；準時提醒：','；准时提醒：','; exact reminders: '],
+['；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳','；无障碍资料主要来自港铁站设施，巴士／小巴站不详','; step-free data mainly from MTR facilities, bus/minibus stops unknown'],
+['；詳情見運輸署通告）','；详情见运输署通告）','; see TD notice)'],
+['；車費資料暫缺嘅搭法會排最後，唔會當 $0','；车费资料暂缺的路线会排最后，不会当 $0','; options without fare data sort last, never as $0'],
+['🆕 官方交通資料有更新，去「設定」㩒「檢查同更新資料」就可以更新路線／車站資料（建議用 Wi-Fi）。','🆕 官方交通资料有更新，去「设置」点击「检查和更新资料」就可以更新路线／车站资料（建议用 Wi-Fi）。','🆕 Official transport data updated — in Settings tap Check & update data (Wi-Fi recommended).'],
+['🌕 冬至：今日下午3時起，8條港鐵本地綫逐步加密至晚上繁忙班次。','🌕 冬至：今日下午3时起，8条港铁本地线逐步加密至晚上繁忙班次。','🌕 Winter solstice: from 15:00, 8 local MTR lines step up to evening-peak frequency.'],
+['🌙 天晴','🌙 天晴','🌙 Clear'],['☀️ 晴朗','☀️ 晴朗','☀️ Sunny'],
+['🌤️ 大致天晴','🌤️ 大致天晴','🌤️ Mainly fine'],['🌤️ 晴間多雲','🌤️ 晴间多云','🌤️ Sunny intervals'],
+['☁️ 多雲','☁️ 多云','☁️ Cloudy'],['☁️ 密雲','☁️ 密云','☁️ Overcast'],
+['🌦️ 晴間驟雨','🌦️ 晴间骤雨','🌦️ Sunny with showers'],['🌦️ 驟雨','🌦️ 骤雨','🌦️ Showers'],
+['🌧️ 大雨','🌧️ 大雨','🌧️ Heavy rain'],['🌧️ 微雨','🌧️ 微雨','🌧️ Light rain'],['🌧️ 雨','🌧️ 雨','🌧️ Rain'],
+['⛈️ 暴雨','⛈️ 暴雨','⛈️ Rainstorm'],['🌫️ 潮濕','🌫️ 潮湿','🌫️ Humid'],
+['🌫️ 煙霞','🌫️ 烟霞','🌫️ Haze'],['🌫️ 薄霧','🌫️ 薄雾','🌫️ Mist'],['🌫️ 霧','🌫️ 雾','🌫️ Fog'],
+['🌬️ 乾燥','🌬️ 干燥','🌬️ Dry'],['🌬️ 大風','🌬️ 大风','🌬️ Windy'],
+['🥵 炎熱','🥵 炎热','🥵 Hot'],['🥶 寒冷','🥶 寒冷','🥶 Cold'],['❄️ 寒冷','❄️ 寒冷','❄️ Cold'],
+['🎄 平安夜通宵港鐵行駛中：本地綫通宵（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外）。','🎄 平安夜通宵港铁行驶中：本地线通宵（机场快线、迪士尼线及东铁往罗湖／落马洲除外）。','🎄 Christmas Eve overnight MTR running: local lines overnight (except Airport Express, Disneyland Line, East Rail to Lo Wu/Lok Ma Chau).'],
+['🎄 平安夜：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外），輕鐵7條綫亦通宵。','🎄 平安夜：下午3时起8条本地线加密；今晚港铁本地线通宵行驶（机场快线、迪士尼线及东铁往罗湖／落马洲除外），轻铁7条线亦通宵。','🎄 Christmas Eve: 8 local lines strengthened from 15:00; local MTR lines run overnight (except Airport Express, Disneyland Line, East Rail to Lo Wu/Lok Ma Chau); 7 Light Rail routes also overnight.'],
+['🎄 聖誕安排：機場快綫12月23–25日香港站頭班車提早至05:35；平安夜（24日）港鐵本地綫通宵行駛。','🎄 圣诞安排：机场快线12月23–25日香港站头班车提早至05:35；平安夜（24日）港铁本地线通宵行驶。','🎄 Christmas: Airport Express first train from Hong Kong Station 05:35 on 23–25 Dec; local lines overnight on Christmas Eve.'],
+['🎄 聖誕新年安排：今晚機場快綫博覽館站尾班車延至凌晨1時；東鐵綫及港島綫部分時間加密（至1月3日）。','🎄 圣诞新年安排：今晚机场快线博览馆站末班车延至凌晨1时；东铁线及港岛线部分时间加密（至1月3日）。','🎄 Festive arrangements: Airport Express last train from AsiaWorld-Expo extended to 01:00 tonight; East Rail & Island lines strengthened at times (to 3 Jan).'],
+['🎄 聖誕新年期間：東鐵綫及港島綫部分時間加密班次（至1月3日）；平安夜同除夕港鐵本地綫通宵行駛。','🎄 圣诞新年期间：东铁线及港岛线部分时间加密班次（至1月3日）；平安夜和除夕港铁本地线通宵行驶。','🎄 Festive period: East Rail & Island lines strengthened at times (to 3 Jan); local lines overnight on Christmas Eve & New Year’s Eve.'],
+['🎄 通宵班次，每8–15分鐘一班（估計，港鐵公布）','🎄 通宵班次，每8–15分钟一班（估计，港铁公布）','🎄 Overnight every 8–15 min (estimated, per MTR)'],
+['🎆 除夕通宵港鐵行駛中：本地綫通宵，迪士尼綫至凌晨2時，東鐵往羅湖尾班車金鐘01:56開出（落馬洲不延長）。','🎆 除夕通宵港铁行驶中：本地线通宵，迪士尼线至凌晨2时，东铁往罗湖末班车金钟01:56开出（落马洲不延长）。','🎆 New Year’s Eve overnight MTR running: local lines overnight, Disneyland Line to 02:00, last East Rail to Lo Wu departs Admiralty 01:56 (Lok Ma Chau not extended).'],
+['🎆 除夕：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫及東鐵往落馬洲除外），迪士尼綫延長至凌晨2時，東鐵往羅湖尾班車金鐘凌晨1:56開出。','🎆 除夕：下午3时起8条本地线加密；今晚港铁本地线通宵行驶（机场快线及东铁往落马洲除外），迪士尼线延长至凌晨2时，东铁往罗湖末班车金钟凌晨1:56开出。','🎆 New Year’s Eve: 8 local lines strengthened from 15:00; local lines overnight (except Airport Express & East Rail to Lok Ma Chau), Disneyland Line to 02:00, last train to Lo Wu departs Admiralty 01:56.'],
+['🏠 屋企','🏠 家里','🏠 Home'],['💼 公司','💼 公司','💼 Work'],
+['📍 以「','📍 以「','📍 Centred on “'],
+['📍 用我位置搵上車站','📍 用我位置找上车站','📍 Find boarding stop near me'],
+['🔍 搵緊「','🔍 正在找「','🔍 Searching “'],
+['🔔 出門喇：','🔔 出门了：','🔔 Time to leave: '],
+['🔴 你有 ','🔴 你有 ','🔴 You have '],
+['🔴 擠塞','🔴 挤塞','🔴 Congested'],['🟡 緩慢','🟡 缓慢','🟡 Slow'],['🟢 暢順','🟢 畅顺','🟢 Smooth'],
+['🗺 顯示地圖','🗺 显示地图','🗺 Show map'],
+['🚇 港鐵搭法','🚇 港铁路线','🚇 MTR option'],
+['🚇 港鐵優先','🚇 港铁优先','🚇 MTR first'],
+['🚌 巴士／小巴優先','🚌 巴士／小巴优先','🚌 Bus/minibus first'],
+['🚌 香港交通搭法：','🚌 香港交通路线：','🚌 HK Transport journey: '],
+['🚗 而家路面交通：','🚗 现在路面交通：','🚗 Road traffic now: '],
+['🚗 路面交通：⚪ 暫時冇呢段路嘅即時車速資料','🚗 路面交通：⚪ 暂时没有这段路的实时车速资料','🚗 Road traffic: ⚪ no live speed data for this leg'],
+['🚗 路面交通：全程港鐵，不受路面交通影響','🚗 路面交通：全程港铁，不受路面交通影响','🚗 Road traffic: all MTR, unaffected'],
+['🚗 路面交通：暫時攞唔到資料','🚗 路面交通：暂时取不到资料','🚗 Road traffic: unavailable'],
+['🚗 路面交通：港鐵不受路面交通影響','🚗 路面交通：港铁不受路面交通影响','🚗 Road traffic: MTR unaffected'],
+['🚗 路面交通：','🚗 路面交通：','🚗 Road traffic: '],
+['🧭 由我而家位置去「','🧭 从我现在位置去「','🧭 From my location to “'],
+['🧭 由我位置去「','🧭 从我位置去「','🧭 From my location to “'],
+['🧭 偵測位置去「','🧭 侦测位置去「','🧭 Locate me to go to “'],
+['🧭 去呢度','🧭 去这里','🧭 Go here'],
+['⭐ 常用行程：','⭐ 常用行程：','⭐ Saved journeys: '],
+['⭐ 常用行程','⭐ 常用行程','⭐ Saved journeys'],
+['常用：','常用：','Saved: '],['最近搜尋：','最近搜索：','Recent: '],
+['⭐ 收藏行程','⭐ 收藏行程','⭐ Save journey'],
+['將起點存做屋企','将起点存做家里','Save origin as Home'],
+['將目的地存做公司','将目的地存做公司','Save destination as Work'],
+['查搭法','查路线','Plan'],
+['Google 地圖睇成程 ›','Google 地图看全程 ›','Whole journey in Google Maps ›'],
+['用 Google 地圖睇路線','用 Google 地图看路线','View route in Google Maps'],
+['Google 地圖點行 ›','Google 地图点行 ›','Walking in Google Maps ›'],
+['地圖 ›','地图 ›','Map ›'],
+['🗺 地圖睇路線','🗺 地图看路线','🗺 Route map'],
+['⇅ 回程','⇅ 回程','⇅ Return'],
+['知道喇','知道了','Got it'],
+['㩒嚟載入等車時間…','点击载入等车时间…','Tap to load waiting times…'],
+['最慢路段：','最慢路段：','Slowest segment: '],
+['💰 車費（','💰 车费（','💰 Fare ('],
+['車費（','车费（','Fare ('],
+['成人八達通）：','成人八达通）：','Adult Octopus): '],
+['小童）：','小童）：','Child): '],
+['長者／合資格人士 $2 優惠）：','长者／合资格人士 $2 优惠）：','Elderly/eligible $2 scheme): '],
+['車費 ','车费 ','Fare '],['車費','车费','Fare'],
+['等車約 ','等车约 ','wait about '],
+['預計等車約 ','预计等车约 ','estimated wait about '],
+['原定班次','原定班次','scheduled'],
+['大字倒數','大字倒数','Big countdown'],
+['即時班次，每 20 秒自動更新','实时班次，每 20 秒自动更新','Live times, refreshed every 20 seconds'],
+['上車','上车',' board'],['落車','下车',' alight'],
+['步行約 ','步行约 ','walk about '],
+['步行','步行','walk'],
+['約 ','约 ','about '],
+['分鐘','分钟',' min'],
+['分鐘一班','分钟一班',' min headway'],
+['個站，約 ','个站，约 ',' stops, about '],
+['個站','个站',' stops'],
+['個搭法','个路线',' options'],
+['條路線','条路线',' routes'],
+['條收藏路線而家擠塞，考慮提早出門或者轉搭港鐵。','条收藏路线现在挤塞，考虑提早出门或转乘港铁。',' favourite route(s) congested now — leave earlier or take MTR.'],
+['則服務／交通提示','则服务／交通提示',' service/traffic alert(s)'],
+['現時有 ','现时有 ','There are '],
+['則，㩒嚟睇）','则，点击看）',' — tap to view)'],
+['宗相關交通消息','宗相关交通消息',' related traffic message(s)'],
+['服務提示（','服务提示（','Service alerts ('],
+['提醒你','提醒你','remind you'],
+['分鐘提醒我','分钟提醒我',' min before'],
+['分鐘提醒。','分钟提醒。','-minute reminder.'],
+['分鐘提醒；可以去「設定」改短提醒時間。','分钟提醒；可以去「设置」改短提醒时间。','-minute reminder; shorten it in Settings.'],
+['分鐘就到，嚟唔切提早 ','分钟就到，来不及提早 ',' min away — too soon for a '],
+['分鐘後到站，準備出門。','分钟后到站，准备出门。',' min — get ready to leave.'],
+['出發），嚟唔切提早 ','出发），来不及提早 ',' departure) — too soon for a '],
+['開出（按班次頻率估計，唔係確實時間），唔好錯過。','开出（按班次频率估计，不是确切时间），不要错过。',' departure (frequency estimate, not exact) — do not miss it.'],
+['公里／小時（運輸署即時數據）','公里／小时（运输署实时数据）',' km/h (TD live data)'],
+['公里／小時','公里／小时',' km/h'],
+['公里','公里',' km'],
+['毫米','毫米',' mm'],
+['米內 ','米内 ',' m: '],
+['米','米',' m'],
+['往 ','往 ','to '],['往','往','to'],
+['轉 ','转 ','transfer '],
+['出發','出发','depart'],['到達','到达','arrive'],
+['前到達','前到达','before arrival'],
+['公佈','公布','announced'],
+['更新','更新','updated'],
+['版 · 即時班次、天氣、路面交通同服務消息係即時攞。','版 · 实时班次、天气、路面交通和服务消息是实时取。',' · live times, weather, traffic and service news fetched live.'],
+['版（指定時間搭法按頻率估計）· 車費：','版（指定时间路线按频率估计）· 车费：',' (timed journeys estimated) · Fares: '],
+['版）。重新載入緊…','版）。正在重新载入…','). Reloading…'],
+['· 下面係而家即時等車時間，唔係你揀嗰個時間嘅班次','· 下面是现在实时等车时间，不是你选那个时间的班次','· live waiting times below, not for your chosen time'],
+['· 即時時間自動更新','· 实时时间自动更新','· live times auto-update'],
+['· 每 10 分鐘自動更新','· 每 10 分钟自动更新','· updates every 10 minutes'],
+['· 每個站下面係即時等候時間，30 秒自動更新','· 每个站下面是实时等候时间，30 秒自动更新','· live waiting time under every stop, refreshed every 30 seconds'],
+['· 濕度 ','· 湿度 ','· humidity '],
+['· 班次頻率：運輸署 ','· 班次频率：运输署 ','· frequencies: Transport Department '],
+['· 紫外線 ','· 紫外线 ','· UV '],
+['· 路線／車站資料：','· 路线／车站资料：','· route/stop data: '],
+['· 車費約 $','· 车费约 $','· fare about $'],
+['· 過去一小時雨量最高 ','· 过去一小时雨量最高 ','· max past-hour rainfall '],
+['· 📍 你附近上車站係「','· 📍 你附近上车站是「','· 📍 Your nearby boarding stop is “'],
+['你附近上車站係「','你附近上车站是「','Your nearby boarding stop is “'],
+['搜尋地點附近站','搜索地点附近站','stop near searched place'],
+['收藏車站','收藏车站','favourite stop'],
+['取消收藏','取消收藏','Remove favourite'],
+['收藏','收藏','Favourite'],
+['搭法選擇','路线选择','Journey options'],
+['交通工具偏好','交通工具偏好','Transport preference'],
+['儲存','储存','Save'],['刪除','删除','Delete'],['取消','取消','Cancel'],['清除','清除','Clear'],
+['🌙 尾班車提醒','🌙 末班车提醒','🌙 Last-service reminder'],
+['🔔 出門提醒','🔔 出门提醒','🔔 Leave-home reminder'],
+['🔔 車到前 ','🔔 车到前 ','🔔 Alert '],
+['落車提醒','下车提醒','Get-off reminder'],
+['已設定嘅提醒','已设置的提醒','Set reminders'],
+['未有已設定嘅提醒。喺行程結果或者收藏㩒「出門提醒」就可以加。','未有已设置的提醒。在行程结果或收藏点击「出门提醒」就可以加。','No reminders set. Add one from journey results or favourites.'],
+['按「','按「','By “'],
+['而家出發，巴士／港鐵／小巴全部計埋；','现在出发，巴士／港铁／小巴全部计算在内；','Leaving now, all modes counted; '],
+['時間係估計，等車時間係即時。','时间是估计，等车时间是实时。','Times estimated; waiting times live.'],
+['以下係而家嘅路面情況，只供參考，','以下是现在的路面情况，只供参考，','Current road conditions below, reference only, '],
+['資料：運輸署主要幹道車速／行車時間顯示／','资料：运输署主要干道车速／行车时间显示／','Source: TD major-road speeds / journey-time indicators / '],
+['資料：','资料：','Source: '],
+['運輸署','运输署','Transport Department'],
+['香港天文台','香港天文台','Hong Kong Observatory'],
+['地政總署','地政总署','Lands Department'],
+['目的地：','目的地：','Destination: '],['起點：','起点：','Origin: '],
+['目的地','目的地','Destination'],['起點','起点','Origin'],
+['小童八達通','小童八达通','Child Octopus'],
+['長者／合資格人士 $2 優惠','长者／合资格人士 $2 优惠','Elderly/eligible $2 scheme'],
+['最平','最便宜','Cheapest'],['最快','最快','Fastest'],
+['最少步行','最少步行','Least walking'],['最少轉車','最少换乘','Fewest transfers'],
+['無障礙優先','无障碍优先','Step-free first'],
+['提早 ','提早 ',''],['自動更新','自动更新','Auto-update'],
+['免費下載','免费下载','Free download'],['免費','免费','Free'],
+['桌面圖示','桌面图标','Home-screen icon'],
+['完全免費 · 隨心','完全免费 · 随心','Free · voluntary'],
+['資料來源 · 私隱','资料来源 · 私隐','Sources · privacy'],
+['話俾開發者知','告诉开发者','Tell the developer'],
+['設定屋企同公司之後，呢度會顯示','设置家里和公司之后，这里会显示','Set home and work to see your '],
+['最快搭法。','最快路线。','fastest journey here.'],
+['返工最快搭法。','上班最快路线。','fastest journey to work here.'],
+['返屋企最快搭法。','回家最快路线。','fastest journey home here.'],
+['每日通勤小結','每日通勤小结','Daily commute'],
+['寒冷天氣警告','寒冷天气警告','Cold Weather Warning'],
+['酷熱天氣警告','酷热天气警告','Very Hot Weather Warning'],
+['強烈季候風信號','强烈季候风信号','Strong Monsoon Signal'],
+['雷暴警告','雷暴警告','Thunderstorm Warning'],
+['黃色暴雨警告信號','黄色暴雨警告信号','Amber Rainstorm Warning'],
+['紅色暴雨警告信號','红色暴雨警告信号','Red Rainstorm Warning'],
+['黑色暴雨警告信號','黑色暴雨警告信号','Black Rainstorm Warning'],
+['霜凍警告','霜冻警告','Frost Warning'],
+['火災危險警告','火灾危险警告','Fire Danger Warning'],
+['山泥傾瀉警告','山泥倾泻警告','Landslip Warning'],
+['新界北部水浸特別報告','新界北部水浸特别报告','Northern NT Flooding Special Announcement'],
+['一號戒備信號','一号戒备信号','Standby Signal No. 1'],
+['三號強風信號','三号强风信号','Strong Wind Signal No. 3'],
+['八號烈風或暴風信號','八号烈风或暴风信号','Gale or Storm Signal No. 8'],
+['九號烈風或暴風風力增強信號','九号烈风或暴风风力增强信号','Increasing Gale or Storm Signal No. 9'],
+['十號颶風信號','十号飓风信号','Hurricane Signal No. 10'],
+['星期日','星期日','Sunday'],['星期一','星期一','Monday'],['星期二','星期二','Tuesday'],
+['星期三','星期三','Wednesday'],['星期四','星期四','Thursday'],['星期五','星期五','Friday'],
+['星期六','星期六','Saturday'],
+['月','月','/'],['日（','日（',' ('],
+['全線等車時間','全线等车时间','all stops waiting times'],
+['睇 ','看 ','View '],
+['每','每','every '],
+['約','约','about '],
+['去 ','去 ','to '],
+['轉車','转车','transfer'],
+['直達','直达','Direct'],
+['地區','地区','District'],
+['搜尋','搜索','Search'],
+['偵測位置','侦测位置','Locate me'],
+['返去我而家位置','回到我现在位置','Back to my location'],
+['返屋企','回家','Home'],['返工','上班','Work'],
+['去邊度','去哪里','Journey'],['附近','附近','Nearby'],['查路線','查路线','Routes'],
+['設定','设置','Settings'],
+['介面主題','界面主题','Theme'],['車費類型','车费类型','Fare type'],
+['提醒','提醒','Reminders'],['常用地點','常用地点','Saved places'],
+['資料更新','数据更新','Data update'],
+['語言','语言','Language'],
+['起點','起点','From'],['目的地','目的地','To'],
+['調轉起點／目的地','交换起点／目的地','Swap'],
+['出發時間','出发时间','Departure time'],
+['而家出發','现在出发','Leave now'],
+['指定出發時間','指定出发时间','Depart at'],
+['指定到達時間','指定到达时间','Arrive by'],
+['排序','排序','Sort by'],
+['搜尋搭法','搜索路线','Search journeys'],
+['分享行程','分享行程','Share journey'],
+['已複製行程文字，可以貼去 WhatsApp 俾朋友。','已复制行程文字，可以粘贴到 WhatsApp 给朋友。','Journey copied — paste it into WhatsApp to share.'],
+['下一班','下一班','Next'],
+['關閉','关闭','Close'],
+['尾班車','末班车','Last service'],
+['落雨推介：少步行','下雨推荐：少步行','Rain pick: less walking'],
+['下一站落車！','下一站下车！','Get off at the next stop!'],
+['日期','日期','Date'],['時間','时间','Time'],
+['儲存','储存','Save'],
+['屋企','家里','Home'],['公司','公司','Work'],
+['已設定','已设置','Set'],
+['未設定','未设置','Not set'],
+['清除','清除','Clear'],
+['相似地點','相似地点','Similar places'],
+['搵唔到','找不到','Not found'],
+['試吓','试下','Try '],
+['請再試一次','请再试一次','please retry'],
+['再試一次','再试一次','Retry'],
+['🔄 再試一次','🔄 再试一次','🔄 Retry'],
+['📍 偵測位置睇搭法','📍 侦测位置看路线','📍 Locate me to see journeys'],
+['想知你自己附近邊個站上車？','想知你自己附近哪个站上车？','Which stop near you to board?'],
+['🧭 由我位置去「','🧭 从我位置去「','🧭 From my location to “'],
+['Android 網站','Android 网站','Android website'],
+['iPhone/iPad 網站','iPhone/iPad 网站','iPhone/iPad website'],
+['（請電郵去 ','（请电邮去 ','(email to '],
+['如果冇反應，可以㩒「複製意見文字」再貼去電郵寄去 ','如果没有反应，可以点击「复制意见文字」再粘贴到电邮寄去 ','If nothing happens, tap Copy feedback text and email it to '],
+['⚠️ 請先寫低意見內容，先提交到。','⚠️ 请先写下意见内容，才能提交。','⚠️ Please write your feedback first.'],
+['好，會喺 ','好，会在 ','OK, will remind at '],
+['提醒你','提醒你',''],
+['就用到。','就可以用。','to use it.'],
+['格式不正確','格式不正确','Invalid format'],
+['暫缺','暂缺','unavailable'],
+['總站','总站','terminus'],
+['車站','车站','station'],
+['路線','路线','route'],
+['搭法','路线','journey'],
+['等車時間','等车时间','waiting times'],
+['即時','实时','live'],
+['估計','估计','estimated'],
+['（估計）','（估计）','(estimated)'],
+['（估計）。','（估计）。','(estimated).'],
+['分鐘（估計）','分钟（估计）',' min (estimated)'],
+['分鐘（按班次頻率估計）','分钟（按班次频率估计）',' min (frequency estimate)'],
+['，尾班車已開出（按班次頻率估計）','，末班车已开出（按班次频率估计）',', last service departed (frequency estimate)'],
+['，仲有約 ','，还有约 ',', about '],
+['尾班車已開出','末班车已开出','last service departed'],
+['仲有約','还有约','about'],
+['路線資料','路线资料','route data'],['資料','资料','data'],
+['地區／地點','地区／地点','District / place'],['地點','地点','place'],
+['📍 偵測位置','📍 定位','📍 Locate me'],
+['條）','条）',')'],['條','条',''],
+['總站','总站',' terminus'],
+['港島','港岛','Hong Kong Island'],['新界','新界','New Territories'],['九龍','九龙','Kowloon'],
+['短程班次','短程班次','short-working'],['額外班次','额外班次','extra service'],
+['輔助服務','辅助服务','auxiliary service'],['循環線','循环线','circular'],
+['經：','经：','via: '],['經','经','via '],
+['未有收藏。','未有收藏。','No favourites yet.'],
+['喺「','在「','In “'],['」或者路線詳情㩒 ☆，','」或路线详情点击 ☆，','” or route details, tap ☆,'],
+['就可以收藏常用路線同車站。','就可以收藏常用路线和车站。','to save frequent routes and stops.'],
+['✓ 使用中','✓ 使用中','✓ In use'],['使用中','使用中','In use'],
+['（由','（由','(from '],['搭到總站','坐到总站','ride to terminus'],
+['轉車站','转车站',' interchange station'],
+['路線詳情','路线详情','route details'],
+['常用路線','常用路线','frequent routes'],
+['交通工具偏好','交通工具偏好','Transport preference'],
+['搭法選擇','路线选择','Journey options'],
+['：港鐵不受路面交通影響','：港铁不受路面交通影响',': MTR unaffected by road traffic'],
+['港鐵不受路面交通影響','港铁不受路面交通影响','MTR unaffected by road traffic'],
+['」','」','”'],['「','「','“'],
+['上車 · 步行約 ','上车 · 步行约 ',' board · walk about '],
+['建議用','建议用',' suggested exit'],
+['車費（成人八達通）： =','车费（成人八达通）： =','Fare (Adult Octopus): ='],
+];
+function i18nPhraseIndex() {
+  if (i18nPhraseIndex._m) return i18nPhraseIndex._m;
+  const m = new Map();
+  for (const row of I18N_PHRASES) {
+    const k = row[0][0];
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(row);
+  }
+  for (const list of m.values())
+    list.sort((a, b) => b[0].length - a[0].length);
+  i18nPhraseIndex._m = m;
+  return m;
+}
+/* Translate one UI string by longest phrase match. Proper names
+   (stations/routes/places) are absent from the table and pass
+   through unchanged. */
+function translateUiText(s, lang) {
+  if (!s || lang === 'tc' || !/[\u4e00-\u9fff]/.test(s)) return s;
+  const idx = lang === 'sc' ? 1 : 2;
+  const map = i18nPhraseIndex();
+  let out = '', i = 0;
+  while (i < s.length) {
+    const list = map.get(s[i]);
+    let hit = null;
+    if (list) for (const row of list) {
+      if (s.startsWith(row[0], i)) { hit = row; break; }
+    }
+    if (hit) { out += hit[idx]; i += hit[0].length; }
+    else { out += s[i]; i++; }
+  }
+  return out;
+}
+
+
 
 /* --- v2.21 意見收集箱 (feedback box); v2.22 adds 讚賞／鼓勵 first --- */
 const FEEDBACK_EMAIL = 'hk.city.transport@gmail.com';
@@ -2387,7 +3103,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.30';
+const APP_VERSION = '2.31';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2427,6 +3143,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
+    I18N_PHRASES, translateUiText,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -5491,7 +6208,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.30-web.1' +
+    foot.textContent = '香港交通網站版 v2.31-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5755,26 +6472,106 @@ function toastMsg(text) {
   clearTimeout(el._timer);
   el._timer = setTimeout(() => el.classList.add('hidden'), 3500);
 }
-/* 7. language: translate static UI tagged data-i18n + tab bar */
+/* 7. language (v2.31 full i18n): every rendered UI text node and
+   placeholder/title/aria-label is translated by phrase table;
+   originals are remembered so switching back restores 繁體.
+   A MutationObserver translates dynamic renders (journey cards,
+   route detail, toasts, banners) as they appear. Proper names
+   (stations/routes/places) are not in the table and stay original.
+   User-typed input values are never touched. */
+const i18nOriginals = new WeakMap();
+const i18nLastSet = new WeakMap();
+const i18nAttrOriginals = new WeakMap();
+let i18nObserver = null, i18nApplying = false;
+function i18nSkipNode(node) {
+  const el = node.parentElement;
+  if (!el) return true;
+  if (el.closest('script,style,textarea')) return true;
+  if (el.closest('#lang-seg')) return true; // language names stay native
+  return false;
+}
+function translateDom(root, lang) {
+  if (!root || i18nApplying) return;
+  i18nApplying = true;
+  try {
+    const walker = document.createTreeWalker(root,
+      NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (i18nSkipNode(node)) continue;
+      // App code may rewrite an existing node with fresh 繁體 text
+      // (status lines, summaries): if current value is not what we
+      // last set, it is a new original.
+      if (!i18nOriginals.has(node) ||
+          (i18nLastSet.has(node) &&
+           node.nodeValue !== i18nLastSet.get(node))) {
+        if (!/[\u4e00-\u9fff]/.test(node.nodeValue) &&
+            !i18nOriginals.has(node)) continue;
+        i18nOriginals.set(node, node.nodeValue);
+      }
+      const orig = i18nOriginals.get(node);
+      const next = lang === 'tc' ? orig : translateUiText(orig, lang);
+      if (node.nodeValue !== next) node.nodeValue = next;
+      i18nLastSet.set(node, node.nodeValue);
+    }
+    const els = root.querySelectorAll ?
+      [...root.querySelectorAll('[placeholder],[title],[aria-label]')] : [];
+    if (root.nodeType === 1 &&
+        (root.hasAttribute('placeholder') || root.hasAttribute('title') ||
+         root.hasAttribute('aria-label'))) els.unshift(root);
+    els.forEach(el => {
+      if (el.closest('#lang-seg')) return;
+      let rec = i18nAttrOriginals.get(el);
+      if (!rec) { rec = {}; i18nAttrOriginals.set(el, rec); }
+      for (const attr of ['placeholder', 'title', 'aria-label']) {
+        const cur = el.getAttribute(attr);
+        if (cur == null) continue;
+        if (!(attr in rec) || cur !== rec[attr + '_set']) {
+          if (!/[\u4e00-\u9fff]/.test(cur) && !(attr in rec)) continue;
+          rec[attr] = cur;
+        }
+        const next = lang === 'tc' ? rec[attr]
+          : translateUiText(rec[attr], lang);
+        if (cur !== next) el.setAttribute(attr, next);
+        rec[attr + '_set'] = el.getAttribute(attr);
+      }
+    });
+    if (lang !== 'tc')
+      document.title = translateUiText('香港交通', lang);
+    else document.title = '香港交通';
+  } finally { i18nApplying = false; }
+}
 function applyLanguage(lang) {
   store.set('lang', lang);
   document.documentElement.lang =
     lang === 'en' ? 'en' : lang === 'sc' ? 'zh-Hans' : 'zh-Hant-HK';
-  $$('[data-i18n]').forEach(el => {
-    el.textContent = t(el.dataset.i18n, lang);
-  });
-  $$('#tabbar button').forEach(b => {
-    const key = { nearby: 'nearby', journey: 'journey', routes: 'routes',
-                  favs: 'favs', settings: 'settings' }[b.dataset.tab];
-    const icon = b.querySelector('span');
-    b.innerHTML = '';
-    if (icon) b.appendChild(icon);
-    b.appendChild(document.createTextNode(t(key, lang)));
-  });
   $$('#lang-seg button').forEach(b =>
     b.classList.toggle('on', b.dataset.lang === lang));
   updateSettingsSummaries();
   renderCommuteCard();
+  translateDom(document.body, lang);
+  if (!i18nObserver && typeof MutationObserver !== 'undefined') {
+    i18nObserver = new MutationObserver(muts => {
+      if (i18nApplying || curLang() === 'tc') return;
+      for (const m of muts) {
+        if (m.type === 'childList')
+          m.addedNodes.forEach(n => {
+            if (n.nodeType === 1) translateDom(n, curLang());
+            else if (n.nodeType === 3 && n.parentElement)
+              translateDom(n.parentElement, curLang());
+          });
+        else if (m.type === 'characterData' && m.target.parentElement)
+          translateDom(m.target.parentElement, curLang());
+        else if (m.type === 'attributes' && m.target.nodeType === 1)
+          translateDom(m.target, curLang());
+      }
+    });
+    i18nObserver.observe(document.body,
+      { childList: true, subtree: true, characterData: true,
+        attributes: true,
+        attributeFilter: ['placeholder', 'title', 'aria-label'] });
+  }
 }
 /* 3. last-bus banner html (empty when not relevant) */
 function lastBusHtml(routeIdx, boardPos) {
@@ -6115,9 +6912,9 @@ function init() {
   initAccess(window.ACCESS);
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
   renderThemePicker();
+  initSettingsCollapse();
   initV217();
   renderDataStatus();
-  initSettingsCollapse();
   renderModeChips();
   renderSavedBox();
   loadDisruptions();
@@ -6486,7 +7283,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.30-web.1';
+    supportVer.textContent = '香港交通網站版 v2.31-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
