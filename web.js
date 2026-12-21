@@ -4,8 +4,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 3;
-  const APK_SHA256 = '8eb3a1cd600c69bce94a3036908cb1822314447d90b5102c39cd9f439ec45b72';
-  const APK_WEB_VERSION = '2.15-web.1';
+  const APK_SHA256 = '3c1684132ff2e8bdf73c136be1034ac817bb0715a0d68a70f0c14cb9ff181e2c';
+  const APK_WEB_VERSION = '2.16-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -61,17 +61,32 @@
   window.addEventListener('offline', syncOff);
   syncOff();
 
-  // service worker + AUTOMATIC update (v2.7): 米 missed the old
-  // 「有新版本・即刻更新」 banner and didn't know to tap it, so a new
-  // version now applies itself: wait until the page is visible and
-  // the user is not typing / reading route detail, then
-  // skipWaiting + reload exactly once. After the reload a brief
-  // 「已自動更新到新版本」 toast confirms it. No tap needed, ever.
+  // service worker + AUTOMATIC update (v2.16 reliable version).
+  // Root causes fixed vs v2.7-v2.15: (1) register() default
+  // updateViaCache let GitHub Pages' HTTP cache serve a stale
+  // sw.js; (2) updatefound could fire before the listener was
+  // attached and reg.installing was never re-checked, so the new
+  // worker was missed until some later reload; (3) busy deferral
+  // (typing/detail) could wait 10 minutes; (4) one precache file
+  // failing killed the whole SW install; (5) cache-first code
+  // files masked fresh releases. Now: updateViaCache:'none',
+  // watch waiting+installing on every check, deferral capped at
+  // 30s, version.txt self-check with manual force button.
+  const RUNNING_VERSION = '2.16-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
     updateBar.textContent = text;
     updateBar.classList.remove('hidden');
+  };
+  const showUpdateBar = serverVersion => {
+    if (!updateBar) return;
+    updateBar.innerHTML = '🆕 有新版本 v' + serverVersion +
+      '，自動更新緊… <button type="button" class="btn small primary" ' +
+      'id="btn-force-update">㩒更新</button>';
+    updateBar.classList.remove('hidden');
+    const b = document.getElementById('btn-force-update');
+    if (b) b.onclick = () => forceUpdate(true);
   };
   try {
     if (sessionStorage.getItem('hkJustAutoUpdated')) {
@@ -80,67 +95,159 @@
       setTimeout(() => updateBar && updateBar.classList.add('hidden'), 6000);
     }
   } catch (e) { /* private mode: skip toast */ }
-  if ('serviceWorker' in navigator) {
-    let applying = false, reloaded = false;
-    const reloadOnce = () => {
-      if (reloaded) return;
-      // Loop guard: never auto-reload twice within 30 seconds.
+
+  let swReg = null, applying = false, reloaded = false;
+  const hadController = ('serviceWorker' in navigator) &&
+    !!navigator.serviceWorker.controller;
+  const userBusy = () => {
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' ||
+              a.tagName === 'SELECT') && a.value) return true;
+    const detail = document.getElementById('route-detail');
+    if (detail && !detail.classList.contains('hidden')) return true;
+    return false;
+  };
+  // Run fn when idle, but NEVER defer more than capMs.
+  const whenIdle = (fn, capMs) => {
+    let waited = 0;
+    const tick = () => {
+      if (!userBusy() || waited >= capMs) { fn(); return; }
+      waited += 500;
+      setTimeout(tick, 500);
+    };
+    tick();
+  };
+  const reloadOnce = () => {
+    if (reloaded) return;
+    try {
+      const last = Number(sessionStorage.getItem('hkAutoReloadAt') || 0);
+      if (Date.now() - last < 15000) return; // loop guard
+      sessionStorage.setItem('hkAutoReloadAt', String(Date.now()));
+      sessionStorage.setItem('hkJustAutoUpdated', '1');
+    } catch (e) { /* still reload once via flag */ }
+    reloaded = true;
+    location.reload();
+  };
+  const applyWorker = worker => {
+    if (!worker || applying) return;
+    applying = true;
+    showBar('🆕 有新版本，自動更新緊…唔使㩒任何掣');
+    whenIdle(() => {
+      try { worker.postMessage('SKIP_WAITING'); } catch (e) {}
+      setTimeout(reloadOnce, 3000); // fallback if no controllerchange
+    }, 30000);
+  };
+  // Nuclear option: unregister SW + drop our caches + reload.
+  // localStorage (favourites/history/theme) is NOT touched.
+  async function forceUpdate(manual) {
+    showBar('🆕 更新緊…唔使㩒任何掣');
+    try {
+      if (swReg) {
+        await swReg.update().catch(() => {});
+        if (swReg.waiting) { applyWorker(swReg.waiting); return; }
+      }
+    } catch (e) {}
+    whenIdle(async () => {
       try {
-        const last = Number(sessionStorage.getItem('hkAutoReloadAt') || 0);
-        if (Date.now() - last < 30000) return;
-        sessionStorage.setItem('hkAutoReloadAt', String(Date.now()));
-        sessionStorage.setItem('hkJustAutoUpdated', '1');
-      } catch (e) { /* still reload once via flag above */ }
-      reloaded = true;
-      location.reload();
-    };
-    const userBusy = () => {
-      if (document.visibilityState === 'hidden') return true;
-      const a = document.activeElement;
-      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' ||
-                a.tagName === 'SELECT')) return true;
-      const detail = document.getElementById('route-detail');
-      if (detail && !detail.classList.contains('hidden')) return true;
-      return false;
-    };
-    const applyUpdate = worker => {
-      if (!worker || applying) return;
-      applying = true;
-      showBar('🆕 有新版本，自動更新緊…唔使㩒任何掣');
-      let waited = 0;
-      const tick = () => {
-        if (!userBusy() || waited >= 600000) {
-          worker.postMessage('SKIP_WAITING');
-          // Fallback if controllerchange never fires.
-          setTimeout(reloadOnce, 4000);
-          return;
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister().catch(() => {})));
         }
-        waited += 1000;
-        setTimeout(tick, 1000);
-      };
-      tick();
-    };
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      if (reg.waiting && navigator.serviceWorker.controller)
-        applyUpdate(reg.waiting);
-      reg.addEventListener('updatefound', () => {
-        const w = reg.installing;
-        if (!w) return;
-        w.addEventListener('statechange', () => {
-          if (w.state === 'installed' && navigator.serviceWorker.controller)
-            applyUpdate(w);
-        });
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter(k => k.startsWith('hk-transport-'))
+            .map(k => caches.delete(k)));
+        }
+      } catch (e) {}
+      reloaded = false;
+      try { sessionStorage.removeItem('hkAutoReloadAt'); } catch (e) {}
+      reloadOnce();
+    }, manual ? 0 : 30000);
+  }
+  const setUpdateStatus = t => {
+    const el = document.getElementById('web-update-status');
+    if (el) { el.textContent = t; el.classList.remove('hidden'); }
+  };
+  let checkingVersion = false;
+  async function checkVersion(manual) {
+    if (checkingVersion || !navigator.onLine) {
+      if (manual && !navigator.onLine)
+        setUpdateStatus('📴 而家冇網絡，檢查唔到更新，連返網再試。');
+      return;
+    }
+    checkingVersion = true;
+    try {
+      const r = await fetch('version.txt?r=' + Date.now(),
+        { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const server = (await r.text()).trim();
+      if (server && server !== RUNNING_VERSION) {
+        showUpdateBar(server);
+        setUpdateStatus('🆕 有新版本 v' + server + '，更新緊…');
+        // Auto-apply once per server version per session; if we
+        // already tried and are still old, leave the button only
+        // (no reload loop). Manual tap always forces.
+        let tried = '';
+        try { tried = sessionStorage.getItem('hkUpdateTriedFor') || ''; }
+        catch (e) {}
+        if (manual || tried !== server) {
+          try { sessionStorage.setItem('hkUpdateTriedFor', server); }
+          catch (e) {}
+          setTimeout(() => forceUpdate(manual), manual ? 0 : 3000);
+        }
+      } else if (manual) {
+        setUpdateStatus('✅ 已經係最新版（v' + RUNNING_VERSION + '）。');
+      }
+    } catch (e) {
+      if (manual)
+        setUpdateStatus('⚠️ 檢查唔到更新（網絡問題），稍後再試。');
+    } finally { checkingVersion = false; }
+  }
+  const verEl = document.getElementById('web-version-current');
+  if (verEl) verEl.textContent = '而家用緊網站版 v' + RUNNING_VERSION;
+  const checkBtn = document.getElementById('btn-check-update');
+  if (checkBtn) checkBtn.addEventListener('click', () => {
+    setUpdateStatus('檢查緊有冇新版本…');
+    if (swReg) swReg.update().catch(() => {});
+    checkVersion(true);
+  });
+
+  if ('serviceWorker' in navigator) {
+    const watchWorker = w => {
+      if (!w) return;
+      if (w.state === 'installed' && navigator.serviceWorker.controller)
+        applyWorker(w);
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller)
+          applyWorker(w);
       });
-      const check = () => reg.update().catch(() => {});
+    };
+    const watchReg = reg => {
+      swReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller)
+        applyWorker(reg.waiting);
+      watchWorker(reg.installing); // may already be installing
+    };
+    navigator.serviceWorker.register('sw.js',
+      { updateViaCache: 'none' }).then(reg => {
+      watchReg(reg);
+      reg.addEventListener('updatefound', () => watchWorker(reg.installing));
+      const check = () => {
+        reg.update().then(() => watchReg(reg)).catch(() => {});
+        checkVersion(false);
+      };
       check();
       setInterval(check, 900000); // every 15 min while page stays open
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
-    }).catch(() => {});
+      window.addEventListener('online', check);
+    }).catch(() => { checkVersion(false); });
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (applying) reloadOnce();
+      if (hadController) whenIdle(reloadOnce, 30000);
     });
+  } else {
+    checkVersion(false);
   }
 
   // Android APK download card: iOS sees add-to-home guidance instead
