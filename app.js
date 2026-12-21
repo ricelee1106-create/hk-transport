@@ -3141,24 +3141,32 @@ function optionChipLabel(o) {
     ['🚌', '🚌', '🚐', '🚇'][routeMode(l.route)] + routeCode(l.route))
     .join(' → ');
 }
-function journeyMapPanelHtml(panelId, options, sel) {
+/* v2.13: 米 wants the journey method cards first （第一時間睇到
+   方法會實用好多）, map after. So chips and map are separate
+   blocks: mode pref + time chips + detail cards, then map panel. */
+const J_MAP_NOTE =
+  '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。';
+function journeyChipsHtml(panelId, options, sel) {
   if (!options.length) return '';
-  const collapsed = state.jMapCollapsed;
-  return '<div class="journey-map-panel" data-jmap-panel="' + panelId + '">' +
-    '<div class="j-opt-chips" role="group" aria-label="搭法選擇">' +
+  return '<div class="j-opt-chips" data-jmap-chips="' + panelId +
+    '" role="group" aria-label="搭法選擇">' +
     options.map((o, i) =>
       '<button type="button" class="j-opt-chip' + (i === sel ? ' on' : '') +
       '" data-jmap-chip="' + i + '"><b>約 ' + Math.round(o.total) +
       ' 分鐘</b><span>' + esc(optionChipLabel(o)) + '</span></button>'
-    ).join('') + '</div>' +
+    ).join('') + '</div>';
+}
+function journeyMapPanelHtml(panelId, options, sel) {
+  if (!options.length) return '';
+  const collapsed = state.jMapCollapsed;
+  return '<div class="journey-map-panel" data-jmap-panel="' + panelId + '">' +
     '<button type="button" class="btn small j-map-toggle" ' +
     'data-jmap-toggle="1">' + (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') +
     '</button>' +
     '<div id="' + panelId + '-map" class="journey-map' +
     (collapsed ? ' hidden' : '') + '"></div>' +
     '<p class="hint j-map-note" id="' + panelId + '-note">' +
-    (collapsed ? '' :
-      '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者下面卡片可以轉搭法。') +
+    (collapsed ? '' : J_MAP_NOTE) +
     '</p></div>';
 }
 function destroyJourneyMap(panelId) {
@@ -3277,16 +3285,18 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
                              getSel, setSel, cardAttr) {
   const panel = box.querySelector('[data-jmap-panel="' + panelId + '"]');
   if (!panel) return;
+  // v2.13: chips live above the cards, map below; wire both in box.
+  const chipsBox = box.querySelector('[data-jmap-chips="' + panelId + '"]');
   const select = idx => {
     if (idx < 0 || idx >= options.length) return;
     setSel(idx);
-    panel.querySelectorAll('[data-jmap-chip]').forEach((c, i) =>
-      c.classList.toggle('on', i === idx));
+    (chipsBox || panel).querySelectorAll('[data-jmap-chip]')
+      .forEach((c, i) => c.classList.toggle('on', i === idx));
     box.querySelectorAll('[' + cardAttr + ']').forEach((card, i) =>
       card.classList.toggle('selected', i === idx));
     initJourneyMap(panelId, options[idx], from, to);
   };
-  panel.querySelectorAll('[data-jmap-chip]').forEach(chip =>
+  (chipsBox || panel).querySelectorAll('[data-jmap-chip]').forEach(chip =>
     chip.addEventListener('click', () =>
       select(Number(chip.dataset.jmapChip))));
   const toggle = panel.querySelector('[data-jmap-toggle]');
@@ -3297,8 +3307,7 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
     const note = document.getElementById(panelId + '-note');
     toggle.textContent = state.jMapCollapsed ? '🗺 顯示地圖' : '收起地圖 ▴';
     if (mapEl) mapEl.classList.toggle('hidden', state.jMapCollapsed);
-    if (note) note.textContent = state.jMapCollapsed ? '' :
-      '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者下面卡片可以轉搭法。';
+    if (note) note.textContent = state.jMapCollapsed ? '' : J_MAP_NOTE;
     if (!state.jMapCollapsed)
       initJourneyMap(panelId, options[getSel()], from, to);
   });
@@ -3402,10 +3411,11 @@ function renderInlineJourneyBox() {
     '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
     '時間係估計，等車時間係即時。</p>' +
     modePrefChipsHtml() +
-    journeyMapPanelHtml('inline', options, cached.sel) +
+    journeyChipsHtml('inline', options, cached.sel) +
     (options.length
       ? options.map((o, i) => inlineJourneyCardHtml(o, to, i)).join('')
       : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
+    journeyMapPanelHtml('inline', options, cached.sel) +
     '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
     '<h2 class="inline-journey-head">📍 「' + esc(to.name) + '」附近嘅車</h2>';
   wireModePrefChips(box, renderInlineJourneyBox);
@@ -3736,7 +3746,7 @@ function renderJourneyResults() {
     (state.sortMode === 'access'
       ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
     '</p>' +
-    journeyMapPanelHtml('journey', sorted, state.jMapSel) +
+    journeyChipsHtml('journey', sorted, state.jMapSel) +
     sorted.map((o, idx) =>
     '<div class="result-card static" data-j-card="' + idx + '">' +
     '<div class="j-total"><span>' +
@@ -3777,7 +3787,8 @@ function renderJourneyResults() {
     '<a class="map-link" href="#" data-j-map="' + idx +
     '" style="align-self:center">Google 地圖睇成程 ›</a></div>' +
     '<p class="hint" data-opt-note="' + idx + '"></p></div>'
-  ).join('');
+  ).join('') +
+    journeyMapPanelHtml('journey', sorted, state.jMapSel);
   wireModePrefChips(box, renderJourneyResults);
   wireJourneyMapPanel(box, 'journey', sorted, from, to,
     () => state.jMapSel, i => { state.jMapSel = i; }, 'data-j-card');
@@ -4846,7 +4857,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.12-web.1' +
+    foot.textContent = '香港交通網站版 v2.13-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5449,7 +5460,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.12-web.1';
+    supportVer.textContent = '香港交通網站版 v2.13-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

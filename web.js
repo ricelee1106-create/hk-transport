@@ -4,8 +4,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 3;
-  const APK_SHA256 = '4710379327b0b7bef8b2e57baaffd420d83fde99ffdf78ff3b57c530d620cad7';
-  const APK_WEB_VERSION = '2.12-web.1';
+  const APK_SHA256 = '7d9305b22ea3f51b86391003b14f9408812772fd5e5662d6039706fdee081afc';
+  const APK_WEB_VERSION = '2.13-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
