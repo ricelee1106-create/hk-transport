@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.26';
+const APP_VERSION = '2.27';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2452,6 +2452,13 @@ const store = {
   set(k, v) {
     try {
       if (bridge) bridge.storeSet(k, v); else localStorage.setItem(k, v);
+    } catch (e) {}
+  },
+  remove(k) {
+    try {
+      if (bridge && bridge.storeRemove) bridge.storeRemove(k);
+      else if (bridge) bridge.storeSet(k, '');
+      else localStorage.removeItem(k);
     } catch (e) {}
   }
 };
@@ -2871,10 +2878,81 @@ document.addEventListener('click', e => {
    + debounced ALS 地址 --- */
 function renderSuggestBox(input, box, hits, onPick, opts) {
   opts = opts || {};
-  // Cancel any pending blur-hide: a choices/suggestion box rendered
-  // after the input blurred (e.g. ambiguous-place choices returned
-  // just after tapping 搜尋） must not vanish 250ms later.
+  // v2.27: 米 tapped a 尖沙咀 suggestion and nothing was applied.
+  // The old per-item handlers died whenever ALS results (or an IME
+  // compositionend) rebuilt the box between touchstart and click,
+  // and the rebuilt list could also shift under the finger. Now:
+  // (1) one delegated handler on the box itself survives re-renders;
+  // (2) re-renders are frozen while a finger is down on the box;
+  // (3) picking cancels pending ALS renders so the box cannot
+  //     reopen / re-apply over the chosen centre.
   if (box._hideTimer) { clearTimeout(box._hideTimer); box._hideTimer = null; }
+  if (box._pointerDown && !opts.force) {
+    box._pendingRender = [input, box, hits, onPick, opts];
+    return;
+  }
+  box._pendingRender = null;
+  box._hits = hits; box._onPick = onPick; box._input = input;
+  box._opts = opts;
+  if (!box._delegated) {
+    box._delegated = true;
+    const pickFromEvent = ev => {
+      const clearBtn = ev.target.closest &&
+        ev.target.closest('.suggest-clear');
+      if (clearBtn) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (box._opts && box._opts.onClear) box._opts.onClear();
+        box.classList.add('hidden');
+        if (box._input) box._input.focus();
+        return;
+      }
+      const div = ev.target.closest &&
+        ev.target.closest('div[data-i]');
+      if (!div || !box.contains(div)) return;
+      const h = (box._hits || [])[Number(div.dataset.i)];
+      if (!h) return;
+      // pointerdown+touchstart+mousedown+click can all fire for one
+      // tap; apply exactly once per tap.
+      const now = Date.now();
+      if (box._lastPickName === h.name && now - (box._lastPickAt || 0) < 800)
+        return;
+      box._lastPickName = h.name; box._lastPickAt = now;
+      ev.preventDefault(); ev.stopPropagation();
+      if (box._cancelSuggest) box._cancelSuggest();
+      box._pendingRender = null;
+      // The finger may lift over a different element once the box
+      // hides, so pointerup may never reach the box; never leave
+      // _pointerDown stuck or later renders would freeze forever.
+      box._pointerDown = false;
+      box.classList.add('hidden');
+      const inp = box._input;
+      if (inp) inp.value = h.name;
+      if (box._onPick) box._onPick(h);
+      // Close the keyboard so the applied centre/list is visible
+      // （顯示唔到入去） instead of staying covered by suggestions.
+      if (inp && inp.blur) inp.blur();
+    };
+    const down = ev => { box._pointerDown = true; pickFromEvent(ev); };
+    const up = () => {
+      box._pointerDown = false;
+      const pending = box._pendingRender;
+      box._pendingRender = null;
+      if (pending && !box.classList.contains('hidden'))
+        setTimeout(() => renderSuggestBox(...pending), 30);
+    };
+    box.addEventListener('pointerdown', down);
+    box.addEventListener('touchstart', down, { passive: false });
+    box.addEventListener('mousedown', pickFromEvent);
+    box.addEventListener('click', pickFromEvent);
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    box.addEventListener('touchend', up);
+    box.addEventListener('touchcancel', up);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('touchend', up);
+    window.addEventListener('touchcancel', up);
+  }
   if (!hits.length && !opts.note) { box.classList.add('hidden'); return; }
   box.innerHTML =
     (opts.header
@@ -2894,36 +2972,6 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
     (opts.note
       ? '<div class="suggest-note">' + esc(opts.note) + '</div>' : '');
   box.classList.remove('hidden');
-  const clearBtn = box.querySelector('.suggest-clear');
-  if (clearBtn) {
-    const doClear = ev => {
-      ev.preventDefault(); ev.stopPropagation();
-      opts.onClear();
-      box.classList.add('hidden');
-      input.focus();
-    };
-    clearBtn.addEventListener('pointerdown', doClear);
-    clearBtn.addEventListener('mousedown', doClear);
-    clearBtn.addEventListener('click', doClear);
-  }
-  box.querySelectorAll('div[data-i]').forEach(div => {
-    let done = false;
-    const pick = ev => {
-      // pointerdown (touch) + mousedown + click can all fire for one
-      // tap; apply exactly once. preventDefault keeps input focus so
-      // the blur-hide timer cannot swallow the tap on mobile.
-      if (done) return;
-      done = true;
-      ev.preventDefault();
-      const h = hits[Number(div.dataset.i)];
-      input.value = h.name;
-      box.classList.add('hidden');
-      onPick(h);
-    };
-    div.addEventListener('pointerdown', pick);
-    div.addEventListener('mousedown', pick);
-    div.addEventListener('click', pick);
-  });
 }
 function attachSuggest(input, box, onPick, opts) {
   opts = opts || {};
@@ -2988,7 +3036,11 @@ function attachSuggest(input, box, onPick, opts) {
     if (!q) showHistory();
     else renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
   });
+  let composing = false;
   const onType = () => {
+    // v2.27: do not rebuild suggestions mid-IME-composition; the
+    // rebuild killed the tap target when 米 tapped a suggestion.
+    if (composing) return;
     onPick(null);
     const mySeq = ++seq;
     const q = input.value.trim();
@@ -3021,9 +3073,12 @@ function attachSuggest(input, box, onPick, opts) {
     }
   };
   input.addEventListener('input', onType);
+  input.addEventListener('compositionstart', () => { composing = true; });
   // Some Android IMEs commit Chinese text with compositionend
   // without a following input event; refresh suggestions then too.
-  input.addEventListener('compositionend', onType);
+  input.addEventListener('compositionend', () => {
+    composing = false; onType();
+  });
   input.addEventListener('blur', () => {
     if (box._hideTimer) clearTimeout(box._hideTimer);
     box._hideTimer = setTimeout(() => box.classList.add('hidden'), 250);
@@ -3078,7 +3133,7 @@ function requestLocation() {
         p => done({ lat: p.coords.latitude, lng: p.coords.longitude,
                     accuracy: p.coords.accuracy }),
         () => done({ error: 'PERMISSION_DENIED' }),
-        { timeout: 15000, maximumAge: 60000 });
+        { timeout: 15000, maximumAge: 0 });
     } else done({ error: 'NO_LOCATION_SERVICE' });
   });
 }
@@ -3884,6 +3939,9 @@ function setCentre(centre, label, save) {
   state.centre = centre;
   state.nearbyEta.clear();
   if (save) store.set('manualCentre', JSON.stringify(centre));
+  // v2.27: a GPS centre must not be overridden on reopen by the
+  // previously searched place （偵測位置跟左搜尋位置）.
+  else store.remove('manualCentre');
   setLocateStatus(label);
   updateReturnLocationBtn();
   renderNearby(true);
@@ -5345,7 +5403,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.26-web.1' +
+    foot.textContent = '香港交通網站版 v2.27-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6078,6 +6136,12 @@ function init() {
   });
   const doLocate = async () => {
     const req = ++centreReq;
+    // v2.27: an open suggestion box covers the centre row; cancel
+    // pending suggestion renders so 偵測位置 always wins and the
+    // centre cannot stay on / return to the searched place.
+    const sBox = $('#nearby-suggest');
+    if (sBox._cancelSuggest) sBox._cancelSuggest();
+    sBox.classList.add('hidden');
     setLocateStatus('偵測緊位置…');
     const res = await requestLocation();
     if (req !== centreReq) return; // manual place chosen while waiting
@@ -6287,7 +6351,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.26-web.1';
+    supportVer.textContent = '香港交通網站版 v2.27-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

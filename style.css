@@ -35,7 +35,7 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .grow{flex:1}
 .suggest-wrap{position:relative}
 .suggest{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);z-index:60;max-height:280px;overflow:auto}
-.suggest div{padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+.suggest div{touch-action:manipulation;-webkit-user-select:none;user-select:none;padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
 .suggest div:last-child{border-bottom:none}
 .suggest div:active{background:var(--green-soft)}
 .suggest .sub{color:var(--muted);font-size:12px;margin-left:6px}
