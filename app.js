@@ -3228,13 +3228,27 @@ const I18N_PHRASES_V249 = [
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵同綠色小巴，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁和绿色小巴，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR and green minibuses, no switching between apps.'],
 ['資料來源：運輸署、港鐵、九巴、城巴、綠色小巴同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、港铁、九巴、城巴、绿色小巴和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Data sources: open data from the Transport Department, MTR, KMB, Citybus, green minibuses and the Hong Kong Observatory; address search uses the government Address Lookup Service. Waiting times are for reference only — operator announcements prevail.'],
 ['完全免費、唔使登入、唔使俾密碼、冇廣告。定位只用嚟查附近路線，唔會儲存或者傳送。','完全免费、不用登录、不用给密码、没有广告。定位只用来查附近路线，不会储存或者传送。','Completely free, no login, no password, no ads. Location is only used to find nearby routes and is never stored or sent anywhere.'],
-['☕ 支持小弟嘅故事','☕ 支持开发者的故事','☕ The story behind supporting the developer'],
-['呢個故事遲下再補充，多謝你留意。','这个故事迟些再补充，多谢你留意。','This story will be added later — thanks for your interest.'],
 ['想支持小弟，可以去下面獨立嘅「☕ 支持小弟（官方收款碼）」卡，嗰度有官方收款碼。','想支持开发者，可以去下面独立的「☕ 支持开发者（官方收款码）」卡，那里有官方收款码。','To support the developer, see the separate “☕ Support the developer (official codes)” card below for the official payment codes.'],
 ['💬 去意見收集箱','💬 去意见收集箱','💬 Go to the feedback box'],
 ['開發者 · 資料來源','开发者 · 资料来源','Developer · data sources'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V249);
+
+/* v2.50 開發者故事文章（米原文，繁體照用） */
+const I18N_PHRASES_V250 = [
+["☕ 點解會有呢個網站？","☕ 为什么会有这个网站？","☕ Why does this site exist?"],
+["呢個網站，一開始唔係為咗做生意，係為咗屋企人，同埋方便自己。","这个网站，一开始不是为了做生意，是为了家人，也是为了方便自己。","This site didn't start as a business. It started for my family, and to make life easier for myself."],
+["我成日都要搭車：返工要搭，返屋企要搭，幫屋企人買嘢、接屋企人，都要搭。但每次趕時間嗰陣，都係最嬲嗰陣。","我经常要坐车：上班要坐，回家要坐，帮家人买东西、接家人，都要坐。但每次赶时间的时候，都是最生气的时候。","I'm always taking transport: to work, back home, shopping for my family, picking them up. But the times I'm in a rush are always the most frustrating."],
+["打開九巴 App，架車仲未嚟，廣告就先彈出嚟。想轉去睇地鐵，又要開多個 App，又係廣告。想睇小巴、城巴，又要再開多幾個 App。","打开九巴 App，车还没来，广告就先弹出来。想转去看地铁，又要多开一个 App，又是广告。想看小巴、城巴，又要再多开几个 App。","Open the KMB app, and before the bus arrives, an ad pops up first. Switch to check the MTR, and that's another app — and more ads. Green minibuses, Citybus: yet more apps."],
+["明明只係想知一樣嘢：架車仲有幾耐嚟？點解要等廣告播完，先俾我睇到？","明明只想知道一件事：车还有多久来？为什么要等广告播完，才让我看到？","I only want to know one thing: how long until my bus comes? Why do I have to sit through an ad before I can see it?"],
+["嗰下我諗，與其每次都嬲，不如自己整一個。唔使登入，唔使俾密碼，唔使等廣告。開嚟就查到，九巴、城巴、港鐵、綠色小巴，一次過睇晒。","那一刻我想，与其每次都生气，不如自己做一个。不用登录，不用给密码，不用等广告。打开就能查，九巴、城巴、港铁、绿色小巴，一次看齐。","That's when I thought: instead of getting annoyed every time, why not build my own? No login, no password, no waiting for ads. Open it and check — KMB, Citybus, MTR and green minibuses, all in one place."],
+["一開始，真係只係整嚟方便屋企人同自己。但整整下就諗：既然我自己都咁需要，香港咁多人日日都要搭車，點解唔順便開埋俾大家用？","一开始，真的只是做来方便家人和自己。但做着做着就想：既然我自己都这么需要，香港这么多人每天都要坐车，为什么不顺便开放给大家用？","At first it really was just for my family and myself. But as I kept building, I thought: if I need this so much, and so many people in Hong Kong take transport every day, why not open it up for everyone?"],
+["所以，就有咗呢個網站。","所以，就有了这个网站。","So this site came to be."],
+["呢度冇廣告，冇花臣。我只係想，香港人趕時間嗰陣，開一個網頁，幾秒就知道架車幾時嚟，唔使再俾廣告阻住。","这里没有广告，没有花哨。我只想，香港人赶时间的时候，打开一个网页，几秒就知道车什么时候来，不用再被广告挡住。","There are no ads here, nothing fancy. I just want Hong Kongers in a rush to open one page and know within seconds when their bus or train is coming, without ads getting in the way."],
+["呢個係個人項目，唔係公司。支持全憑心意，唔支持都用到全部功能，唔會有任何分別。","这是个人项目，不是公司。支持全凭心意，不支持也能用全部功能，不会有任何分别。","This is a personal project, not a company. Support is entirely voluntary — without it, you still get every feature, with no difference at all."],
+["如果你用呢個網站，準時上到車，準時返到屋企，我覺得咁就已經好足夠。","如果你用这个网站，准时上到车，准时回到家，我觉得这样就已经足够了。","If this site helps you catch your bus on time and get home on time, that's more than enough for me."],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V250);
 
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
@@ -3808,7 +3822,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.49';
+const APP_VERSION = '2.50';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3913,6 +3927,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.50', '「關於香港交通」加入開發者故事《點解會有呢個網站？》，講點解整呢個網站；支持小弟保持獨立一卡。',
+    '「关于香港交通」加入开发者故事《为什么会有这个网站？》，讲为什么做这个网站；支持开发者保持独立一卡。',
+    '“About HK Transport” now carries the developer’s story, “Why does this site exist?” — support stays on its own card.'],
   ['v2.49', '設定新增「關於香港交通」：開發者介紹、資料來源同私隱講法，支持小弟保持獨立一卡容易睇到。',
     '设置新增「关于香港交通」：开发者介绍、资料来源和隐私说法，支持开发者保持独立一卡容易看到。',
     'New “About HK Transport” in Settings: who made it, data sources and privacy — support stays on its own card.'],
@@ -7061,7 +7078,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.49-web.1' +
+    foot.textContent = '香港交通網站版 v2.50-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8429,7 +8446,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.49-web.1';
+    supportVer.textContent = '香港交通網站版 v2.50-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
