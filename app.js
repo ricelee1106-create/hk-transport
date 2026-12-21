@@ -3151,6 +3151,10 @@ const I18N_PHRASES = [
 ['唔使喇','不用了','No thanks'],
 ['📲 加「香港交通」去主畫面，開出嚟同 app 一樣，仲可以離線開。','📲 加「香港交通」到主画面，打开和 app 一样，还可以离线开。','📲 Add HK Transport to your home screen — opens like an app, works offline.'],
 ['📲 iPhone 加去主畫面：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示，開出嚟同 app 一樣。','📲 iPhone 加到主画面：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「香港交通」图标，打开和 app 一样。','📲 iPhone: tap Share in Safari → Add to Home Screen for an HK Transport icon that opens like an app.'],
+['📲 加到主畫面，下次一㩒就開到','📲 加到主画面，下次一按就开到','📲 Add to Home Screen — one tap to open next time'],
+['同 app 一樣，仲可以離線開，唔使再搵返條連結。','和 app 一样，还可以离线开，不用再找链接。','Opens like an app, works offline, no need to find the link again.'],
+['加入','加入','Add'],
+['iPhone：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示。','iPhone：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「香港交通」图标。','iPhone: tap Share in Safari → Add to Home Screen for an HK Transport icon.'],
 ['（網站版要保持呢個頁面開住先會響，閂咗頁面就唔會提醒）','（网站版要保持这个页面开着才会响，关了页面就不会提醒）',' (website version: keep this page open, or the reminder will not ring)'],
 ['未俾通知權限，落車提醒唔會響。去「設定」開啟通知權限再試。','未给通知权限，下车提醒不会响。去「设置」开启通知权限再试。','Notification permission not granted — get-off reminders will not ring. Enable it in Settings and retry.'],
 ['呢個瀏覽器唔支援定位，開唔到落車提醒。','这个浏览器不支持定位，开不到下车提醒。','This browser does not support location, so get-off reminders cannot start.'],
@@ -3822,7 +3826,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.51';
+const APP_VERSION = '2.52';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3927,6 +3931,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.52', '網站版查到車之後，底部會輕輕提示加到主畫面，下次一㩒就開到；㩒「唔使喇」14 日內唔再提，已加咗唔會彈。',
+    '网站版查到车之后，底部会轻轻提示加到主画面，下次一按就开到；按「不用了」14 日内不再提，已加了不会弹。',
+    'On the website, after a successful search a small prompt offers Add to Home Screen for one-tap opening next time. Dismissing it snoozes it for 14 days, and it never shows once installed.'],
   ['v2.51', '「關於香港交通」故事更新一小段，補充創作背景；支持小弟保持獨立一卡。',
     '「关于香港交通」故事更新一小段，补充创作背景；支持开发者保持独立一卡。',
     'A small update to the story in “About HK Transport”, adding background on how it was created — support stays on its own card.'],
@@ -5776,6 +5783,12 @@ function journeyWhenText(ms) {
   return (d.getMonth() + 1) + '月' + d.getDate() + '日（星期' + week +
     holiday + '）' + clockText(ms);
 }
+/* v2.52: website-only add-to-home prompt listens for this; the
+   Android app has no listener, so nothing shows there. */
+function notifySearchSuccess() {
+  try { window.dispatchEvent(new CustomEvent('hk:search-success')); }
+  catch (e) {}
+}
 async function renderJourney() {
   await ensureJourneyDatasets();
   const status = $('#j-status'), box = $('#j-results');
@@ -5865,6 +5878,7 @@ async function renderJourney() {
   saveSettings();
   renderSavedBox();
   renderJourneyResults();
+  notifySearchSuccess();
 }
 
 function fareLineHtml(option) {
@@ -6447,6 +6461,7 @@ function renderRouteSearch() {
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
     ' · ' + routeStops(r).length + ' 個站</div></div>'
   ).join('');
+  notifySearchSuccess();
 }
 
 /* --- 路線詳情 --- */
@@ -7081,7 +7096,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.51-web.1' +
+    foot.textContent = '香港交通網站版 v2.52-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8449,7 +8464,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.51-web.1';
+    supportVer.textContent = '香港交通網站版 v2.52-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

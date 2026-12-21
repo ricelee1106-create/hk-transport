@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 5;
-  const APK_SHA256 = '1374b9d5174f52df56714c27d95718f4fde2adae82afc7b880e422956d664d0b';
-  const APK_WEB_VERSION = '2.51-web.1';
+  const APK_SHA256 = '3a1374abdc850fe413a979ae57880b25936f1f59f59cecb00276a609ab95be34';
+  const APK_WEB_VERSION = '2.52-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -75,7 +75,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.51-web.1';
+  const RUNNING_VERSION = '2.52-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
@@ -268,7 +268,7 @@
     window.navigator.standalone === true;
 
   // Android-only app download banner (dismissible, once per 30 days;
-  // takes the place of the install banner so the two never stack)
+  // top banner; add-to-home prompt is a separate bottom sheet)
   const apkBar = document.getElementById('apk-banner');
   const apkDismissed = Number(localStorage.getItem('apkBannerDismissedAt') || 0);
   if (isAndroid && apkBar && !standalone &&
@@ -285,37 +285,61 @@
     };
     const bannerBtn = document.getElementById('apk-banner-btn');
     if (bannerBtn) bannerBtn.onclick = () => downloadApk(null, bannerBtn);
-    return;
   }
 
-  // add-to-home-screen guidance (dismissible, shown once per 30 days)
+  // v2.52 add-to-home prompt: only after first successful search,
+  // bottom sheet above tab bar, dismiss snoozes 14 days, never when
+  // already installed (standalone). Android: beforeinstallprompt
+  // one-tap button. iPhone: Share -> Add to Home Screen guidance.
   const KEY = 'installBannerDismissedAt';
-  const dismissed = Number(localStorage.getItem(KEY) || 0);
-  const bar = document.getElementById('install-banner');
-  if (!bar || standalone || Date.now() - dismissed < 30 * 86400000) return;
-  let deferred = null;
-  const show = html => {
-    bar.innerHTML = html +
-      '<button class="dismiss" aria-label="唔使喇">✕</button>';
-    bar.classList.remove('hidden');
-    bar.querySelector('.dismiss').onclick = () => {
+  const SNOOZE = 14 * 86400000;
+  let deferred = null, searched = false, shown = false;
+  const snoozed = () =>
+    Date.now() - Number(localStorage.getItem(KEY) || 0) < SNOOZE;
+  function maybeShowInstall() {
+    if (shown || !searched || standalone || snoozed()) return;
+    if (!deferred && !isIOS) return; // wait for Android prompt event
+    shown = true;
+    const el = document.createElement('div');
+    el.id = 'install-prompt';
+    el.setAttribute('role', 'dialog');
+    el.innerHTML =
+      '<div class="ip-text"><div class="ip-title">' +
+      '📲 加到主畫面，下次一㩒就開到</div>' +
+      '<div class="ip-sub">' + (isIOS
+        ? 'iPhone：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示。'
+        : '同 app 一樣，仲可以離線開，唔使再搵返條連結。') +
+      '</div></div><div class="ip-actions">' +
+      (deferred
+        ? '<button type="button" class="btn small primary" id="btn-install">加入</button>'
+        : '') +
+      '<button type="button" class="ip-dismiss">唔使喇</button></div>';
+    document.body.appendChild(el);
+    const dismiss = () => {
       localStorage.setItem(KEY, String(Date.now()));
-      bar.classList.add('hidden');
+      el.remove();
     };
-  };
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault();
-    deferred = e;
-    show('📲 加「香港交通」去主畫面，開出嚟同 app 一樣，仲可以離線開。' +
-      '<button class="btn small primary" id="btn-install">加到主畫面</button>');
-    document.getElementById('btn-install').onclick = async () => {
-      bar.classList.add('hidden');
+    el.querySelector('.ip-dismiss').onclick = dismiss;
+    const addBtn = document.getElementById('btn-install');
+    if (addBtn) addBtn.onclick = async () => {
+      el.remove();
       localStorage.setItem(KEY, String(Date.now()));
       if (deferred) { deferred.prompt(); deferred = null; }
     };
-  });
-  if (isIOS) {
-    setTimeout(() => show('📲 iPhone 加去主畫面：㩒 Safari 下面「分享」掣 →' +
-      '「加入主畫面」，桌面就會有「香港交通」圖示，開出嚟同 app 一樣。'), 2500);
   }
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferred = e;
+    maybeShowInstall();
+  });
+  window.addEventListener('appinstalled', () => {
+    localStorage.setItem(KEY, String(Date.now()));
+    const el = document.getElementById('install-prompt');
+    if (el) el.remove();
+  });
+  window.addEventListener('hk:search-success', () => {
+    searched = true;
+    // small delay so results land first; prompt never blocks search
+    setTimeout(maybeShowInstall, 600);
+  });
 })();
