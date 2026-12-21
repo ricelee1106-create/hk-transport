@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.27';
+const APP_VERSION = '2.28';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2738,6 +2738,7 @@ const state = {
   disruptions: [], disruptionsAt: 0,
   jOptions: null, jFromPlace: null, jToPlace: null, jTimed: null,
   inlineJourney: null, // v2.9 cache {key, options, from, to, etaAt}
+  nearbyDest: null, // v2.28: 附近搜尋 = 目的地；中心留喺我位置
   dataMeta: storeJson('dataMeta', null),
   mapObj: null,
   // v2.11: Google-style journey map selection + collapsible banners
@@ -2867,7 +2868,11 @@ document.addEventListener('click', e => {
       opts.alightPos = Number(opener.dataset.alightPos);
     if (opener.dataset.timed) opts.timedNote = true;
     if (opener.dataset.detailSource) opts.source = opener.dataset.detailSource;
-    if (opts.source === 'nearby' && state.centre)
+    if (opts.source === 'nearby' && state.nearbyDest &&
+        state.centre && state.centre.kind === 'gps')
+      opts.centre = { lat: state.nearbyDest.lat, lng: state.nearbyDest.lng,
+                      label: state.nearbyDest.name, kind: 'manual' };
+    else if (opts.source === 'nearby' && state.centre)
       opts.centre = { lat: state.centre.lat, lng: state.centre.lng,
                       label: state.centre.label, kind: state.centre.kind };
     openDetail(Number(opener.dataset.openRoute), opts);
@@ -3514,11 +3519,14 @@ function updateReturnLocationBtn() {
   // from the user's current location to the searched place.
   const go = $('#btn-go-to-centre');
   if (go) {
-    // v2.9: with a session GPS fix the journey to the searched place
-    // is shown inline automatically (Google-style), so the CTA is
-    // only needed to trigger detection when there is no fix yet.
-    go.classList.toggle('hidden', !manual || !!state.lastGps);
-    if (manual)
+    // v2.28: destination picked but no GPS fix yet -> CTA detects
+    // (from this tap) then shows the journey. Browsing another
+    // district centre -> CTA turns it into a destination journey.
+    const pendingDest = state.nearbyDest && !state.lastGps;
+    go.classList.toggle('hidden', !pendingDest && !manual);
+    if (pendingDest)
+      go.textContent = '🧭 偵測位置去「' + state.nearbyDest.name + '」';
+    else if (manual)
       go.textContent = '🧭 去「' + (state.centre.label || '呢度') + '」';
   }
   // v2.12: compact centre pill + hide the action row when empty
@@ -3582,10 +3590,18 @@ async function planJourneyToPlace(place) {
    3 options inline above the destination's nearby routes. Cached
    by destination+GPS so the 30s ETA refresh never re-plans; only
    the waiting-time chips refresh. */
+function nearbyDestPlace() {
+  if (state.nearbyDest) return state.nearbyDest;
+  // Legacy/manual centre (not district browsing) still counts.
+  if (state.centre && state.centre.kind === 'manual')
+    return { name: state.centre.label || '目的地',
+             lat: state.centre.lat, lng: state.centre.lng };
+  return null;
+}
 function inlineJourneyKey() {
-  if (!state.centre || state.centre.kind === 'gps' || !state.lastGps)
-    return null;
-  return [state.centre.lat.toFixed(5), state.centre.lng.toFixed(5),
+  const dest = nearbyDestPlace();
+  if (!dest || !state.lastGps) return null;
+  return [dest.lat.toFixed(5), dest.lng.toFixed(5),
           state.lastGps.lat.toFixed(4), state.lastGps.lng.toFixed(4),
           state.sortMode, state.fareType].join('|');
 }
@@ -3852,14 +3868,45 @@ function refreshInlineJourneyEtas(box, options) {
     });
   }));
 }
+async function locateForNearbyDest() {
+  const req = ++centreReq;
+  setLocateStatus('偵測緊你嘅位置…');
+  const res = await requestLocation();
+  if (req !== centreReq) return;
+  if (res && res.lat != null) {
+    setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置',
+                kind: 'gps' },
+      '已偵測到你嘅位置' + (res.accuracy > 0
+        ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
+      (state.nearbyDest
+        ? '，下面係去「' + state.nearbyDest.name + '」嘅搭法。' : ''),
+      false);
+  } else {
+    setLocateStatus((LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
+      (state.nearbyDest
+        ? '目的地「' + state.nearbyDest.name +
+          '」已記住；俾返位置權限再㩒「偵測位置」，就會顯示由你位置去嗰度嘅搭法。'
+        : ''));
+    updateReturnLocationBtn();
+    updateInlineJourney();
+  }
+}
 function updateInlineJourney() {
   const box = $('#nearby-journey');
   if (!box) return;
   const key = inlineJourneyKey();
   if (!key) {
     destroyJourneyMap('inline');
-    if (box.innerHTML) box.innerHTML = '';
     state.inlineJourney = null;
+    const dest = nearbyDestPlace();
+    if (dest && !state.lastGps) {
+      box.innerHTML = '<div class="empty">目的地「' + esc(dest.name) +
+        '」已揀好。㩒下面偵測你而家位置，就會列出唔同交通搭法。' +
+        '<br><button id="btn-inline-locate" class="btn primary" ' +
+        'style="margin-top:10px">📍 偵測位置睇搭法</button></div>';
+      const b = box.querySelector('#btn-inline-locate');
+      if (b) b.addEventListener('click', locateForNearbyDest);
+    } else if (box.innerHTML) box.innerHTML = '';
     return;
   }
   const cached = state.inlineJourney;
@@ -3874,8 +3921,8 @@ function updateInlineJourney() {
   }
   const from = { name: '我嘅位置', lat: state.lastGps.lat,
                  lng: state.lastGps.lng };
-  const to = { name: state.centre.label || '目的地',
-               lat: state.centre.lat, lng: state.centre.lng };
+  const dest = nearbyDestPlace();
+  const to = { name: dest.name || '目的地', lat: dest.lat, lng: dest.lng };
   // All modes/lines, whatever the nearby filter chips say; pool
   // includes pure-MTR journeys so 港鐵搭法 is always choosable.
   const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3]),
@@ -3950,11 +3997,19 @@ async function renderNearby(fetchEtas) {
   const gen = ++nearbyRenderGen;
   updateInlineJourney();
   const box = $('#nearby-results');
-  if (!state.centre) {
-    box.innerHTML = '<div class="empty">㩒「偵測我嘅位置」，或者入地點／地區，<br>就會顯示附近所有路線同即時等候時間。</div>';
+  if (!state.centre && !state.nearbyDest) {
+    box.innerHTML = '<div class="empty">㩒「偵測位置」睇你附近嘅車，<br>或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。</div>';
     return;
   }
-  const list = nearbyRoutes(state.centre.lat, state.centre.lng,
+  // v2.28: with a destination + GPS centre, the list below the
+  // journey options is the destination's nearby routes.
+  const listCentre = (state.nearbyDest && state.centre &&
+      state.centre.kind === 'gps')
+    ? { lat: state.nearbyDest.lat, lng: state.nearbyDest.lng,
+        label: '「' + state.nearbyDest.name + '」' }
+    : state.centre;
+  if (!listCentre) { box.innerHTML = ''; return; }
+  const list = nearbyRoutes(listCentre.lat, listCentre.lng,
     state.radius, state.modes.nearby);
   state.nearbyList = list;
   if (!list.length) {
@@ -3972,7 +4027,7 @@ async function renderNearby(fetchEtas) {
       })
     : shown;
   box.innerHTML =
-    '<p class="hint" style="margin:2px 2px 10px">' + esc(state.centre.label || '') +
+    '<p class="hint" style="margin:2px 2px 10px">' + esc(listCentre.label || '') +
     '附近上車嘅路線 · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
     (list.length > shown.length ? '（顯示最近 ' + shown.length + ' 條）' : '') +
     ' · 即時時間自動更新</p>' +
@@ -4005,7 +4060,7 @@ async function renderNearby(fetchEtas) {
   box.querySelectorAll('[data-walk]').forEach(a => {
     a.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
-      openUrl(mapsWalkUrl(state.centre, Number(a.dataset.walk)));
+      openUrl(mapsWalkUrl(listCentre, Number(a.dataset.walk)));
     });
   });
   if (!fetchEtas) return;
@@ -5403,7 +5458,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.27-web.1' +
+    foot.textContent = '香港交通網站版 v2.28-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5789,9 +5844,13 @@ async function goSavedPlace(kind) {
       return;
     }
   }
-  setCentre({ lat: place.lat, lng: place.lng, label: place.name },
-    '以「' + place.name + '」做中心，下面即刻顯示由你位置' +
-    (kind === 'home' ? '返屋企' : '返工') + '嘅搭法。', true);
+  state.nearbyDest = { name: place.name, lat: place.lat, lng: place.lng };
+  const inp = $('#nearby-place');
+  if (inp) inp.value = place.name;
+  setCentre({ lat: state.lastGps.lat, lng: state.lastGps.lng,
+              label: '我嘅位置', kind: 'gps' },
+    '下面即刻顯示由你位置' + (kind === 'home' ? '返屋企' : '返工') +
+    '嘅搭法。', false);
   switchTab('nearby');
 }
 /* 5. get-off full-screen alert (web page-open watch + Android) */
@@ -6078,16 +6137,43 @@ function init() {
       if (p) {
         savePlaceHistory({ name: p.name, lat: p.lat, lng: p.lng,
                            kind: '地區' });
-        setCentre({ lat: p.lat, lng: p.lng, label: p.name }, '', true);
+        // v2.28: district chips = browse another area's nearby
+        // routes (centre switches); search box = destination.
+        state.nearbyDest = null;
+        $('#nearby-place').value = '';
+        setCentre({ lat: p.lat, lng: p.lng, label: p.name,
+                    kind: 'district' },
+          '睇緊「' + p.name + '」附近嘅車；㩒「返去我而家位置」或者「偵測位置」返去你位置。',
+          true);
       }
     }));
   let nearbyPicked = null;
+  // v2.28 米 clarified flow: 偵測到目前位置 -> 輸入地點搜尋 ->
+  // 列出不同交通. The search box is a DESTINATION search: centre
+  // stays on 我嘅位置, journey options go on top, destination
+  // nearby routes below. No fix yet -> detect from this tap.
   const applyNearbyPlace = p => {
+    centreReq++; // late GPS/search results must not overwrite dest
     savePlaceHistory(p);
-    const sub = (p.sub || '').replace(/^🕘 最近入過( · )?/, '');
-    setCentre(
-      { lat: p.lat, lng: p.lng, label: p.name },
-      '', true);
+    state.nearbyDest = { name: p.name, lat: p.lat, lng: p.lng };
+    $('#nearby-place').value = p.name;
+    if (state.lastGps) {
+      if (!state.centre || state.centre.kind !== 'gps') {
+        setCentre({ lat: state.lastGps.lat, lng: state.lastGps.lng,
+                    label: '我嘅位置', kind: 'gps' },
+          '目的地「' + p.name + '」：下面係由你位置去嗰度嘅唔同交通搭法。',
+          false);
+      } else {
+        setLocateStatus('目的地「' + p.name +
+          '」：下面係由你位置去嗰度嘅唔同交通搭法。');
+        updateReturnLocationBtn();
+        renderNearby(true);
+      }
+    } else {
+      updateReturnLocationBtn();
+      updateInlineJourney(); // prompt card while detecting
+      locateForNearbyDest();
+    }
   };
   // Tapping a suggestion/history entry applies it straight away
   // (previously it only filled the input, so the list stayed on the
@@ -6136,6 +6222,7 @@ function init() {
   });
   const doLocate = async () => {
     const req = ++centreReq;
+    state.lastGpsBeforeLocate = !!state.lastGps;
     // v2.27: an open suggestion box covers the centre row; cancel
     // pending suggestion renders so 偵測位置 always wins and the
     // centre cannot stay on / return to the searched place.
@@ -6146,8 +6233,15 @@ function init() {
     const res = await requestLocation();
     if (req !== centreReq) return; // manual place chosen while waiting
     if (res && res.lat != null) {
-      nearbyPicked = null;
-      $('#nearby-place').value = '';
+      // v2.28: 偵測位置 = back to my location, clear destination
+      // journey — unless the destination was picked before any
+      // fix existed, in which case this tap completes it.
+      const keepDest = state.nearbyDest && !state.lastGpsBeforeLocate;
+      if (!keepDest) {
+        state.nearbyDest = null;
+        nearbyPicked = null;
+        $('#nearby-place').value = '';
+      }
       $('#nearby-suggest').classList.add('hidden');
       setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置', kind: 'gps' },
         res.accuracy > 0
@@ -6168,27 +6262,14 @@ function init() {
   $('#btn-return-location').addEventListener('click', doLocate);
   // v2.8: searched place = destination; plan from my location to it.
   $('#btn-go-to-centre').addEventListener('click', async () => {
-    if (!state.centre || state.centre.kind === 'gps') return;
-    if (state.lastGps) { updateInlineJourney(); return; }
-    // No fix yet: detect on this tap, then show the journey inline
-    // right here (v2.9) instead of jumping away.
-    const req = centreReq;
-    setLocateStatus('偵測緊你嘅位置…');
-    const res = await requestLocation();
-    if (req !== centreReq) return; // centre changed meanwhile
-    if (res && res.lat != null) {
-      setLocateStatus('已偵測到你嘅位置' +
-        (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
-        '，下面即刻顯示去嗰度嘅搭法。');
-      updateReturnLocationBtn();
-      updateInlineJourney();
-    } else {
-      setLocateStatus(
-        (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
-        '目的地「' + (state.centre.label || '') +
-        '」已記住；俾返位置權限再㩒，就會即刻顯示由你位置出發嘅搭法，' +
-        '或者去「去邊度」手動入起點。');
+    if (state.nearbyDest && !state.lastGps) {
+      locateForNearbyDest();
+      return;
     }
+    if (!state.centre || state.centre.kind === 'gps') return;
+    // Browsing another area: turn it into a destination journey.
+    applyNearbyPlace({ name: state.centre.label || '目的地',
+                       lat: state.centre.lat, lng: state.centre.lng });
   });
   $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
     $$('#radius-seg button').forEach(x => x.classList.toggle('on', x === b));
@@ -6351,7 +6432,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.27-web.1';
+    supportVer.textContent = '香港交通網站版 v2.28-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
