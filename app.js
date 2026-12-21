@@ -2809,7 +2809,6 @@ const I18N_PHRASES = [
 ['，路段配對為估計','，路段配对为估计',', segment matching estimated'],
 ['：下一班約 ','：下一班约 ',': next about '],
 ['：今晚尾班車約 ','：今晚末班车约 ',': last service tonight about '],
-['：入好地點之後㩒「將起點存做屋企」或者「將目的地存做公司」。','：输入好地点之后点击「将起点存做家里」或「将目的地存做公司」。',': enter a place, then tap Save origin as Home / destination as Work.'],
 ['：喺設定「常用地點」直接入地點㩒儲存就得。','：在设置「常用地点」直接输入地点点击储存即可。',': enter places directly in Settings → Saved places.'],
 ['：平均車速約 ','：平均车速约 ',': average speed about '],
 ['；再下一班 ','；再下一班 ','; then '],
@@ -2864,8 +2863,6 @@ const I18N_PHRASES = [
 ['⭐ 常用行程','⭐ 常用行程','⭐ Saved journeys'],
 ['常用：','常用：','Saved: '],['最近搜尋：','最近搜索：','Recent: '],
 ['⭐ 收藏行程','⭐ 收藏行程','⭐ Save journey'],
-['將起點存做屋企','将起点存做家里','Save origin as Home'],
-['將目的地存做公司','将目的地存做公司','Save destination as Work'],
 ['查搭法','查路线','Plan'],
 ['第 ','第 ','Step '],[' 步',' 步',''],
 ['🚶 步行','🚶 步行','🚶 Walk'],['乘車','乘车','Ride'],
@@ -3775,7 +3772,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.40';
+const APP_VERSION = '2.41';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -4737,9 +4734,7 @@ function renderSavedBox() {
   const sp = state.savedPlaces;
   let h = '<div class="saved-row"><span class="saved-label">常用：</span>' +
     placeChipHtml('home', '🏠 屋企', sp.home) +
-    placeChipHtml('work', '💼 公司', sp.work) +
-    '<button class="chip" data-save-place="home">將起點存做屋企</button>' +
-    '<button class="chip" data-save-place="work">將目的地存做公司</button></div>';
+    placeChipHtml('work', '💼 公司', sp.work) + '</div>';
   if (state.favJourneys.length) {
     h += '<div class="saved-row"><span class="saved-label">⭐ 常用行程：</span>' +
       state.favJourneys.map((j, i) =>
@@ -4749,7 +4744,7 @@ function renderSavedBox() {
   }
   if (state.recents.length) {
     h += '<div class="saved-row"><span class="saved-label">最近搜尋：</span>' +
-      state.recents.slice(0, 5).map((j, i) =>
+      state.recents.slice(0, 4).map((j, i) =>
         '<button class="chip" data-recent-journey="' + i + '">' +
         esc(j.from.name) + ' → ' + esc(j.to.name) + '</button>').join('') +
       '</div>';
@@ -4762,7 +4757,7 @@ function renderSavedBox() {
       if (!place) {
         $('#j-status').textContent = '未設定' +
           (kind === 'home' ? '屋企' : '公司') +
-          '：入好地點之後㩒「將起點存做屋企」或者「將目的地存做公司」。';
+          '：喺設定「常用地點」直接入地點㩒儲存就得。';
         return;
       }
       // 屋企填起點，公司填目的地；如果嗰格已有嘢就填另一格
@@ -4772,29 +4767,6 @@ function renderSavedBox() {
         state.jTo = place; $('#j-to').value = place.name;
       }
       $('#j-status').textContent = '已填入「' + place.name + '」。';
-    }));
-  box.querySelectorAll('[data-save-place]').forEach(b =>
-    b.addEventListener('click', async () => {
-      const kind = b.dataset.savePlace;
-      const input = kind === 'home' ? $('#j-from') : $('#j-to');
-      const selected = kind === 'home' ? state.jFrom : state.jTo;
-      const res = await resolveField(input, selected);
-      if (!res.place) {
-        $('#j-status').textContent = '請先喺' +
-          (kind === 'home' ? '起點' : '目的地') + '入好地點，再儲存。';
-        return;
-      }
-      state.savedPlaces[kind] = {
-        name: res.place.name, nameEn: res.place.nameEn || '',
-        sub: res.place.sub || '', subEn: res.place.subEn || '',
-        lat: res.place.lat, lng: res.place.lng
-      };
-      registerPlaceNames(state.savedPlaces[kind]);
-      saveSettings();
-      renderSavedBox();
-      renderSavedPlacesSettings();
-      $('#j-status').textContent = '已將「' + res.place.name + '」存做' +
-        (kind === 'home' ? '屋企' : '公司') + '。';
     }));
   const runJourney = j => {
     state.jFrom = j.from; state.jTo = j.to;
@@ -6947,7 +6919,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.40-web.1' +
+    foot.textContent = '香港交通網站版 v2.41-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8024,7 +7996,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.40-web.1';
+    supportVer.textContent = '香港交通網站版 v2.41-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
