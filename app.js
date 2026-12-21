@@ -3245,7 +3245,7 @@ const I18N_PHRASES_V250 = [
 ["一開始，真係只係整嚟方便屋企人同自己。但整整下就諗：既然我自己都咁需要，香港咁多人日日都要搭車，點解唔順便開埋俾大家用？","一开始，真的只是做来方便家人和自己。但做着做着就想：既然我自己都这么需要，香港这么多人每天都要坐车，为什么不顺便开放给大家用？","At first it really was just for my family and myself. But as I kept building, I thought: if I need this so much, and so many people in Hong Kong take transport every day, why not open it up for everyone?"],
 ["所以，就有咗呢個網站。","所以，就有了这个网站。","So this site came to be."],
 ["呢度冇廣告，冇花臣。我只係想，香港人趕時間嗰陣，開一個網頁，幾秒就知道架車幾時嚟，唔使再俾廣告阻住。","这里没有广告，没有花哨。我只想，香港人赶时间的时候，打开一个网页，几秒就知道车什么时候来，不用再被广告挡住。","There are no ads here, nothing fancy. I just want Hong Kongers in a rush to open one page and know within seconds when their bus or train is coming, without ads getting in the way."],
-["呢個係個人項目，唔係公司。支持全憑心意，唔支持都用到全部功能，唔會有任何分別。","这是个人项目，不是公司。支持全凭心意，不支持也能用全部功能，不会有任何分别。","This is a personal project, not a company. Support is entirely voluntary — without it, you still get every feature, with no difference at all."],
+["呢個係個人項目，唔係公司。因為自己身體狀況停咗職半年以上，所以有時間去創作。大家支持全憑心意，唔支持都用到全部功能，唔會有任何分別。","这是个人项目，不是公司。因为自己身体状况停工半年以上，所以有时间去创作。大家支持全凭心意，不支持也能用全部功能，不会有任何分别。","This is a personal project, not a company. I've been off work for over half a year because of my health, which gave me the time to create this. Support is entirely voluntary — without it, you still get every feature, with no difference at all."],
 ["如果你用呢個網站，準時上到車，準時返到屋企，我覺得咁就已經好足夠。","如果你用这个网站，准时上到车，准时回到家，我觉得这样就已经足够了。","If this site helps you catch your bus on time and get home on time, that's more than enough for me."],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V250);
@@ -3822,7 +3822,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.50';
+const APP_VERSION = '2.51';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3927,6 +3927,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.51', '「關於香港交通」故事更新一小段，補充創作背景；支持小弟保持獨立一卡。',
+    '「关于香港交通」故事更新一小段，补充创作背景；支持开发者保持独立一卡。',
+    'A small update to the story in “About HK Transport”, adding background on how it was created — support stays on its own card.'],
   ['v2.50', '「關於香港交通」加入開發者故事《點解會有呢個網站？》，講點解整呢個網站；支持小弟保持獨立一卡。',
     '「关于香港交通」加入开发者故事《为什么会有这个网站？》，讲为什么做这个网站；支持开发者保持独立一卡。',
     '“About HK Transport” now carries the developer’s story, “Why does this site exist?” — support stays on its own card.'],
@@ -7078,7 +7081,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.50-web.1' +
+    foot.textContent = '香港交通網站版 v2.51-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8446,7 +8449,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.50-web.1';
+    supportVer.textContent = '香港交通網站版 v2.51-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
