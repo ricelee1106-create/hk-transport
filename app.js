@@ -2499,6 +2499,7 @@ const I18N_PHRASES = [
 ['本 App 完全免費，冇收費版／解鎖費；如有人向你收費，即屬假冒。','本 App 完全免费，没有收费版／解锁费；如有人向你收费，即属假冒。','This app is completely free with no paid version or unlock fee; anyone charging you is an impostor.'],
 ['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以 app 入面呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以 app 里面这页为准，不要付款给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this page and do not pay anyone else.'],
 ['轉數快 FPS','转数快 FPS','FPS'],
+['支付寶HK・Lee Rice','支付宝HK・Lee Rice','Alipay HK · Lee Rice'],
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP','♥ 由一个普通香港人自己研发，方便大众的交通 APP','♥ Built by an ordinary Hong Kong person, for everyone'],
 ['歡迎使用「香港交通」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。','欢迎使用「香港交通」（下称「本 App／网站」）。本 App／网站由一位普通香港市民个人研发，免费给大家查香港公共交通资料。使用本 App／网站，即表示你同意以下条款；如果不同意，请不要使用。','Welcome to HK Transport (the App/Website), built by an ordinary Hong Kong resident to check public transport for free. By using it you agree to these terms; if you do not agree, please do not use it.'],
 ['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
@@ -3793,7 +3794,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.44';
+const APP_VERSION = '2.45';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3894,6 +3895,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.45', '官方支持頁新增支付寶HK收款碼，連同 PayMe、轉數快共三個官方收款碼，掃碼後請核對收款人 Lee Rice。',
+    '官方支持页新增支付宝HK收款码，连同 PayMe、转数快共三个官方收款码，扫码后请核对收款人 Lee Rice。',
+    'Alipay HK added to the official support page alongside PayMe and FPS — check the recipient is Lee Rice after scanning.'],
   ['v2.44', '首頁「我嘅常用」一開即見收藏車下一班；一㩒分享俾朋友；事故／打風醒目提示加替代搭法；車站頁睇晒一個站所有車；開站速度優化；新增最近更新頁。',
     '首页「我的常用」一开即见收藏车下一班；一键分享给朋友；事故／台风醒目提示加替代路线；车站页看齐一个站所有车；开站速度优化；新增最近更新页。',
     'Home “My usual” next departures, one-tap sharing, major incident/typhoon alerts with alternatives, station pages, faster loading, and this changelog.'],
@@ -7045,7 +7049,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.44-web.1' +
+    foot.textContent = '香港交通網站版 v2.45-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8402,7 +8406,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.44-web.1';
+    supportVer.textContent = '香港交通網站版 v2.45-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

@@ -180,6 +180,7 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .qr-label{font-weight:800;font-size:17px;margin-bottom:8px}
 .qr-label.payme{color:#d71920}
 .qr-label.fps{color:var(--blue)}
+.qr-label.alipay{color:#0e6bff}
 .qr-img{width:min(78vw,320px);height:auto;border:2px solid var(--line);border-radius:14px;background:#fff}
 .support-ver{font-weight:700;color:var(--green-dark)}
 
