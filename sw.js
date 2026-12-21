@@ -1,3 +1,5 @@
+/* © 2026 香港交通（Lee Rice）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+   未經授權不得複製、改作、冒充或作商業用途／收費轉售。 */
 /* 香港交通網站版 service worker (v2.16 reliable auto-update).
    - install: precache with cache:'reload' (bypass HTTP cache so a
      stale GitHub Pages copy can never poison the new cache), each
@@ -8,7 +10,7 @@
      fallback, so fresh code is never masked by an old cache;
      data/images stale-while-revalidate; version.txt/sw.js/APK
      chunks network-only. */
-const VERSION = '2.18-web.1';
+const VERSION = '2.19-web.1';
 const CACHE = 'hk-transport-' + VERSION;
 const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "fares.js", "access.js", "exits.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => {

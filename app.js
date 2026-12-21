@@ -1,5 +1,9 @@
+/* © 2026 香港交通（Lee Rice）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+   未經授權不得複製、改作、冒充或作商業用途／收費轉售。
+   交通資料屬各營辦商／政府所有；本聲明涵蓋程式碼、設計、名稱同標誌。 */
 'use strict';
 /* 香港交通 Android — UI + logic. Pure logic is exported for node tests. */
+try { console.log('%c© 2026 香港交通（Lee Rice）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
 const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
 const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
 const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
@@ -5261,7 +5265,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.18-web.1' +
+    foot.textContent = '香港交通網站版 v2.19-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6198,7 +6202,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.18-web.1';
+    supportVer.textContent = '香港交通網站版 v2.19-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

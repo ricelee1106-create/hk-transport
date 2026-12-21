@@ -1,11 +1,14 @@
+/* © 2026 香港交通（Lee Rice）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+   未經授權不得複製、改作、冒充或作商業用途／收費轉售。 */
 /* 香港交通網站版：service worker 註冊、加到主畫面提示、離線提示 */
 (function () {
   'use strict';
+  try { console.log('%c© 2026 香港交通（Lee Rice）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 4;
-  const APK_SHA256 = '8f70a8b5224b99b806ea7765eed4a3d7fc8ea6dacc052dde328b08278a5c1a58';
-  const APK_WEB_VERSION = '2.18-web.1';
+  const APK_SHA256 = '4481ba923788b1497f2ee424caea6cb3b0d3314451af17dfe606684bb6c2551a';
+  const APK_WEB_VERSION = '2.19-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -72,7 +75,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.18-web.1';
+  const RUNNING_VERSION = '2.19-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
