@@ -69,6 +69,8 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .star.on{color:var(--amber)}
 .map-link{color:var(--blue);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
 .empty{background:var(--card);border-radius:14px;padding:26px 16px;text-align:center;color:var(--muted);line-height:1.7}
+.empty-hint{font-size:15px;line-height:1.65;padding:22px 14px}
+.empty-line{display:block;text-wrap:balance;word-break:keep-all}
 .leg{display:flex;gap:10px;margin-top:10px}
 .leg-icon{font-size:19px;width:28px;text-align:center;flex:none}
 .leg-body{flex:1;font-size:14px;line-height:1.55}
