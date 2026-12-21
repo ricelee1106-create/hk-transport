@@ -273,6 +273,11 @@ html[data-theme="dark"] input[type=date],html[data-theme="dark"] input[type=time
 .getoff-big{font-size:13vw;font-weight:900;line-height:1.15}
 .getoff-stop{font-size:7vw;margin:20px 0 36px;font-weight:700}
 
+/* v2.18 設定常用地點直接輸入 */
+.saved-place-edit{margin-top:6px}
+.saved-place-edit .manual-row{margin-top:8px}
+.saved-place-edit .sub{color:var(--muted);font-size:12px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

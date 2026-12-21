@@ -2877,6 +2877,12 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
 function attachSuggest(input, box, onPick, opts) {
   opts = opts || {};
   let localTimer = null, remoteTimer = null, seq = 0;
+  // Let a save/search flow cancel pending suggestion renders so a
+  // late ALS suggestion list cannot overwrite an ambiguous-choices
+  // list rendered in the same box (v2.18 saved-places save).
+  box._cancelSuggest = () => {
+    seq++; clearTimeout(localTimer); clearTimeout(remoteTimer);
+  };
   const historyHits = q => opts.history
     ? filterPlaceHistory(state.placeHistory, q).map(h => ({
         ...h, sub: '🕘 最近入過' + (h.sub ? ' · ' + h.sub : '')
@@ -3222,23 +3228,111 @@ function renderSavedBox() {
     b.addEventListener('click', () =>
       runJourney(state.recents[Number(b.dataset.recentJourney)])));
 }
+/* v2.18: 設定「常用地點」直接輸入屋企／公司（米想方便設定，
+   唔使去「去邊度」入完先存）。複用建議機制：站名感知＋ALS
+   地址＋最近入過；儲存即刻更新摘要、一㩒返屋企／返工同
+   通勤小結。儲存 key 同之前一樣（savedPlaces）。 */
 function renderSavedPlacesSettings() {
   const box = $('#saved-places-settings');
   if (!box) return;
   const sp = state.savedPlaces;
-  const row = (kind, label) =>
-    '<div class="reminder-item"><span>' + label + '：' +
-    (sp[kind] ? esc(sp[kind].name) : '未設定') + '</span>' +
-    (sp[kind]
-      ? '<button class="btn small" data-clear-place="' + kind + '">清除</button>'
-      : '') + '</div>';
-  box.innerHTML = row('home', '🏠 屋企') + row('work', '💼 公司');
+  const block = (kind, label, ph) => {
+    const cur = sp[kind];
+    return '<div class="saved-place-edit">' +
+      '<div class="reminder-item"><span>' + label + '：' +
+      (cur ? '<b>' + esc(cur.name) + '</b>' +
+        (cur.sub ? '<span class="sub"> ' + esc(cur.sub) + '</span>' : '')
+        : '未設定') + '</span>' +
+      (cur
+        ? '<button class="btn small" data-clear-place="' + kind +
+          '">清除</button>'
+        : '') + '</div>' +
+      '<div class="manual-row">' +
+      '<div class="suggest-wrap grow">' +
+      '<input id="sp-' + kind + '" type="text" placeholder="' + ph +
+      '" autocomplete="off" value="' +
+      (cur ? esc(cur.name) : '') + '">' +
+      '<div id="sp-' + kind + '-suggest" class="suggest hidden"></div>' +
+      '</div>' +
+      '<button class="btn primary" data-save-saved="' + kind +
+      '">儲存</button></div>' +
+      '<p class="hint" id="sp-' + kind + '-status"></p></div>';
+  };
+  box.innerHTML =
+    block('home', '🏠 屋企', '入屋企地點／大廈／屋邨／站名') +
+    block('work', '💼 公司', '入公司地點／大廈／屋邨／站名');
+  const selected = { home: null, work: null };
+  const refreshAll = () => {
+    renderSavedPlacesSettings();
+    renderSavedBox();
+    updateSettingsSummaries();
+    if (typeof renderCommuteCard === 'function') renderCommuteCard();
+  };
+  const doSave = (kind, place) => {
+    state.savedPlaces[kind] = {
+      name: place.name, lat: place.lat, lng: place.lng,
+      sub: place.sub || place.kind || ''
+    };
+    saveSettings();
+    savePlaceHistory(state.savedPlaces[kind]);
+    refreshAll();
+    const st = $('#sp-' + kind + '-status');
+    if (st) st.textContent = '✅ 已儲存' +
+      (kind === 'home' ? '屋企' : '公司') + '：「' + place.name + '」' +
+      (state.savedPlaces[kind].sub
+        ? '（' + state.savedPlaces[kind].sub + '）' : '') +
+      '。附近頁一㩒' + (kind === 'home' ? '返屋企' : '返工') + '就用到。';
+    toastMsg('已儲存' + (kind === 'home' ? '屋企' : '公司') +
+      '：「' + place.name + '」');
+  };
+  ['home', 'work'].forEach(kind => {
+    const input = $('#sp-' + kind);
+    const sug = $('#sp-' + kind + '-suggest');
+    const status = $('#sp-' + kind + '-status');
+    if (!input || !sug) return;
+    attachSuggest(input, sug, h => { selected[kind] = h; },
+      { history: true, selectOnFocus: true });
+    const saveBtn = box.querySelector('[data-save-saved="' + kind + '"]');
+    const trySave = async () => {
+      if (sug._cancelSuggest) sug._cancelSuggest();
+      sug.classList.add('hidden');
+      const q = input.value.trim();
+      status.textContent = '搵緊「' + q + '」…';
+      const res = await resolveField(input, selected[kind]);
+      if (input.value.trim() !== q) {
+        status.textContent = '地點改咗，㩒「儲存」用新地點再試。';
+        return;
+      }
+      if (res.choices) {
+        status.textContent = '「' + res.query +
+          '」有幾個相似地點，請㩒一個：';
+        renderSuggestBox(input, sug, res.choices, h => {
+          selected[kind] = h;
+          doSave(kind, h);
+        });
+        return;
+      }
+      if (!res.place) {
+        status.textContent = notFoundText(res,
+          kind === 'home' ? '屋企' : '公司');
+        return;
+      }
+      doSave(kind, res.place);
+    };
+    if (saveBtn) saveBtn.addEventListener('click', trySave);
+    input.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { ev.preventDefault(); trySave(); }
+    });
+  });
   box.querySelectorAll('[data-clear-place]').forEach(b =>
     b.addEventListener('click', () => {
-      delete state.savedPlaces[b.dataset.clearPlace];
+      const kind = b.dataset.clearPlace;
+      delete state.savedPlaces[kind];
       saveSettings();
-      renderSavedPlacesSettings();
-      renderSavedBox();
+      refreshAll();
+      const st = $('#sp-' + kind + '-status');
+      if (st) st.textContent = '已清除' +
+        (kind === 'home' ? '屋企' : '公司') + '設定。';
     }));
 }
 function renderFavJourneys() {
@@ -5167,7 +5261,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.17-web.1' +
+    foot.textContent = '香港交通網站版 v2.18-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5541,9 +5635,8 @@ async function goSavedPlace(kind) {
   const place = state.savedPlaces && state.savedPlaces[kind];
   if (!place) {
     toastMsg('未設定' + (kind === 'home' ? '屋企' : '公司') +
-      '：去「去邊度」入好地點，㩒「將目的地存做' +
-      (kind === 'home' ? '屋企' : '公司') + '」，或者喺設定「常用地點」睇說明。');
-    switchTab('journey');
+      '：喺設定「常用地點」直接入地點㩒儲存就得。');
+    switchTab('settings');
     return;
   }
   if (!state.lastGps) {
@@ -6105,7 +6198,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.17-web.1';
+    supportVer.textContent = '香港交通網站版 v2.18-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
