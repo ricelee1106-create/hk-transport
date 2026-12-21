@@ -1495,6 +1495,37 @@ function addRecent(list, entry, max) {
 function journeyKey(from, to) {
   return from.name + '→' + to.name;
 }
+/* Place input history （最近入過嘅地點）: device-only, most-recent-first,
+   deduped by name + ~100 m cell, capped. GPS ("我嘅位置") is never
+   recorded — only places the user actually typed/picked. */
+const PLACE_HISTORY_MAX = 12;
+function placeHistoryKey(p) {
+  return p.name + '|' + Math.round(p.lat / 0.001) + ',' +
+    Math.round(p.lng / 0.001);
+}
+function addPlaceHistory(list, place, max) {
+  const cur = Array.isArray(list) ? list : [];
+  if (!place || !place.name || place.name === '我嘅位置' ||
+      !isFinite(place.lat) || !isFinite(place.lng)) return cur;
+  const entry = {
+    name: place.name,
+    sub: (place.sub || place.kind || '')
+      .replace(/^🕘 最近入過( · )?/, ''),
+    lat: place.lat, lng: place.lng, kind: place.kind || ''
+  };
+  const key = placeHistoryKey(entry);
+  return [entry, ...cur.filter(e => e && e.name &&
+    isFinite(e.lat) && isFinite(e.lng) && placeHistoryKey(e) !== key)]
+    .slice(0, max || PLACE_HISTORY_MAX);
+}
+function filterPlaceHistory(list, query) {
+  const q = (query || '').trim();
+  const cur = (Array.isArray(list) ? list : [])
+    .filter(e => e && e.name && isFinite(e.lat) && isFinite(e.lng));
+  if (!q) return cur;
+  return cur.filter(e => e.name.includes(q) ||
+    (e.sub || '').includes(q));
+}
 function toggleFavJourney(list, entry) {
   const key = journeyKey(entry.from, entry.to);
   const cur = list || [];
@@ -2036,6 +2067,7 @@ if (typeof module !== 'undefined' && module.exports) {
     initFares, initAccess, legFare, optionFare, transferDiscount, fareText,
     FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
     addRecent, toggleFavJourney, journeyKey,
+    addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
     legDisruptions, optionDisruption, validateDataset, validateFreq,
     parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
@@ -2184,11 +2216,46 @@ const state = {
   savedPlaces: storeJson('savedPlaces', {}),   // {home:{name,lat,lng}, work:{...}}
   recents: storeJson('recentJourneys', []),
   favJourneys: storeJson('favJourneys', []),
+  placeHistory: storeJson('placeHistory', []),
   disruptions: [], disruptionsAt: 0,
   jOptions: null, jFromPlace: null, jToPlace: null, jTimed: null,
   dataMeta: storeJson('dataMeta', null),
   mapObj: null
 };
+/* First run with place history: seed it from what the user already
+   has on this device (recent journeys, home/work, remembered manual
+   centre) so tapping an input is useful straight away. */
+if (!Array.isArray(state.placeHistory)) state.placeHistory = [];
+if (!state.placeHistory.length) {
+  let seed = [];
+  const seedAdd = p => { seed = addPlaceHistory(seed, p); };
+  // oldest first so addPlaceHistory's MRU order ends up newest-first
+  [...(state.recents || [])].reverse().forEach(j => {
+    if (j) { seedAdd(j.from); seedAdd(j.to); }
+  });
+  if (state.savedPlaces) {
+    seedAdd(state.savedPlaces.work);
+    seedAdd(state.savedPlaces.home);
+  }
+  if (state.centre && state.centre.label)
+    seedAdd({ name: state.centre.label, lat: state.centre.lat,
+              lng: state.centre.lng });
+  if (seed.length) {
+    state.placeHistory = seed;
+    store.set('placeHistory', JSON.stringify(seed));
+  }
+}
+function savePlaceHistory(place) {
+  const next = addPlaceHistory(state.placeHistory, place);
+  if (next !== state.placeHistory) {
+    state.placeHistory = next;
+    store.set('placeHistory', JSON.stringify(next));
+  }
+}
+function clearPlaceHistory() {
+  state.placeHistory = [];
+  store.set('placeHistory', '[]');
+}
 const favSet = () => new Set(state.favs.map(f => f.key));
 function saveFavs() { store.set('favourites', JSON.stringify(state.favs)); }
 function toggleFav(routeIdx, stopIdx) {
@@ -2279,43 +2346,114 @@ document.addEventListener('click', e => {
   }
 });
 
-/* --- suggestions: instant local (站名／地區) + debounced ALS 地址 --- */
-function renderSuggestBox(input, box, hits, onPick) {
+/* --- suggestions: 🕘 place history + instant local (站名／地區)
+   + debounced ALS 地址 --- */
+function renderSuggestBox(input, box, hits, onPick, opts) {
+  opts = opts || {};
   if (!hits.length) { box.classList.add('hidden'); return; }
-  box.innerHTML = hits.map((h, i) =>
-    '<div data-i="' + i + '">' + esc(h.name) +
-    '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('');
+  box.innerHTML =
+    (opts.header
+      ? '<div class="suggest-head"><span>' + esc(opts.header) + '</span>' +
+        (opts.onClear
+          ? '<button type="button" class="suggest-clear">清除記錄</button>'
+          : '') + '</div>'
+      : '') +
+    hits.map((h, i) =>
+      '<div data-i="' + i + '">' + esc(h.name) +
+      '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('');
   box.classList.remove('hidden');
-  box.querySelectorAll('div').forEach(div => {
-    div.addEventListener('mousedown', ev => {
+  const clearBtn = box.querySelector('.suggest-clear');
+  if (clearBtn) {
+    const doClear = ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      opts.onClear();
+      box.classList.add('hidden');
+      input.focus();
+    };
+    clearBtn.addEventListener('pointerdown', doClear);
+    clearBtn.addEventListener('mousedown', doClear);
+    clearBtn.addEventListener('click', doClear);
+  }
+  box.querySelectorAll('div[data-i]').forEach(div => {
+    let done = false;
+    const pick = ev => {
+      // pointerdown (touch) + mousedown + click can all fire for one
+      // tap; apply exactly once. preventDefault keeps input focus so
+      // the blur-hide timer cannot swallow the tap on mobile.
+      if (done) return;
+      done = true;
       ev.preventDefault();
       const h = hits[Number(div.dataset.i)];
       input.value = h.name;
       box.classList.add('hidden');
       onPick(h);
-    });
+    };
+    div.addEventListener('pointerdown', pick);
+    div.addEventListener('mousedown', pick);
+    div.addEventListener('click', pick);
   });
 }
-function attachSuggest(input, box, onPick) {
+function attachSuggest(input, box, onPick, opts) {
+  opts = opts || {};
   let localTimer = null, remoteTimer = null, seq = 0;
+  const historyHits = q => opts.history
+    ? filterPlaceHistory(state.placeHistory, q).map(h => ({
+        ...h, sub: '🕘 最近入過' + (h.sub ? ' · ' + h.sub : '')
+      }))
+    : [];
+  const showHistory = () => {
+    const hits = historyHits('');
+    if (!hits.length) { box.classList.add('hidden'); return; }
+    renderSuggestBox(input, box, hits, onPick, {
+      header: '🕘 最近入過（只存喺呢部機）',
+      onClear: clearPlaceHistory
+    });
+  };
+  const mergeWithHistory = (q, suggestions) => {
+    const hist = historyHits(q);
+    if (!hist.length) return suggestions;
+    const out = [...hist];
+    for (const s of suggestions) {
+      if (out.some(x => x.name === s.name &&
+          haversine(x.lat, x.lng, s.lat, s.lng) < 600)) continue;
+      out.push(s);
+    }
+    return out.slice(0, 10);
+  };
+  const renderMerged = (q, suggestions) => {
+    const hits = mergeWithHistory(q, suggestions);
+    renderSuggestBox(input, box, hits, onPick,
+      hits.some(h => (h.sub || '').startsWith('🕘'))
+        ? { header: '🕘 最近入過（只存喺呢部機）',
+            onClear: clearPlaceHistory }
+        : null);
+  };
+  // Tapping/focusing the input offers previous places straight away
+  // （朋友一㩒輸入就有得揀返之前入過嘅資料）.
+  input.addEventListener('focus', () => {
+    if (!opts.history) return;
+    const q = input.value.trim();
+    if (!q) showHistory();
+    else if (historyHits(q).length)
+      renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
+  });
   input.addEventListener('input', () => {
     onPick(null);
     const mySeq = ++seq;
     const q = input.value.trim();
     clearTimeout(localTimer); clearTimeout(remoteTimer);
-    if (!q) { box.classList.add('hidden'); return; }
+    if (!q) { showHistory(); return; }
     localTimer = setTimeout(() => {
       if (mySeq !== seq) return;
-      renderSuggestBox(input, box,
-        mergeSuggestions(suggestPlaces(q, 6), [], q, 10), onPick);
+      renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
     }, 100);
     if (q.length >= 2) {
       remoteTimer = setTimeout(async () => {
         const res = await alsLookup(q);
         if (mySeq !== seq || input.value.trim() !== q) return;
         if (!res.candidates.length) return; // keep local suggestions
-        renderSuggestBox(input, box,
-          mergeSuggestions(suggestPlaces(q, 6), res.candidates, q, 10), onPick);
+        renderMerged(q,
+          mergeSuggestions(suggestPlaces(q, 6), res.candidates, q, 10));
       }, 350);
     }
   });
@@ -2810,6 +2948,10 @@ async function renderJourney() {
   }
   const from = fromRes.place, to = toRes.place;
   state.jFrom = from; state.jTo = to;
+  // Remember successfully used places for one-tap reuse
+  // (device-only; "我嘅位置"/GPS is never recorded).
+  savePlaceHistory(to);
+  savePlaceHistory(from);
   $('#j-from').value = from.name; $('#j-to').value = to.name;
   const timed = journeyTimedOpts();
   if (state.jTimeMode !== 'now' && !timed) {
@@ -3943,7 +4085,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.3-web.1' +
+    foot.textContent = '香港交通網站版 v2.4-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4256,20 +4398,30 @@ function init() {
   $$('#district-chips .chip').forEach(chip =>
     chip.addEventListener('click', () => {
       const p = PLACES.find(x => x.name === chip.dataset.district);
-      if (p) setCentre({ lat: p.lat, lng: p.lng, label: p.name },
-        '以「' + p.name + '」做中心（已記住，下次開 app 會用返）', true);
+      if (p) {
+        savePlaceHistory({ name: p.name, lat: p.lat, lng: p.lng,
+                           kind: '地區' });
+        setCentre({ lat: p.lat, lng: p.lng, label: p.name },
+          '以「' + p.name + '」做中心（已記住，下次開 app 會用返）', true);
+      }
     }));
   let nearbyPicked = null;
-  const applyNearbyPlace = p => setCentre(
-    { lat: p.lat, lng: p.lng, label: p.name },
-    '以「' + p.name + (p.sub ? '（' + p.sub + '）' : '') +
-    '」做中心（已記住，下次開 app 會用返）', true);
-  // Tapping a suggestion applies it straight away (previously it only
-  // filled the input, so the list stayed on the old/GPS centre).
+  const applyNearbyPlace = p => {
+    savePlaceHistory(p);
+    const sub = (p.sub || '').replace(/^🕘 最近入過( · )?/, '');
+    setCentre(
+      { lat: p.lat, lng: p.lng, label: p.name },
+      '以「' + p.name + (sub ? '（' + sub + '）' : '') +
+      '」做中心（已記住，下次開 app 會用返）', true);
+  };
+  // Tapping a suggestion/history entry applies it straight away
+  // (previously it only filled the input, so the list stayed on the
+  // old/GPS centre). Both orders work: GPS -> type place, or type
+  // place -> GPS; whichever the user does last is the centre.
   attachSuggest($('#nearby-place'), $('#nearby-suggest'), h => {
     nearbyPicked = h;
     if (h) applyNearbyPlace(h);
-  });
+  }, { history: true });
   const doNearbyPlace = async () => {
     const req = ++centreReq;
     $('#locate-status').textContent = '搵緊地點…';
@@ -4293,7 +4445,11 @@ function init() {
   };
   $('#btn-nearby-place').addEventListener('click', doNearbyPlace);
   $('#nearby-place').addEventListener('keydown', e => {
-    if (e.key === 'Enter') doNearbyPlace();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#nearby-suggest').classList.add('hidden');
+      doNearbyPlace();
+    }
   });
   $('#btn-locate').addEventListener('click', async () => {
     const req = ++centreReq;
@@ -4302,9 +4458,9 @@ function init() {
     if (req !== centreReq) return; // manual place chosen while waiting
     if (res && res.lat != null) {
       setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置' },
-        '已偵測到你嘅位置' +
+        '以「我嘅位置」做中心：已偵測到你嘅位置' +
         (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
-        '，位置唔會儲存。', false);
+        '，GPS 位置唔會儲存。想睇其他地方，入地點㩒「搜尋」就得。', false);
     } else {
       $('#locate-status').textContent =
         LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
@@ -4332,8 +4488,10 @@ function init() {
   }, 30000);
 
   // journey
-  attachSuggest($('#j-from'), $('#j-from-suggest'), h => { state.jFrom = h; });
-  attachSuggest($('#j-to'), $('#j-to-suggest'), h => { state.jTo = h; });
+  attachSuggest($('#j-from'), $('#j-from-suggest'),
+    h => { state.jFrom = h; }, { history: true });
+  attachSuggest($('#j-to'), $('#j-to-suggest'),
+    h => { state.jTo = h; }, { history: true });
   $('#btn-j-locate').addEventListener('click', async () => {
     $('#j-status').textContent = '偵測緊位置…';
     const res = await requestLocation();
@@ -4351,8 +4509,20 @@ function init() {
     const tmp = state.jFrom; state.jFrom = state.jTo; state.jTo = tmp;
   });
   $('#btn-j-search').addEventListener('click', renderJourney);
+  $('#j-from').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#j-from-suggest').classList.add('hidden');
+      if ($('#j-to').value.trim()) renderJourney();
+      else $('#j-to').focus();
+    }
+  });
   $('#j-to').addEventListener('keydown', e => {
-    if (e.key === 'Enter') renderJourney();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#j-to-suggest').classList.add('hidden');
+      renderJourney();
+    }
   });
   // departure-time picker: default +1 hour (rounded to 5 min), next 7 days
   const dateInput = $('#j-date'), timeInput = $('#j-time');
@@ -4454,7 +4624,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.3-web.1';
+    supportVer.textContent = '香港交通網站版 v2.4-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

@@ -39,6 +39,9 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .suggest div:last-child{border-bottom:none}
 .suggest div:active{background:var(--green-soft)}
 .suggest .sub{color:var(--muted);font-size:12px;margin-left:6px}
+.suggest .suggest-head{display:flex;justify-content:space-between;align-items:center;background:var(--green-soft);color:var(--green-dark);font-size:13px;font-weight:700;cursor:default;padding:8px 12px}
+.suggest .suggest-head:active{background:var(--green-soft)}
+.suggest-clear{border:1px solid var(--line);background:#fff;color:var(--blue-dark);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chips:empty{margin:0}
 .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;color:var(--ink)}
