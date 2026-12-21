@@ -2368,10 +2368,22 @@ function t(key, lang) {
 }
 
 
-/* --- v2.21 意見收集箱 (feedback box) --- */
+/* --- v2.21 意見收集箱 (feedback box); v2.22 adds 讚賞／鼓勵 first --- */
 const FEEDBACK_EMAIL = 'hk.city.transport@gmail.com';
-const FEEDBACK_TYPES = ['功能建議', '報問題', '路線資料有錯', '其他'];
-const APP_VERSION = '2.21';
+/* Values stay emoji-free so mail subjects filter cleanly
+   (【香港交通意見】讚賞／鼓勵); the 💛 lives only in the button label. */
+const FEEDBACK_TYPES = ['讚賞／鼓勵', '功能建議', '報問題', '路線資料有錯', '其他'];
+const FEEDBACK_PLACEHOLDERS = {
+  '讚賞／鼓勵': '邊樣功能幫到你？話俾開發者知，等佢知邊度做得好 💛',
+  '功能建議': '想要咩新功能？點解有用？',
+  '報問題': '發生咩問題？邊條路線／邊個地點？',
+  '路線資料有錯': '邊條路線／邊個站資料有錯？正確係點？',
+  '其他': '寫低你嘅意見…'
+};
+function feedbackPlaceholder(type) {
+  return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
+}
+const APP_VERSION = '2.22';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2412,7 +2424,8 @@ if (typeof module !== 'undefined' && module.exports) {
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
     parseTdGmb, parseHolidays1823,
-    FEEDBACK_EMAIL, FEEDBACK_TYPES, feedbackText, feedbackMailto,
+    FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
+    feedbackPlaceholder, feedbackText, feedbackMailto,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -5292,7 +5305,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.21-web.1' +
+    foot.textContent = '香港交通網站版 v2.22-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6229,7 +6242,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.21-web.1';
+    supportVer.textContent = '香港交通網站版 v2.22-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
@@ -6257,12 +6270,19 @@ function init() {
 
   // v2.21: 意見收集箱 — submit opens the user's mail app (mailto);
   // copy button is the fallback when no mail app is set up.
-  let fbType = '功能建議';
+  // v2.22: 讚賞／鼓勵 is the default type; placeholder follows the type.
+  let fbType = '讚賞／鼓勵';
+  const fbApplyPlaceholder = () => {
+    const ta = $('#fb-content');
+    if (ta) ta.placeholder = feedbackPlaceholder(fbType);
+  };
   $$('#fb-type-seg button').forEach(b => b.addEventListener('click', () => {
     fbType = b.dataset.fbType;
     $$('#fb-type-seg button').forEach(x =>
       x.classList.toggle('on', x === b));
+    fbApplyPlaceholder();
   }));
+  fbApplyPlaceholder();
   const fbPlatform = () => bridge ? 'Android App' :
     (/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad 網站' :
      /Android/.test(navigator.userAgent) ? 'Android 網站' : '網站');
