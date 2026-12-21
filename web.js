@@ -1,14 +1,14 @@
-/* © 2026 香港交通（Lee Rice）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+/* © 2026 香港交通（RICE LEE）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
    未經授權不得複製、改作、冒充或作商業用途／收費轉售。 */
 /* 香港交通網站版：service worker 註冊、加到主畫面提示、離線提示 */
 (function () {
   'use strict';
-  try { console.log('%c© 2026 香港交通（Lee Rice）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
+  try { console.log('%c© 2026 香港交通（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 5;
-  const APK_SHA256 = '62b197adca8c21ad785b282b558bc21ad0d4c718ddf2308ceecc082cdc8d6fc2';
-  const APK_WEB_VERSION = '2.45-web.1';
+  const APK_SHA256 = 'c0f81ce1eb61174274b9e3f75c77944e442755fe8ed102bc509fee56a96f34c8';
+  const APK_WEB_VERSION = '2.46-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -75,7 +75,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.45-web.1';
+  const RUNNING_VERSION = '2.46-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;

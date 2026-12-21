@@ -1,9 +1,9 @@
-/* © 2026 香港交通（Lee Rice）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+/* © 2026 香港交通（RICE LEE）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
    未經授權不得複製、改作、冒充或作商業用途／收費轉售。
    交通資料屬各營辦商／政府所有；本聲明涵蓋程式碼、設計、名稱同標誌。 */
 'use strict';
 /* 香港交通 Android — UI + logic. Pure logic is exported for node tests. */
-try { console.log('%c© 2026 香港交通（Lee Rice）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
+try { console.log('%c© 2026 香港交通（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
 const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
 const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
 const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
@@ -2487,7 +2487,7 @@ const I18N_PHRASES = [
 ['📜 使用條款及免責聲明','📜 使用条款及免责声明','📜 Terms & disclaimer'],
 ['用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。','用之前请看一看：资料来源、估计性质、私隐和随心支持的说法都写在里面。','Please read: data sources, estimates, privacy and voluntary support are explained inside.'],
 ['睇使用條款及免責聲明','看使用条款及免责声明','Read terms & disclaimer'],
-['© 2026 香港交通（Lee Rice）版權所有','© 2026 香港交通（Lee Rice）版权所有','© 2026 HK Transport (Lee Rice). All rights reserved'],
+['© 2026 香港交通（RICE LEE）版權所有','© 2026 香港交通（RICE LEE）版权所有','© 2026 HK Transport (RICE LEE). All rights reserved'],
 ['官方網站：','官方网站：','Official website: '],
 ['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','No unauthorised copying, adaptation, impersonation, commercial use or paid resale.'],
 ['即時班次：九巴／龍運、城巴、港鐵、綠色小巴公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九巴／龙运、城巴、港铁、绿色小巴公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: KMB/LWB, Citybus, MTR and green-minibus open data; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
@@ -2499,7 +2499,7 @@ const I18N_PHRASES = [
 ['本 App 完全免費，冇收費版／解鎖費；如有人向你收費，即屬假冒。','本 App 完全免费，没有收费版／解锁费；如有人向你收费，即属假冒。','This app is completely free with no paid version or unlock fee; anyone charging you is an impostor.'],
 ['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以 app 入面呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以 app 里面这页为准，不要付款给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this page and do not pay anyone else.'],
 ['轉數快 FPS','转数快 FPS','FPS'],
-['支付寶HK・Lee Rice','支付宝HK・Lee Rice','Alipay HK · Lee Rice'],
+['支付寶HK・RICE LEE','支付宝HK・RICE LEE','Alipay HK · RICE LEE'],
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP','♥ 由一个普通香港人自己研发，方便大众的交通 APP','♥ Built by an ordinary Hong Kong person, for everyone'],
 ['歡迎使用「香港交通」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。','欢迎使用「香港交通」（下称「本 App／网站」）。本 App／网站由一位普通香港市民个人研发，免费给大家查香港公共交通资料。使用本 App／网站，即表示你同意以下条款；如果不同意，请不要使用。','Welcome to HK Transport (the App/Website), built by an ordinary Hong Kong resident to check public transport for free. By using it you agree to these terms; if you do not agree, please do not use it.'],
 ['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
@@ -2518,11 +2518,11 @@ const I18N_PHRASES = [
 ['如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 ','如果你觉得好用，可以随心支持开发者，请他喝杯茶、吃个包。支持是自愿的，不是购买产品或服务，也不是慈善捐款，不会换取任何权益、功能或优先服务，一般也不设退款。不支持完全没问题，本 App／网站照样免费任用。付款之前，请核对收款人是 ','If it helps, you may voluntarily support the developer (tea and a bun). Support is not a purchase or charity donation, buys no rights/features/priority, and is generally non-refundable. Not supporting is fine — it stays free. Before paying, check the recipient is '],
 ['，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。','，不对名不要付款；官方收款码以本 App／网站「设置」里面的官方支持页为准。',' — do not pay a different name; official codes are on the support page in Settings.'],
 ['8. 版權、知識產權同唔好冒充','8. 版权、知识产权和不要冒充','8. Copyright & no impersonation'],
-['「香港交通」名稱、標誌、本 App／網站嘅程式碼、版面設計同原創內容，版權屬開發者 Lee Rice 所有，受香港版權法例保護。','「香港交通」名称、标志、本 App／网站的程序码、版面设计和原创内容，版权属开发者 Lee Rice 所有，受香港版权法例保护。','The HK Transport name, logo, code, design and original content belong to developer Lee Rice under Hong Kong copyright law.'],
+['「香港交通」名稱、標誌、本 App／網站嘅程式碼、版面設計同原創內容，版權屬開發者 RICE LEE 所有，受香港版權法例保護。','「香港交通」名称、标志、本 App／网站的程序码、版面设计和原创内容，版权属开发者 RICE LEE 所有，受香港版权法例保护。','The HK Transport name, logo, code, design and original content belong to developer RICE LEE under Hong Kong copyright law.'],
 ['未經開發者書面授權，唔可以複製、改作、重新包裝、換名冒充本 App／網站，亦唔可以將佢或者改版用作商業用途、收費服務或者轉售收費。請唔好將改版或者冒充嘅版本當係官方版本散播，更加唔好用嚟向其他人收費或者呃人付款。','未经开发者书面授权，不可以复制、改作、重新包装、换名冒充本 App／网站，也不可以将它或改版用作商业用途、收费服务或转售收费。请不要将改版或冒充的版本当是官方版本散播，更加不要用来向其他人收费或骗人付款。','Without written permission you must not copy, adapt, repackage or rebrand it, or use it/modifications commercially or for paid resale. Do not distribute imitations as official or use them to charge or defraud others.'],
 ['要分清楚：路線、班次、車費、天氣等公共交通資料，係嚟自運輸署、港鐵、巴士／小巴營辦商、香港天文台等嘅公開數據，版權屬各營辦商／政府所有，開發者唔會聲稱擁有呢啲資料；其他人用同一啲公開資料整自己嘅工具，唔受呢條限制。受保護嘅係本 App／網站嘅程式碼、設計、名稱同標誌。','要分清楚：路线、班次、车费、天气等公共交通资料，是来自运输署、港铁、巴士／小巴营办商、香港天文台等的公开数据，版权属各营办商／政府所有，开发者不会声称拥有这些资料；其他人用同一批公开资料做自己的工具，不受这条限制。受保护的是本 App／网站的程序码、设计、名称和标志。','To be clear: transport data comes from public open data owned by operators/government; the developer claims no ownership, and others may build their own tools from the same data. What is protected is this app’s code, design, name and logo.'],
 ['官方渠道只有：官方網站 ','官方渠道只有：官方网站 ','Official channels only: '],
-[' 同本 App／網站「設定」入面嘅官方支持頁（官方收款人：Lee Rice）。其他網站、App 或者收款碼如果聲稱係「香港交通」官方，唔好輕信，唔好俾錢。',' 和本 App／网站「设置」里面的官方支持页（官方收款人：Lee Rice）。其他网站、App 或收款码如果声称是「香港交通」官方，不要轻信，不要付款。',' and the official support page in Settings (recipient: Lee Rice). Do not trust or pay other sites/apps/codes claiming to be official.'],
+[' 同本 App／網站「設定」入面嘅官方支持頁（官方收款人：RICE LEE）。其他網站、App 或者收款碼如果聲稱係「香港交通」官方，唔好輕信，唔好俾錢。',' 和本 App／网站「设置」里面的官方支持页（官方收款人：RICE LEE）。其他网站、App 或收款码如果声称是「香港交通」官方，不要轻信，不要付款。',' and the official support page in Settings (recipient: RICE LEE). Do not trust or pay other sites/apps/codes claiming to be official.'],
 ['如果你發現有人抄襲、冒充或者收費轉售本 App／網站，歡迎經官方網站聯絡開發者舉報，開發者保留要求下架同追究嘅權利。','如果你发现有人抄袭、冒充或收费转售本 App／网站，欢迎经官方网站联络开发者举报，开发者保留要求下架和追究的权利。','If you find copying, impersonation or paid resale, please report it via the official website; the developer reserves takedown and legal rights.'],
 ['9. 條款更新','9. 条款更新','9. Terms updates'],
 ['開發者可以按功能或者資料來源變化，更新呢份條款，更新會跟新版本一齊公布，繼續使用即表示接受更新後嘅條款。','开发者可以按功能或资料来源变化，更新这份条款，更新会跟新版本一起公布，继续使用即表示接受更新后的条款。','Terms may be updated with new versions as features/data change; continued use means acceptance.'],
@@ -3794,7 +3794,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.45';
+const APP_VERSION = '2.46';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3895,9 +3895,12 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
-  ['v2.45', '官方支持頁新增支付寶HK收款碼，連同 PayMe、轉數快共三個官方收款碼，掃碼後請核對收款人 Lee Rice。',
-    '官方支持页新增支付宝HK收款码，连同 PayMe、转数快共三个官方收款码，扫码后请核对收款人 Lee Rice。',
-    'Alipay HK added to the official support page alongside PayMe and FPS — check the recipient is Lee Rice after scanning.'],
+  ['v2.46', '官方收款人名稱統一顯示為 RICE LEE，掃碼後請核對收款人 RICE LEE。',
+    '官方收款人名称统一显示为 RICE LEE，扫码后请核对收款人 RICE LEE。',
+    'Official recipient name now shown as RICE LEE — check the recipient is RICE LEE after scanning.'],
+  ['v2.45', '官方支持頁新增支付寶HK收款碼，連同 PayMe、轉數快共三個官方收款碼，掃碼後請核對收款人 RICE LEE。',
+    '官方支持页新增支付宝HK收款码，连同 PayMe、转数快共三个官方收款码，扫码后请核对收款人 RICE LEE。',
+    'Alipay HK added to the official support page alongside PayMe and FPS — check the recipient is RICE LEE after scanning.'],
   ['v2.44', '首頁「我嘅常用」一開即見收藏車下一班；一㩒分享俾朋友；事故／打風醒目提示加替代搭法；車站頁睇晒一個站所有車；開站速度優化；新增最近更新頁。',
     '首页「我的常用」一开即见收藏车下一班；一键分享给朋友；事故／台风醒目提示加替代路线；车站页看齐一个站所有车；开站速度优化；新增最近更新页。',
     'Home “My usual” next departures, one-tap sharing, major incident/typhoon alerts with alternatives, station pages, faster loading, and this changelog.'],
@@ -7049,7 +7052,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.45-web.1' +
+    foot.textContent = '香港交通網站版 v2.46-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8406,7 +8409,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.45-web.1';
+    supportVer.textContent = '香港交通網站版 v2.46-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
