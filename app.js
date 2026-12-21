@@ -2529,10 +2529,12 @@ const I18N_PHRASES = [
 ['綠藍','绿蓝','Green-blue'],['深海藍','深海蓝','Deep sea blue'],['櫻花粉','樱花粉','Sakura pink'],
 ['活力橙','活力橙','Vivid orange'],['葡萄紫','葡萄紫','Grape purple'],['薄荷綠','薄荷绿','Mint green'],
 ['海洋冒險','海洋冒险','Ocean adventure'],['劍士之夜','剑士之夜','Swordsman night'],
-['花生小狗','花生小狗','Peanut pup'],['粉紅蝴蝶結','粉红蝴蝶结','Pink bow'],
+['粉紅蝴蝶結','粉红蝴蝶结','Pink bow'],
 ['獵人森林','猎人森林','Hunter forest'],['貓咪日常','猫咪日常','Cat Life'],
-['狗狗散步','狗狗散步','Dog Walk'],['深色模式','深色模式','Dark mode'],
-['漸變主題色','渐变主题色','Gradient themes'],['場景主題色','场景主题色','Scene themes'],['動物主題色','动物主题色','Animal themes'],
+['狗狗散步','狗狗散步','Dog Walk'],['星空夜行','星空夜行','Starry night'],
+['日落海灘','日落海滩','Sunset beach'],['熊貓竹林','熊猫竹林','Panda bamboo'],
+['兔仔草原','兔子草原','Rabbit meadow'],['企鵝冰原','企鹅冰原','Penguin ice'],
+['狐狸秋林','狐狸秋林','Fox autumn'],['漸變主題色','渐变主题色','Gradient themes'],['場景主題色','场景主题色','Scene themes'],['動物主題色','动物主题色','Animal themes'],
 ['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或搜索目的地，即刻列出从你位置到那里的不同交通。','Tap Locate me for nearby transport, or search a destination for options from your location.'],
 ['入路線編號（例：1A、720、44、港島綫站名）或者總站名搜尋。','输入路线编号（例：1A、720、44、港岛线站名）或总站名搜索。','Enter a route number (e.g. 1A, 720, 44), station or terminus.'],
 ['呢個範圍內冇站。試吓加大到 800 米，或者揀過第二個地點。','这个范围内没有站。试下加大到 800 米，或选过第二个地点。','No stops in this range. Try 800 m or another place.'],
@@ -3773,7 +3775,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.37';
+const APP_VERSION = '2.38';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3889,14 +3891,18 @@ const THEMES = [
   { id: 'orange', name: '活力橙', group: 'gradient', swatch: 'linear-gradient(120deg,#ea580c,#d97706)', bar: '#ea580c' },
   { id: 'purple', name: '葡萄紫', group: 'gradient', swatch: 'linear-gradient(120deg,#7c3aed,#4f46e5)', bar: '#7c3aed' },
   { id: 'mint', name: '薄荷綠', group: 'gradient', swatch: 'linear-gradient(120deg,#059669,#0d9488)', bar: '#059669' },
-  { id: 'dark', name: '深色模式', group: 'gradient', swatch: 'linear-gradient(120deg,#052e22,#075985)', bar: '#0f1714' },
   { id: 'adventure', name: '海洋冒險', group: 'scene', motif: '⚓', swatch: 'linear-gradient(120deg,#b91c1c,#d97706 55%,#0369a1)', bar: '#7f1d1d' },
   { id: 'swordsman', name: '劍士之夜', group: 'scene', motif: '⚔️', swatch: 'repeating-conic-gradient(#166534 0% 25%,#052e16 0% 50%) 0 0/16px 16px', bar: '#052e16' },
-  { id: 'peanut', name: '花生小狗', group: 'scene', motif: '🐾', swatch: 'linear-gradient(120deg,#facc15,#fff 60%,#292524)', bar: '#854d0e' },
   { id: 'bow', name: '粉紅蝴蝶結', group: 'scene', motif: '🎀', swatch: 'linear-gradient(120deg,#f9a8d4,#db2777 60%,#e11d48)', bar: '#be185d' },
   { id: 'hunter', name: '獵人森林', group: 'scene', motif: '🌿', swatch: 'linear-gradient(120deg,#16a34a,#84cc16 55%,#ea580c)', bar: '#14532d' },
+  { id: 'starry', name: '星空夜行', group: 'scene', motif: '🌙', swatch: 'linear-gradient(120deg,#0f172a,#1e3a8a 55%,#b45309)', bar: '#0f172a' },
+  { id: 'sunset', name: '日落海灘', group: 'scene', motif: '🌅', swatch: 'linear-gradient(120deg,#581c87,#9a3412 55%,#0f766e)', bar: '#581c87' },
   { id: 'cat', name: '貓咪日常', group: 'animal', motif: '🐱', swatch: 'linear-gradient(120deg,#fde68a,#ea580c 60%,#9a3412)', bar: '#9a3412' },
   { id: 'dog', name: '狗狗散步', group: 'animal', motif: '🐶', swatch: 'linear-gradient(120deg,#7dd3fc,#0369a1 55%,#7c4a21)', bar: '#075985' },
+  { id: 'panda', name: '熊貓竹林', group: 'animal', motif: '🐼', swatch: 'linear-gradient(120deg,#111827,#166534 60%,#a3e635)', bar: '#14532d' },
+  { id: 'rabbit', name: '兔仔草原', group: 'animal', motif: '🐰', swatch: 'linear-gradient(120deg,#f9a8d4,#be185d 45%,#166534)', bar: '#14532d' },
+  { id: 'penguin', name: '企鵝冰原', group: 'animal', motif: '🐧', swatch: 'linear-gradient(120deg,#e0f2fe,#0369a1 55%,#082f49)', bar: '#082f49' },
+  { id: 'fox', name: '狐狸秋林', group: 'animal', motif: '🦊', swatch: 'linear-gradient(120deg,#f59e0b,#9a3412 60%,#431407)', bar: '#7c2d12' },
 ];
 const THEME_GROUPS = [
   { id: 'gradient', name: '漸變主題色' },
@@ -6941,7 +6947,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.37-web.1' +
+    foot.textContent = '香港交通網站版 v2.38-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8018,7 +8024,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.37-web.1';
+    supportVer.textContent = '香港交通網站版 v2.38-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
