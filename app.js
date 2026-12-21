@@ -2281,6 +2281,8 @@ function countdownLabel(etas) {
 /* 9. 港鐵出口/設施提示: exits only if bundled data exists
    (window.MTR_EXITS), else accessible-entrance info, honestly
    labelled. Never invent an exit letter. */
+const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function mtrStationHint(stopIdx, destLat, destLng, exitsData) {
   if (routeMode === undefined) return '';
   const code = stopId(stopIdx);
@@ -2293,8 +2295,8 @@ function mtrStationHint(stopIdx, destLat, destLng, exitsData) {
       if (d < bestD) { bestD = d; best = e; }
     });
     return '🚪 ' + stopName(stopIdx) + '建議用 ' +
-      '<span class="nowrap">' + esc(best.exit) + ' 出口</span>' +
-      (best.desc ? '（' + esc(best.desc) + '）' : '') +
+      '<span class="nowrap">' + escHtml(best.exit) + ' 出口</span>' +
+      (best.desc ? '（' + escHtml(best.desc) + '）' : '') +
       (bestD !== Infinity ? '，<span class="nowrap">距目的地約 ' +
         Math.round(bestD) + ' 米</span>' : '') +
       '（出口資料：OpenStreetMap，僅供參考，以站內指示牌為準）';
@@ -2385,7 +2387,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.29';
+const APP_VERSION = '2.30';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3898,9 +3900,19 @@ async function locateForNearbyDest() {
     updateInlineJourney();
   }
 }
+function syncDestChrome() {
+  // v2.30: while a destination journey is active, commute summary
+  // and home/work buttons must not push the journey below the fold.
+  const active = !!state.nearbyDest;
+  const cc = $('#commute-card');
+  if (cc) cc.classList.toggle('hidden', active);
+  const hw = document.querySelector('.home-work-row');
+  if (hw) hw.classList.toggle('hidden', active);
+}
 function updateInlineJourney() {
   const box = $('#nearby-journey');
   if (!box) return;
+  syncDestChrome();
   const key = inlineJourneyKey();
   if (!key) {
     destroyJourneyMap('inline');
@@ -3932,11 +3944,25 @@ function updateInlineJourney() {
   const to = { name: dest.name || '目的地', lat: dest.lat, lng: dest.lng };
   // All modes/lines, whatever the nearby filter chips say; pool
   // includes pure-MTR journeys so 港鐵搭法 is always choosable.
-  const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3]),
-    { maxResults: 30 });
-  state.inlineJourney = { key, pool, options: [], from, to,
-                          etaAt: Date.now() };
-  renderInlineJourneyBox();
+  try {
+    const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3]),
+      { maxResults: 30 });
+    state.inlineJourney = { key, pool, options: [], from, to,
+                            etaAt: Date.now() };
+    renderInlineJourneyBox();
+  } catch (e) {
+    // v2.30: never silently fall back to nearby routes (米 saw
+    // 59X/1/104 instead of 東鐵綫 to 沙田）. Honest retry card.
+    state.inlineJourney = null;
+    box.innerHTML = '<div class="empty">🧭 由我而家位置去「' +
+      esc(to.name) + '」嘅搭法暫時顯示唔到，請再試一次。' +
+      '<br><button id="btn-inline-retry" class="btn primary" ' +
+      'style="margin-top:10px">🔄 再試一次</button></div>';
+    const rb = box.querySelector('#btn-inline-retry');
+    if (rb) rb.addEventListener('click', () => {
+      state.inlineJourney = null; updateInlineJourney();
+    });
+  }
 }
 function renderInlineJourneyBox() {
   const box = $('#nearby-journey');
@@ -5465,7 +5491,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.29-web.1' +
+    foot.textContent = '香港交通網站版 v2.30-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5951,6 +5977,7 @@ async function updateFavTraffic() {
 async function renderCommuteCard() {
   const box = $('#commute-card');
   if (!box) return;
+  syncDestChrome();
   if (store.get('commuteOff') === '1') { box.innerHTML = ''; return; }
   const hour = new Date().getHours();
   const dir = commuteDirection(hour);
@@ -6459,7 +6486,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.29-web.1';
+    supportVer.textContent = '香港交通網站版 v2.30-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
