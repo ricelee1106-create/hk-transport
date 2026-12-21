@@ -2370,14 +2370,14 @@ const I18N = {
   returnLoc: ['📍 返去我而家位置', '📍 回到我现在位置', '📍 Back to my location'],
   goHome: ['🏠 返屋企', '🏠 回家', '🏠 Home'],
   goWork: ['💼 返工', '💼 上班', '💼 Work'],
-  origin: ['起點', '起点', 'From'],
-  destination: ['目的地', '目的地', 'To'],
+  origin: ['起點', '起点', 'Origin'],
+  destination: ['目的地', '目的地', 'Destination'],
   swap: ['⇅ 調轉起點／目的地', '⇅ 交换起点／目的地', '⇅ Swap'],
   departTime: ['出發時間', '出发时间', 'Departure time'],
   nowDepart: ['而家出發', '现在出发', 'Leave now'],
   departAt: ['指定出發時間', '指定出发时间', 'Depart at'],
   arriveBy: ['指定到達時間', '指定到达时间', 'Arrive by'],
-  sort: ['排序', '排序', 'Sort by'],
+  sort: ['優先', '优先', 'Priority'],
   fastest: ['最快', '最快', 'Fastest'],
   cheapest: ['最平', '最便宜', 'Cheapest'],
   leastWalk: ['最少步行', '最少步行', 'Least walking'],
@@ -3027,13 +3027,13 @@ const I18N_PHRASES = [
 ['提醒','提醒','Reminders'],['常用地點','常用地点','Saved places'],
 ['資料更新','数据更新','Data update'],
 ['語言','语言','Language'],
-['起點','起点','From'],['目的地','目的地','To'],
+['起點','起点','Origin'],['目的地','目的地','Destination'],
 ['調轉起點／目的地','交换起点／目的地','Swap'],
 ['出發時間','出发时间','Departure time'],
 ['而家出發','现在出发','Leave now'],
 ['指定出發時間','指定出发时间','Depart at'],
 ['指定到達時間','指定到达时间','Arrive by'],
-['排序','排序','Sort by'],
+['優先','优先','Priority'],
 ['搜尋搭法','搜索路线','Search journeys'],
 ['分享行程','分享行程','Share journey'],
 ['已複製行程文字，可以貼去 WhatsApp 俾朋友。','已复制行程文字，可以粘贴到 WhatsApp 给朋友。','Journey copied — paste it into WhatsApp to share.'],
@@ -3775,7 +3775,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.38';
+const APP_VERSION = '2.39';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -6947,7 +6947,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.38-web.1' +
+    foot.textContent = '香港交通網站版 v2.39-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8024,7 +8024,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.38-web.1';
+    supportVer.textContent = '香港交通網站版 v2.39-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
