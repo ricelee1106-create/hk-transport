@@ -373,6 +373,15 @@ function alsQuality(query, building, estate, street, streetNo) {
   if (common === 2) return 2;
   return 0;
 }
+/* ALS English names arrive SHOUTING (CASTLE PEAK ROAD); title-case
+   for display, keeping short acronyms (MTR, HSBC) intact. */
+function titleCaseEn(s) {
+  return String(s || '').trim().replace(/[A-Za-z][A-Za-z']*/g, w =>
+    (w.length <= 3 && w === w.toUpperCase() &&
+     ['MTR', 'HSBC', 'KMB', 'LWB', 'AEL', 'HKU', 'CUHK', 'HKUST',
+      'IFC', 'ICC', 'APM', 'K11', 'SOGO', 'AEON'].includes(w))
+      ? w : w[0].toUpperCase() + w.slice(1).toLowerCase());
+}
 function parseAls(json, query) {
   const q = (query || '').trim();
   let list = (json && json.SuggestedAddress) || [];
@@ -393,6 +402,18 @@ function parseAls(json, query) {
     const estate = (c.ChiEstate && c.ChiEstate.EstateName) ||
       (c.EngEstate && c.EngEstate.EstateName) || '';
     const building = c.BuildingName || '';
+    // v2.33: ALS also returns the official English address; keep it
+    // alongside so saved/recent places display properly in English
+    // instead of partial character replacement （青山道438號 must be
+    // 438 Castle Peak Road, never 青Hill Road438號）.
+    const engDistrict = eng && eng.EngDistrict &&
+      eng.EngDistrict.DcDistrict || '';
+    const engStreetObj = (eng && eng.EngStreet) || {};
+    const engStreet = engStreetObj.StreetName || '';
+    const engStreetNo = engStreetObj.BuildingNoFrom || streetNo;
+    const engEstate = eng && eng.EngEstate &&
+      eng.EngEstate.EstateName || '';
+    const engBuilding = eng && eng.BuildingName || '';
     const geo = premises.GeospatialInformation || {};
     const lat = parseFloat(geo.Latitude), lng = parseFloat(geo.Longitude);
     if (!isFinite(lat) || !isFinite(lng)) continue;
@@ -400,23 +421,41 @@ function parseAls(json, query) {
     const quality = alsQuality(q, building, estate, street, streetNo);
     if (quality < 2) continue;
     const streetAddr = street ? street + (streetNo ? streetNo + '號' : '') : '';
+    const streetAddrEn = engStreet
+      ? (engStreetNo ? engStreetNo + ' ' : '') + titleCaseEn(engStreet) : '';
     const qn = normPlace(q);
-    let name;
-    if (street && qn.startsWith(normPlace(street))) name = streetAddr;
-    else if (estate && normPlace(estate) === qn) name = estate;
-    else if (building && (normPlace(building) === qn ||
-        normPlace(building).includes(qn) || qn.includes(normPlace(building))))
-      name = building;
-    else if (estate && (normPlace(estate).includes(qn) ||
-        qn.includes(normPlace(estate))))
-      name = estate;
-    else name = building || estate || streetAddr || streetObj.LocationName || q;
-    const subParts = [];
-    if (district) subParts.push(district);
-    if (estate && estate !== name && !name.includes(estate)) subParts.push(estate);
-    if (streetAddr && streetAddr !== name) subParts.push(streetAddr);
+    let name, nameEn;
+    if (street && qn.startsWith(normPlace(street))) {
+      name = streetAddr; nameEn = streetAddrEn;
+    } else if (estate && normPlace(estate) === qn) {
+      name = estate; nameEn = titleCaseEn(engEstate);
+    } else if (building && (normPlace(building) === qn ||
+        normPlace(building).includes(qn) || qn.includes(normPlace(building)))) {
+      name = building; nameEn = titleCaseEn(engBuilding);
+    } else if (estate && (normPlace(estate).includes(qn) ||
+        qn.includes(normPlace(estate)))) {
+      name = estate; nameEn = titleCaseEn(engEstate);
+    } else {
+      name = building || estate || streetAddr || streetObj.LocationName || q;
+      nameEn = titleCaseEn(engBuilding) || titleCaseEn(engEstate) ||
+        streetAddrEn;
+    }
+    const subParts = [], subPartsEn = [];
+    if (district) {
+      subParts.push(district);
+      if (engDistrict) subPartsEn.push(titleCaseEn(engDistrict));
+    }
+    if (estate && estate !== name && !name.includes(estate)) {
+      subParts.push(estate);
+      if (engEstate) subPartsEn.push(titleCaseEn(engEstate));
+    }
+    if (streetAddr && streetAddr !== name) {
+      subParts.push(streetAddr);
+      if (streetAddrEn) subPartsEn.push(streetAddrEn);
+    }
     out.push({
-      name, sub: subParts.join(' · '), lat, lng, kind: '地址',
+      name, nameEn: nameEn || '', sub: subParts.join(' · '),
+      subEn: subPartsEn.join(' · '), lat, lng, kind: '地址',
       building, estate, district, street: streetAddr, quality,
       score: (item.ValidationInformation &&
         item.ValidationInformation.Score) || 0
@@ -1668,9 +1707,10 @@ function addPlaceHistory(list, place, max) {
   if (!place || !place.name || place.name === '我嘅位置' ||
       !isFinite(place.lat) || !isFinite(place.lng)) return cur;
   const entry = {
-    name: place.name,
+    name: place.name, nameEn: place.nameEn || '',
     sub: (place.sub || place.kind || '')
       .replace(/^🕘 最近入過( · )?/, ''),
+    subEn: place.subEn || '',
     lat: place.lat, lng: place.lng, kind: place.kind || ''
   };
   const key = placeHistoryKey(entry);
@@ -3140,12 +3180,417 @@ const I18N_PHRASES = [
 ['網站版會自動更新，唔使自己下載。','网站版会自动更新，不用自己下载。','The website updates itself — nothing to download.'],
 ['📱 Android 用戶：可以下載 App 版，多咗桌面小工具同閂頁都響嘅提醒，免費。','📱 Android 用户：可以下载 App 版，多了桌面小工具和关页也响的提醒，免费。','📱 Android users: download the app for the home-screen widget and reminders that ring when closed. Free.'],
 ['Android 版 v','Android 版 v','Android app v'],
+['喺','在','at '],['去','去','to '],
 ['（約 ','（约 ',' (about '],
 ];
+/* v2.33 street dictionary: whole street names only. Address text
+   is handled as a unit (青山道438號 -> 438 Castle Peak Road) before
+   phrase matching, so a shorter street name inside a longer one
+   （山道 Hill Road inside 青山道） can never cut it apart. Unknown
+   street+number addresses pass through whole, untranslated. */
+const STREET_NAMES = {
+'青山道':['青山道','Castle Peak Road'],
+'青山公路':['青山公路','Castle Peak Road'],
+'青山公路-元朗段':['青山公路-元朗段','Castle Peak Road-Yuen Long'],
+'青山公路-葵涌段':['青山公路-葵涌段','Castle Peak Road-Kwai Chung'],
+'青山公路-荃灣段':['青山公路-荃湾段','Castle Peak Road-Tsuen Wan'],
+'青山公路-新墟段':['青山公路-新墟段','Castle Peak Road-San Hui'],
+'青山公路-大欖段':['青山公路-大榄段','Castle Peak Road-Tai Lam'],
+'青山公路-青龍頭段':['青山公路-青龙头段','Castle Peak Road-Tsing Lung Tau'],
+'青山公路-汀九段':['青山公路-汀九段','Castle Peak Road-Ting Kau'],
+'青山公路-深井段':['青山公路-深井段','Castle Peak Road-Sham Tseng'],
+'青山公路-嶺南段':['青山公路-岭南段','Castle Peak Road-Lingnan'],
+'青山公路-藍地段':['青山公路-蓝地段','Castle Peak Road-Lam Tei'],
+'青山公路-洪水橋段':['青山公路-洪水桥段','Castle Peak Road-Hung Shui Kiu'],
+'青山公路-屏山段':['青山公路-屏山段','Castle Peak Road-Ping Shan'],
+'青山公路-米埔段':['青山公路-米埔段','Castle Peak Road-Mai Po'],
+'青山公路-古洞段':['青山公路-古洞段','Castle Peak Road-Kwu Tung'],
+'青山公路-洲頭段':['青山公路-洲头段','Castle Peak Road-Chau Tau'],
+'青山公路-新田段':['青山公路-新田段','Castle Peak Road-San Tin'],
+'青山公路-落馬洲段':['青山公路-落马洲段','Castle Peak Road-Lok Ma Chau'],
+'彌敦道':['弥敦道','Nathan Road'],
+'英皇道':['英皇道','King\'s Road'],
+'軒尼詩道':['轩尼诗道','Hennessy Road'],
+'告士打道':['告士打道','Gloucester Road'],
+'干諾道':['干诺道','Connaught Road'],
+'干諾道中':['干诺道中','Connaught Road Central'],
+'干諾道西':['干诺道西','Connaught Road West'],
+'皇后大道':['皇后大道','Queen\'s Road'],
+'皇后大道中':['皇后大道中','Queen\'s Road Central'],
+'皇后大道東':['皇后大道东','Queen\'s Road East'],
+'皇后大道西':['皇后大道西','Queen\'s Road West'],
+'德輔道':['德辅道','Des Voeux Road'],
+'德輔道中':['德辅道中','Des Voeux Road Central'],
+'德輔道西':['德辅道西','Des Voeux Road West'],
+'旺角道':['旺角道','Mong Kok Road'],
+'太子道':['太子道','Prince Edward Road'],
+'太子道西':['太子道西','Prince Edward Road West'],
+'太子道東':['太子道东','Prince Edward Road East'],
+'窩打老道':['窝打老道','Waterloo Road'],
+'亞皆老街':['亚皆老街','Argyle Street'],
+'界限街':['界限街','Boundary Street'],
+'長沙灣道':['长沙湾道','Cheung Sha Wan Road'],
+'荔枝角道':['荔枝角道','Lai Chi Kok Road'],
+'欽州街':['钦州街','Yen Chow Street'],
+'元州街':['元州街','Un Chau Street'],
+'觀塘道':['观塘道','Kwun Tong Road'],
+'開源道':['开源道','Hoi Yuen Road'],
+'協和街':['协和街','Hip Wo Street'],
+'康寧道':['康宁道','Hong Ning Road'],
+'牛頭角道':['牛头角道','Ngau Tau Kok Road'],
+'偉業街':['伟业街','Wai Yip Street'],
+'宏照道':['宏照道','Wang Chiu Road'],
+'沙田正街':['沙田正街','Sha Tin Centre Street'],
+'瀝源街':['沥源街','Lek Yuen Street'],
+'大埔道':['大埔道','Tai Po Road'],
+'吐露港公路':['吐露港公路','Tolo Highway'],
+'屯門公路':['屯门公路','Tuen Mun Road'],
+'元朗大馬路':['元朗大马路','Castle Peak Road-Yuen Long'],
+'朗日路':['朗日路','Long Yip Street'],
+'加士居道':['加士居道','Gascoigne Road'],
+'漆咸道':['漆咸道','Chatham Road'],
+'漆咸道南':['漆咸道南','Chatham Road South'],
+'漆咸道北':['漆咸道北','Chatham Road North'],
+'梳士巴利道':['梳士巴利道','Salisbury Road'],
+'廣東道':['广东道','Canton Road'],
+'上海街':['上海街','Shanghai Street'],
+'砵蘭街':['砵兰街','Portland Street'],
+'廟街':['庙街','Temple Street'],
+'西洋菜南街':['西洋菜南街','Sai Yeung Choi Street South'],
+'西洋菜街':['西洋菜街','Sai Yeung Choi Street'],
+'通菜街':['通菜街','Tung Choi Street'],
+'花園街':['花园街','Fa Yuen Street'],
+'洗衣街':['洗衣街','Sai Yee Street'],
+'柯士甸道':['柯士甸道','Austin Road'],
+'柯士甸路':['柯士甸路','Austin Avenue'],
+'佐敦道':['佐敦道','Jordan Road'],
+'渡船街':['渡船街','Ferry Street'],
+'大角咀道':['大角咀道','Tai Kok Tsui Road'],
+'櫻桃街':['樱桃街','Cherry Street'],
+'海輝道':['海辉道','Hoi Fai Road'],
+'深旺道':['深旺道','Sham Mong Road'],
+'連翔道':['连翔道','Lin Cheung Road'],
+'西九龍公路':['西九龙公路','West Kowloon Highway'],
+'葵涌道':['葵涌道','Kwai Chung Road'],
+'荃灣路':['荃湾路','Tsuen Wan Road'],
+'呈祥道':['呈祥道','Ching Cheung Road'],
+'龍翔道':['龙翔道','Lung Cheung Road'],
+'彩虹道':['彩虹道','Choi Hung Road'],
+'新清水灣道':['新清水湾道','New Clear Water Bay Road'],
+'清水灣道':['清水湾道','Clear Water Bay Road'],
+'將軍澳道':['将军澳道','Tseung Kwan O Road'],
+'寶琳路':['宝琳路','Po Lam Road'],
+'環保大道':['环保大道','Wan Po Road'],
+'寶順路':['宝顺路','Po Shun Road'],
+'唐明街':['唐明街','Tong Ming Street'],
+'尚德街':['尚德街','Sheung Tak Street'],
+'運亨路':['运亨路','Wan Hang Road'],
+'康城路':['康城路','LOHAS Park Road'],
+'石澳道':['石澳道','Shek O Road'],
+'大潭道':['大潭道','Tai Tam Road'],
+'淺水灣道':['浅水湾道','Repulse Bay Road'],
+'黃竹坑道':['黄竹坑道','Wong Chuk Hang Road'],
+'香港仔大道':['香港仔大道','Aberdeen Main Road'],
+'薄扶林道':['薄扶林道','Pok Fu Lam Road'],
+'域多利道':['域多利道','Victoria Road'],
+'摩星嶺道':['摩星岭道','Mount Davis Road'],
+'堅尼地城海旁':['坚尼地城海旁','Kennedy Town Praya'],
+'夏慤道':['夏悫道','Harcourt Road'],
+'添美道':['添美道','Tim Mei Avenue'],
+'龍和道':['龙和道','Lung Wo Road'],
+'民光街':['民光街','Man Kwong Street'],
+'民耀街':['民耀街','Man Yiu Street'],
+'港灣道':['港湾道','Harbour Road'],
+'分域街':['分域街','Fenwick Street'],
+'莊士敦道':['庄士敦道','Johnston Road'],
+'堅拿道':['坚拿道','Canal Road'],
+'堅拿道東':['坚拿道东','Canal Road East'],
+'堅拿道西':['坚拿道西','Canal Road West'],
+'怡和街':['怡和街','Yee Wo Street'],
+'邊寧頓街':['边宁顿街','Pennington Street'],
+'波斯富街':['波斯富街','Percival Street'],
+'謝斐道':['谢斐道','Jaffe Road'],
+'駱克道':['骆克道','Lockhart Road'],
+'杜老誌道':['杜老志道','Tonnochy Road'],
+'會議道':['会议道','Convention Avenue'],
+'博覽道':['博览道','Expo Drive'],
+'耀星街':['耀星街','Yiu Sing Street'],
+'惠民路':['惠民路','Wai Man Road'],
+'北角道':['北角道','North Point Road'],
+'渣華道':['渣华道','Java Road'],
+'書局街':['书局街','Shu Kuk Street'],
+'糖水道':['糖水道','Tong Shui Road'],
+'健康東街':['健康东街','Healthy Street East'],
+'健康西街':['健康西街','Healthy Street West'],
+'筲箕灣道':['筲箕湾道','Shau Kei Wan Road'],
+'柴灣道':['柴湾道','Chai Wan Road'],
+'小西灣道':['小西湾道','Siu Sai Wan Road'],
+'環翠道':['环翠道','Wan Tsui Road'],
+'歌連臣角道':['歌连臣角道','Cape Collinson Road'],
+'大浪灣道':['大浪湾道','Big Wave Bay Road'],
+'沙田鄉事會路':['沙田乡事会路','Sha Tin Rural Committee Road'],
+'源禾路':['源禾路','Yuen Wo Road'],
+'沙角街':['沙角街','Sha Kok Street'],
+'崗背街':['岗背街','Kong Pui Street'],
+'牛皮沙街':['牛皮沙街','Ngau Pei Sha Street'],
+'恆康街':['恒康街','Hang Hong Street'],
+'亞公角街':['亚公角街','A Kung Kok Street'],
+'小瀝源路':['小沥源路','Siu Lek Yuen Road'],
+'廣善街':['广善街','Kwong Sin Street'],
+'安睦街':['安睦街','On Muk Street'],
+'大涌橋路':['大涌桥路','Tai Chung Kiu Road'],
+'馬鞍山路':['马鞍山路','Ma On Shan Road'],
+'西沙路':['西沙路','Sai Sha Road'],
+'錦英路':['锦英路','Kam Ying Road'],
+'恆錦街':['恒锦街','Hang Kam Street'],
+'寧泰路':['宁泰路','Ning Tai Road'],
+'保泰街':['保泰街','Po Tai Street'],
+'汀角路':['汀角路','Ting Kok Road'],
+'大埔公路':['大埔公路','Tai Po Road'],
+'寶鄉街':['宝乡街','Po Heung Street'],
+'廣福道':['广福道','Kwong Fuk Road'],
+'安邦路':['安邦路','On Pong Road'],
+'頌雅路':['颂雅路','Chung Nga Road'],
+'汀麗路':['汀丽路','Ting Lai Road'],
+'達運道':['达运道','Tat Wan Road'],
+'南運路':['南运道','Nam Wan Road'],
+'運頭街':['运头街','Wan Tau Street'],
+'懷仁街':['怀仁街','Wai Yan Street'],
+'仁興街':['仁兴街','Yan Hing Street'],
+'馬會道':['马会道','Jockey Club Road'],
+'龍琛路':['龙琛路','Lung Sum Avenue'],
+'龍運街':['龙运街','Lung Wan Street'],
+'新運路':['新运路','San Wan Road'],
+'寶石湖路':['宝石湖路','Po Shek Wu Road'],
+'彩園路':['彩园路','Choi Yuen Road'],
+'掃管埔路':['扫管埔路','So Kwun Po Road'],
+'百和路':['百和路','Pak Wo Road'],
+'聯和道':['联和道','Luen Wo Road'],
+'和滿街':['和满街','Wo Mun Street'],
+'和泰街':['和泰街','Wo Tai Street'],
+'一鳴路':['一鸣路','Yat Ming Road'],
+'沙頭角公路':['沙头角公路','Sha Tau Kok Road'],
+'粉錦公路':['粉锦公路','Fan Kam Road'],
+'錦田公路':['锦田公路','Kam Tin Road'],
+'錦上路':['锦上路','Kam Sheung Road'],
+'林錦公路':['林锦公路','Lam Kam Road'],
+'荃錦公路':['荃锦公路','Route Twisk'],
+'大帽山道':['大帽山道','Tai Mo Shan Road'],
+'屯門鄉事會路':['屯门乡事会路','Tuen Mun Heung Sze Wui Road'],
+'青雲路':['青云路','Tsing Wun Road'],
+'青麟路':['青麟路','Tsing Lun Road'],
+'青田路':['青田路','Tsing Tin Road'],
+'鳴琴路':['鸣琴路','Ming Kum Road'],
+'石排頭路':['石排头路','Shek Pai Tau Road'],
+'震寰路':['震寰路','Tsun Wen Road'],
+'田景路':['田景路','Tin King Road'],
+'杯渡路':['杯渡路','Pui To Road'],
+'海榮路':['海荣路','Hoi Wing Road'],
+'湖山路':['湖山路','Wu Shan Road'],
+'龍門路':['龙门路','Lung Mun Road'],
+'皇珠路':['皇珠路','Wong Chu Road'],
+'朗樂路':['朗乐路','Long Lok Road'],
+'朗屏路':['朗屏路','Long Ping Road'],
+'鳳攸北街':['凤攸北街','Fung Yau Street North'],
+'鳳攸南街':['凤攸南街','Fung Yau Street South'],
+'合益路':['合益路','Hop Yick Road'],
+'教育路':['教育路','Kau Yuk Road'],
+'大棠路':['大棠路','Tai Tong Road'],
+'僑興路':['侨兴路','Kiu Hing Road'],
+'媽廟路':['妈庙路','Ma Miu Road'],
+'錦繡大道':['锦绣大道','Fairview Park Boulevard'],
+'八鄉路':['八乡路','Pat Heung Road'],
+'天福路':['天福路','Tin Fuk Road'],
+'天華路':['天华路','Tin Wah Road'],
+'天瑞路':['天瑞路','Tin Shui Road'],
+'天耀路':['天耀路','Tin Yiu Road'],
+'天葵路':['天葵路','Tin Kwai Road'],
+'天秀路':['天秀路','Tin Sau Road'],
+'天城路':['天城路','Tin Shing Road'],
+'天榮路':['天荣路','Tin Wing Road'],
+'屏廈路':['屏厦路','Ping Ha Road'],
+'廈村路':['厦村路','Ha Tsuen Road'],
+'流浮山道':['流浮山道','Lau Fau Shan Road'],
+'機場路':['机场路','Airport Road'],
+'暢達路':['畅达路','Cheung Tat Road'],
+'暢航路':['畅航路','Cheung Hong Road'],
+'達東路':['达东路','Tat Tung Road'],
+'順東路':['顺东路','Shun Tung Road'],
+'迎東路':['迎东路','Ying Tung Road'],
+'迎禧路':['迎禧路','Ying Hei Road'],
+'怡東路':['怡东路','Yi Tung Road'],
+'文東路':['文东路','Man Tung Road'],
+'美東街':['美东街','Mei Tung Street'],
+'慶東街':['庆东街','Hing Tung Street'],
+'東涌海濱路':['东涌海滨路','Tung Chung Waterfront Road'],
+'翔東路':['翔东路','Cheung Tung Road'],
+'北大嶼山公路':['北大屿山公路','North Lantau Highway'],
+'青嶼幹線':['青屿干线','Lantau Link'],
+'汲水門大橋':['汲水门大桥','Kap Shui Mun Bridge'],
+'青馬大橋':['青马大桥','Tsing Ma Bridge'],
+'興芳路':['兴芳路','Hing Fong Road'],
+'葵富路':['葵富路','Kwai Fu Road'],
+'葵仁路':['葵仁路','Kwai Yan Road'],
+'葵義路':['葵义路','Kwai Yi Road'],
+'葵盛圍':['葵盛围','Kwai Shing Circuit'],
+'大窩口道':['大窝口道','Tai Wo Hau Road'],
+'德士古道':['德士古道','Texaco Road'],
+'沙咀道':['沙咀道','Sha Tsui Road'],
+'楊屋道':['杨屋道','Yeung Uk Road'],
+'眾安街':['众安街','Chung On Street'],
+'河背街':['河背街','Ho Pui Street'],
+'川龍街':['川龙街','Chuen Lung Street'],
+'大河道':['大河道','Tai Ho Road'],
+'西樓角路':['西楼角路','Sai Lau Kok Road'],
+'青荃路':['青荃路','Tsing Tsuen Road'],
+'長青公路':['长青公路','Cheung Tsing Highway'],
+'青衣路':['青衣路','Tsing Yi Road'],
+'青衣鄉事會路':['青衣乡事会路','Tsing Yi Heung Sze Wui Road'],
+'青康路':['青康路','Tsing Hong Road'],
+'青衣西路':['青衣西路','Tsing Yi Road West'],
+'寮肚路':['寮肚路','Liu To Road'],
+'楓樹窩路':['枫树窝路','Fung Shue Wo Road'],
+'長環街':['长环街','Cheung Wan Street'],
+'長達路':['长达路','Cheung Tat Road'],
+'宏開道':['宏开道','Wang Hoi Road'],
+'宏光道':['宏光道','Wang Kwong Road'],
+'巧明街':['巧明街','How Ming Street'],
+'駿業街':['骏业街','Tsun Yip Street'],
+'成業街':['成业街','Shing Yip Street'],
+'勵業街':['励业街','Lai Yip Street'],
+'鴻圖道':['鸿图道','Hung To Road'],
+'敬業街':['敬业街','King Yip Street'],
+'觀塘海濱道':['观塘海滨道','Kwun Tong Waterfront Road'],
+'茶果嶺道':['茶果岭道','Cha Kwo Ling Road'],
+'油塘道':['油塘道','Yau Tong Road'],
+'高超道':['高超道','Ko Chiu Road'],
+'碧雲道':['碧云道','Pik Wan Road'],
+'鯉魚門道':['鲤鱼门道','Lei Yue Mun Road'],
+'秀茂坪道':['秀茂坪道','Sau Mau Ping Road'],
+'曉光街':['晓光街','Hiu Kwong Street'],
+'功樂道':['功乐道','Kung Lok Road'],
+'康利道':['康利道','Hong Lee Road'],
+'振華道':['振华道','Chun Wah Road'],
+'彩霞道':['彩霞道','Choi Ha Road'],
+'彩盈道':['彩盈道','Choi Ying Road'],
+'彩興路':['彩兴路','Choi Hing Road'],
+'彩榮路':['彩荣路','Choi Wing Road'],
+'佐敦谷北道':['佐敦谷北道','Jordan Valley North Road'],
+'啟祥道':['启祥道','Kai Cheung Road'],
+'啟福道':['启福道','Kai Fuk Road'],
+'承啟道':['承启道','Shing Kai Road'],
+'承豐道':['承丰道','Shing Fung Road'],
+'協調道':['协调道','Concorde Road'],
+'大有街':['大有街','Tai Yau Street'],
+'景福街':['景福街','King Fuk Street'],
+'爵祿街':['爵禄街','Tsuek Luk Street'],
+'衍慶街':['衍庆街','Yin Hing Street'],
+'崇齡街':['崇龄街','Shung Ling Street'],
+'康強街':['康强街','Hong Keung Street'],
+'蒲崗村道':['蒲岗村道','Po Kong Village Road'],
+'鳳德道':['凤德道','Fung Tak Road'],
+'竹園道':['竹园道','Chuk Yuen Road'],
+'牛池灣街':['牛池湾街','Ngau Chi Wan Street'],
+'彩雲道':['彩云道','Choi Wan Road'],
+'彩鳳街':['彩凤街','Choi Fung Street'],
+'雙鳳街':['双凤街','Sheung Fung Street'],
+'慈雲山道':['慈云山道','Tsz Wan Shan Road'],
+'毓華街':['毓华街','Yuk Wah Street'],
+'雲華街':['云华街','Wan Wah Street'],
+'崇華街':['崇华街','Shung Wah Street'],
+'惠華街':['惠华街','Wai Wah Street'],
+'斧山道':['斧山道','Hammer Hill Road'],
+'大磡道':['大磡道','Tai Hom Road'],
+'龍蟠街':['龙蟠街','Lung Poon Street'],
+'鳳舞街':['凤舞街','Fung Mo Street'],
+'鳳禮道':['凤礼道','Fung Lai Road'],
+'東京街':['东京街','Tonkin Street'],
+'福華街':['福华街','Fuk Wa Street'],
+'福榮街':['福荣街','Fuk Wing Street'],
+'南昌街':['南昌街','Nam Cheong Street'],
+'石硤尾街':['石硖尾街','Shek Kip Mei Street'],
+'巴域街':['巴域街','Berwick Street'],
+'窩仔街':['窝仔街','Woh Chai Street'],
+'偉智街':['伟智街','Wai Chi Street'],
+'歌和老街':['歌和老街','Cornwall Street'],
+'聯合道':['联合道','Junction Road'],
+'喇沙利道':['喇沙利道','La Salle Road'],
+'弼街':['弼街','Bute Street'],
+'甘肅街':['甘肃街','Kansu Street'],
+'寧波街':['宁波街','Ning Po Street'],
+'白加士街':['白加士街','Parkes Street'],
+'文匯街':['文汇街','Man Wui Street'],
+'文蔚街':['文蔚街','Man Wai Street'],
+'文昌街':['文昌街','Man Cheong Street'],
+'吳松街':['吴松街','Woosung Street'],
+'寶靈街':['宝灵街','Bowring Street'],
+'德興街':['德兴街','Tak Hing Street'],
+'德昌街':['德昌街','Tak Cheong Street'],
+'加拿芬道':['加拿芬道','Carnarvon Road'],
+'堪富利士道':['堪富利士道','Humphreys Avenue'],
+'金馬倫道':['金马伦道','Cameron Road'],
+'寶勒巷':['宝勒巷','Prat Avenue'],
+'亞士厘道':['亚士厘道','Ashley Road'],
+'漢口道':['汉口道','Hankow Road'],
+'樂道':['乐道','Lock Road'],
+'北京道':['北京道','Peking Road'],
+'海防道':['海防道','Haiphong Road'],
+'九龍公園徑':['九龙公园径','Kowloon Park Drive'],
+'馬頭圍道':['马头围道','Ma Tau Wai Road'],
+'馬頭角道':['马头角道','Ma Tau Kok Road'],
+'土瓜灣道':['土瓜湾道','To Kwa Wan Road'],
+'蕪湖街':['芜湖街','Wuhu Street'],
+'德民街':['德民街','Tak Man Street'],
+'黃埔街':['黄埔街','Whampoa Street'],
+'紅磡道':['红磡道','Hung Hom Road'],
+'差館里':['差馆里','Station Lane'],
+'寶其利街':['宝其利街','Bulkeley Street'],
+'庇利街':['庇利街','Bailey Street'],
+'必嘉街':['必嘉街','Baker Street'],
+'培正道':['培正道','Pui Ching Road'],
+'何文田街':['何文田街','Ho Man Tin Street'],
+'勝利道':['胜利道','Victory Avenue'],
+'嘉道理道':['嘉道理道','Kadoorie Avenue'],
+'布力架街':['布力架街','Braga Circuit'],
+'梭椏道':['梭桠道','Soares Avenue'],
+'棗梨雅道':['枣梨雅道','Julia Avenue'],
+'石鼓街':['石鼓街','Shek Ku Street'],
+'忠孝街':['忠孝街','Chung Hau Street'],
+'愛民街':['爱民街','Oi Man Street'],
+'海濱道':['海滨道','Hoi Bun Road'],
+'祥業街':['祥业街','Cheung Yip Street'],
+'興華街':['兴华街','Hing Wah Street'],
+'保安道':['保安道','Po On Road'],
+'山道':['山道','Hill Road']
+};
+const STREET_KEYS = Object.keys(STREET_NAMES)
+  .sort((a, b) => b.length - a.length);
+/* ALS English names captured for saved/recent/history places,
+   registered at runtime and merged into the phrase index so the
+   whole place name translates (and 繁體 restores) everywhere. */
+const dynamicNames = new Map();
+function registerPlaceName(tc, en) {
+  if (!tc || !en || tc === en) return;
+  const cur = dynamicNames.get(tc);
+  if (cur && cur[1] === en) return;
+  dynamicNames.set(tc, [tc, en]);
+  i18nPhraseIndex._m = null;
+}
+function registerPlaceNames(place) {
+  if (!place) return;
+  registerPlaceName(place.name, place.nameEn);
+  registerPlaceName(place.sub, place.subEn);
+  if (place.from) registerPlaceNames(place.from);
+  if (place.to) registerPlaceNames(place.to);
+}
+function dynamicNameRows() {
+  return [...dynamicNames.entries()]
+    .map(([tc, v]) => [tc, scNameConvert(tc), v[1], 1]);
+}
 function i18nPhraseIndex() {
   if (i18nPhraseIndex._m) return i18nPhraseIndex._m;
   const m = new Map();
-  for (const row of I18N_PHRASES.concat(i18nNameRows())) {
+  for (const row of I18N_PHRASES.concat(i18nNameRows(), dynamicNameRows())) {
     const k = row[0][0];
     if (!m.has(k)) m.set(k, []);
     m.get(k).push(row);
@@ -3161,30 +3606,141 @@ function i18nPhraseIndex() {
 /* Official stop/station names (names.js, window.NAMES):
    繁體 -> [简体， English]; merged into the phrase index so
    longest-match still wins. Absent file = names stay original. */
+/* Common 繁->简 chars for proper names with no official 简体 form
+   in names.js (e.g. 黃大仙站 -> 黄大仙站）. Names only, not UI text. */
+const SC_NAME_CHARS = { '黃': '黄', '灣': '湾', '鐵': '铁', '綫': '线', '島': '岛', '區': '区', '廣': '广',
+  '場': '场', '廈': '厦', '樓': '楼', '閣': '阁', '圍': '围', '徑': '径', '號': '号',
+  '龍': '龙', '馬': '马', '頭': '头', '門': '门', '橋': '桥', '嶼': '屿', '館': '馆',
+  '園': '园', '樂': '乐', '東': '东', '車': '车', '轉': '转', '達': '达', '運': '运',
+  '輸': '输', '書': '书', '記': '记', '錄': '录', '證': '证', '醫': '医', '學': '学',
+  '總': '总', '碼': '码', '機': '机', '體': '体', '圖': '图', '彌': '弥', '軒': '轩',
+  '詩': '诗', '諾': '诺', '輔': '辅', '窩': '窝', '亞': '亚', '長': '长', '欽': '钦',
+  '觀': '观', '開': '开', '協': '协', '寧': '宁', '偉': '伟', '瀝': '沥', '麗': '丽',
+  '興': '兴', '華': '华', '榮': '荣', '豐': '丰', '啟': '启', '調': '调', '祿': '禄',
+  '慶': '庆', '齡': '龄', '強': '强', '鳳': '凤', '雲': '云', '雙': '双', '禮': '礼',
+  '硤': '硖', '聯': '联', '肅': '肃', '匯': '汇', '吳': '吴', '寶': '宝', '靈': '灵',
+  '漢': '汉', '勝': '胜', '愛': '爱', '將': '将', '軍': '军', '嶺': '岭', '錦': '锦',
+  '恆': '恒', '頌': '颂', '懷': '怀', '鳴': '鸣', '掃': '扫', '鄉': '乡', '媽': '妈',
+  '廟': '庙', '繡': '绣', '暢': '畅', '順': '顺', '濱': '滨', '義': '义', '楊': '杨',
+  '眾': '众', '楓': '枫', '樹': '树', '環': '环', '駿': '骏', '業': '业', '勵': '励',
+  '鴻': '鸿', '鯉': '鲤', '魚': '鱼', '曉': '晓', '崗': '岗', '椏': '桠', '棗': '枣',
+  '蕪': '芜', '僑': '侨', '鑽': '钻' };
+function scNameConvert(s) {
+  return String(s || '').replace(/[\u4e00-\u9fff]/g,
+    c => SC_NAME_CHARS[c] || c);
+}
 function i18nNameRows() {
   const names = (typeof window !== 'undefined' && window.NAMES) ||
     (typeof NAMES !== 'undefined' ? NAMES : null);
   if (!names) return [];
   return Object.keys(names).map(tc => {
     const v = names[tc];
-    return [tc, v[0] || tc, v[1] || tc];
+    // row[3] marks proper-name rows: street-like names must not
+    // match inside a longer proper name.
+    return [tc, v[0] || scNameConvert(tc), v[1] || tc, 1];
   });
 }
+/* Chars that may precede a street name inside a sentence without
+   being part of the name （去青山道， 喺彌敦道100號）. Any other Chinese
+   char before it means the street is inside a longer proper name
+   （青山道大廈） and must not be translated piecemeal. */
+const STREET_PREV_OK = '去喺由到往向至經经轉转搭乘行沿順顺近對对面外內内前後后旁邊边口交界與与和及或將将從从返回入出上落嘅的：:「（(→·、,，/／ \t';
+const STREET_NEXT_BAD = ['大廈', '廣場', '中心', '花園', '商場', '邨',
+  '苑', '閣', '樓', '大樓', '醫院', '學校', '公園', '站', '總站',
+  '轉車站', '碼頭', '機場', '市場', '體育館', '圖書館'];
+const ADDR_NO_RE = /^(\d+[A-Za-z]?(?:\s*[-–]\s*\d+[A-Za-z]?)?)號/;
 function translateUiText(s, lang) {
   if (!s || lang === 'tc' || !/[\u4e00-\u9fff]/.test(s)) return s;
   const idx = lang === 'sc' ? 1 : 2;
   const map = i18nPhraseIndex();
   let out = '', i = 0;
   while (i < s.length) {
+    // Whole-address handling first: known street (+ building no.)
+    const prevOk = i === 0 || STREET_PREV_OK.includes(s[i - 1]) ||
+      !/[\u4e00-\u9fff]/.test(s[i - 1]);
+    if (prevOk && /[\u4e00-\u9fff]/.test(s[i])) {
+      const street = STREET_KEYS.find(k => s.startsWith(k, i));
+      if (street) {
+        const rest = s.slice(i + street.length);
+        const no = rest.match(ADDR_NO_RE);
+        const badNext = !no && STREET_NEXT_BAD.find(b =>
+          rest.startsWith(b));
+        // Street name directly followed by more name chars is a
+        // longer proper name （青山道大廈 / 青山道麗群閣）: keep whole.
+        const longerName = !no && !badNext && rest &&
+          /[\u4e00-\u9fff]/.test(rest[0]) &&
+          !/^(上車|落車|轉車|附近|交界|路口|方向|東行|西行|南行|北行|一帶|往|去|到|嘅|的)/.test(rest);
+        if (badNext || longerName) {
+          const keep = street + (badNext || '');
+          out += lang === 'sc' ? scNameConvert(keep) : keep;
+          i += keep.length;
+          continue;
+        }
+        if (!badNext) {
+          const tr = STREET_NAMES[street][idx - 1];
+          if (no) {
+            out += lang === 'en' ? no[1] + ' ' + tr
+              : tr + no[1] + '号';
+            i += street.length + no[0].length;
+          } else {
+            out += tr;
+            i += street.length;
+          }
+          continue;
+        }
+      }
+      // Unknown street + number: keep the whole address original
+      // rather than translating a fragment inside it. Function
+      // chars are excluded so 喺某新道12號 does not swallow 喺.
+      const unk = s.slice(i).match(
+        /^[^\s去喺由到嘅咗喇呢嗰邊度㩒揀入填已將存做屋企公司起點目的地搜尋附近位置\u4e00-\u9fff]*([\u4e00-\u9fff]{1,7}?(?:大道|公路|道|街|路|里|巷|徑|坊|圍))(\d+[A-Za-z]?(?:[-–]\d+[A-Za-z]?)?號)/);
+      if (unk && unk[1].length >= 2 &&
+          !STREET_KEYS.some(k => unk[1].includes(k))) {
+        out += lang === 'sc'
+          ? unk[0].replace(/號$/, '号').replace(/徑/g, '径')
+            .replace(/圍/g, '围')
+          : unk[0];
+        i += unk[0].length;
+        continue;
+      }
+    }
+    if (s[i] === '第') {
+      const no = s.slice(i + 1).match(ADDR_NO_RE);
+      if (no) {
+        out += lang === 'en' ? 'No. ' + no[1] : '第' + no[1] + '号';
+        i += 1 + no[0].length;
+        continue;
+      }
+    }
+    // Standalone building number: 438號 -> No. 438 / 438号
+    if (/\d/.test(s[i])) {
+      const no = s.slice(i).match(ADDR_NO_RE);
+      if (no) {
+        out += lang === 'en' ? 'No. ' + no[1] : no[1] + '号';
+        i += no[0].length;
+        continue;
+      }
+    }
     const list = map.get(s[i]);
     let hit = null;
     if (list) for (const row of list) {
-      if (s.startsWith(row[0], i)) { hit = row; break; }
+      if (!s.startsWith(row[0], i)) continue;
+      if (row[3] && /(大道|公路|道|街|路|里|巷|徑|坊|圍)$/.test(row[0]) &&
+          i > 0 && /[\u4e00-\u9fff]/.test(s[i - 1]) &&
+          !STREET_PREV_OK.includes(s[i - 1])) continue;
+      hit = row; break;
     }
     if (hit) { out += hit[idx]; i += hit[0].length; }
     else { out += s[i]; i++; }
   }
   return out;
+}
+/* Display name for a place object in a language: captured ALS
+   English first, then whole-name/address translation. */
+function placeDisplayName(place, lang) {
+  if (!place) return '';
+  if (lang === 'en' && place.nameEn) return place.nameEn;
+  return translateUiText(place.name || '', lang);
 }
 
 
@@ -3204,7 +3760,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.32';
+const APP_VERSION = '2.33';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3244,7 +3800,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
-    I18N_PHRASES, translateUiText,
+    I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
+    registerPlaceNames, placeDisplayName,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -3598,6 +4155,7 @@ if (!state.placeHistory.length) {
   }
 }
 function savePlaceHistory(place) {
+  registerPlaceNames(place);
   const next = addPlaceHistory(state.placeHistory, place);
   if (next !== state.placeHistory) {
     state.placeHistory = next;
@@ -3608,6 +4166,12 @@ function clearPlaceHistory() {
   state.placeHistory = [];
   store.set('placeHistory', '[]');
 }
+/* v2.33: register English names captured in earlier sessions so
+   saved/recent/history places translate whole in English. */
+[state.savedPlaces && state.savedPlaces.home,
+ state.savedPlaces && state.savedPlaces.work,
+ ...(state.recents || []), ...(state.favJourneys || []),
+ ...(state.placeHistory || [])].forEach(registerPlaceNames);
 const favSet = () => new Set(state.favs.map(f => f.key));
 function saveFavs() { store.set('favourites', JSON.stringify(state.favs)); }
 function toggleFav(routeIdx, stopIdx) {
@@ -4169,8 +4733,11 @@ function renderSavedBox() {
         return;
       }
       state.savedPlaces[kind] = {
-        name: res.place.name, lat: res.place.lat, lng: res.place.lng
+        name: res.place.name, nameEn: res.place.nameEn || '',
+        sub: res.place.sub || '', subEn: res.place.subEn || '',
+        lat: res.place.lat, lng: res.place.lng
       };
+      registerPlaceNames(state.savedPlaces[kind]);
       saveSettings();
       renderSavedBox();
       renderSavedPlacesSettings();
@@ -4232,8 +4799,9 @@ function renderSavedPlacesSettings() {
   };
   const doSave = (kind, place) => {
     state.savedPlaces[kind] = {
-      name: place.name, lat: place.lat, lng: place.lng,
-      sub: place.sub || place.kind || ''
+      name: place.name, nameEn: place.nameEn || '',
+      lat: place.lat, lng: place.lng,
+      sub: place.sub || place.kind || '', subEn: place.subEn || ''
     };
     saveSettings();
     savePlaceHistory(state.savedPlaces[kind]);
@@ -5105,8 +5673,11 @@ async function renderJourney() {
   state.jFromPlace = from; state.jToPlace = to; state.jTimed = timed;
   state.jMapSel = 0;
   state.recents = addRecent(state.recents,
-    { from: { name: from.name, lat: from.lat, lng: from.lng },
-      to: { name: to.name, lat: to.lat, lng: to.lng } });
+    { from: { name: from.name, nameEn: from.nameEn || '',
+              subEn: from.subEn || '', lat: from.lat, lng: from.lng },
+      to: { name: to.name, nameEn: to.nameEn || '',
+            subEn: to.subEn || '', lat: to.lat, lng: to.lng } });
+  registerPlaceNames(from); registerPlaceNames(to);
   saveSettings();
   renderSavedBox();
   renderJourneyResults();
@@ -5240,8 +5811,10 @@ function renderJourneyResults() {
   box.querySelectorAll('[data-opt-favjourney]').forEach(b =>
     b.addEventListener('click', () => {
       const entry = {
-        from: { name: from.name, lat: from.lat, lng: from.lng },
-        to: { name: to.name, lat: to.lat, lng: to.lng }
+        from: { name: from.name, nameEn: from.nameEn || '',
+                subEn: from.subEn || '', lat: from.lat, lng: from.lng },
+        to: { name: to.name, nameEn: to.nameEn || '',
+              subEn: to.subEn || '', lat: to.lat, lng: to.lng }
       };
       const before = state.favJourneys.length;
       state.favJourneys = toggleFavJourney(state.favJourneys, entry);
@@ -6309,7 +6882,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.32-web.1' +
+    foot.textContent = '香港交通網站版 v2.33-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6775,7 +7348,9 @@ async function goSavedPlace(kind) {
       return;
     }
   }
-  state.nearbyDest = { name: place.name, lat: place.lat, lng: place.lng };
+  state.nearbyDest = { name: place.name, nameEn: place.nameEn || '',
+    subEn: place.subEn || '', lat: place.lat, lng: place.lng };
+  registerPlaceNames(place);
   const inp = $('#nearby-place');
   if (inp) inp.value = place.name;
   setCentre({ lat: state.lastGps.lat, lng: state.lastGps.lng,
@@ -7384,7 +7959,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.32-web.1';
+    supportVer.textContent = '香港交通網站版 v2.33-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
