@@ -1,0 +1,4455 @@
+'use strict';
+/* 香港交通 Android — UI + logic. Pure logic is exported for node tests. */
+const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
+const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
+const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
+/* MTR line colours as shown on the MTR system map (Wikipedia line
+   infoboxes "Color on map", cross-checked 2026-12-21; 屯馬綫 brown
+   inherited from 馬鞍山綫 #923011). Text colour chosen per line for
+   readable contrast on the badge (dark ink on light lines). */
+const MTR_LINE_COLOURS = {
+  '觀塘綫':   { bg: '#00AB4E', fg: '#14231F' }, // green
+  '荃灣綫':   { bg: '#ED1D24', fg: '#FFFFFF' }, // red
+  '港島綫':   { bg: '#007DC5', fg: '#FFFFFF' }, // dark blue
+  '東鐵綫':   { bg: '#53B7E8', fg: '#14231F' }, // light blue
+  '屯馬綫':   { bg: '#923011', fg: '#FFFFFF' }, // brown
+  '將軍澳綫': { bg: '#7D499D', fg: '#FFFFFF' }, // purple
+  '東涌綫':   { bg: '#F7943E', fg: '#14231F' }, // orange
+  '機場快綫': { bg: '#00888A', fg: '#FFFFFF' }, // teal
+  '迪士尼綫': { bg: '#F173AC', fg: '#14231F' }, // pink
+  '南港島綫': { bg: '#BAC429', fg: '#14231F' }  // lime
+};
+function mtrLineColour(code) {
+  return MTR_LINE_COLOURS[code] || { bg: '#0369A1', fg: '#FFFFFF' };
+}
+/* Inline badge style: MTR badges take their line colour; other modes
+   keep operator identity colours from style.css. */
+function badgeStyleFor(mode, code) {
+  if (mode !== 3) return '';
+  const c = mtrLineColour(code);
+  return ' style="background:' + c.bg + ';color:' + c.fg + '"';
+}
+const WAIT_EST = [5, 6, 7, 3];        // default wait minutes per mode
+const SPEED_KMH = [21, 21, 24, 38];   // in-vehicle speed estimate
+const DWELL_MIN = [0.35, 0.35, 0.3, 0.5];
+
+const PLACES = [
+  ['中環',22.2819,114.1582],['金鐘',22.2799,114.1648],['灣仔',22.2770,114.1736],
+  ['銅鑼灣',22.2802,114.1849],['北角',22.2911,114.2006],['筲箕灣',22.2793,114.2297],
+  ['柴灣',22.2647,114.2372],['上環',22.2859,114.1522],['西環',22.2876,114.1287],
+  ['香港大學',22.2840,114.1371],['香港仔',22.2483,114.1550],['黃竹坑',22.2478,114.1683],
+  ['鴨脷洲',22.2417,114.1530],['海洋公園',22.2467,114.1757],['赤柱',22.2187,114.2120],
+  ['中環碼頭',22.2872,114.1606],['尖沙咀',22.2988,114.1722],['尖沙咀碼頭',22.2937,114.1688],
+  ['佐敦',22.3049,114.1717],['油麻地',22.3132,114.1706],['旺角',22.3193,114.1694],
+  ['太子',22.3245,114.1687],['深水埗',22.3302,114.1622],['長沙灣',22.3356,114.1547],
+  ['美孚',22.3375,114.1378],['石硤尾',22.3318,114.1689],['九龍塘',22.3373,114.1759],
+  ['樂富',22.3380,114.1868],['黃大仙',22.3420,114.1933],['鑽石山',22.3402,114.2017],
+  ['慈雲山',22.3490,114.2010],['新蒲崗',22.3372,114.1986],['彩虹',22.3347,114.2086],
+  ['九龍灣',22.3236,114.2088],['牛頭角',22.3168,114.2187],['觀塘',22.3123,114.2263],
+  ['藍田',22.3066,114.2336],['油塘',22.2976,114.2375],['秀茂坪',22.3180,114.2347],
+  ['紅磡',22.3033,114.1816],['土瓜灣',22.3186,114.1887],['何文田',22.3097,114.1827],
+  ['啟德',22.3233,114.1927],['將軍澳',22.3079,114.2603],['寶琳',22.3224,114.2579],
+  ['康城',22.2953,114.2700],['調景嶺',22.3047,114.2518],['西貢',22.3819,114.2735],
+  ['沙田',22.3817,114.1876],['大圍',22.3733,114.1785],['火炭',22.3926,114.1910],
+  ['馬鞍山',22.4243,114.2312],['烏溪沙',22.4297,114.2386],['科學園',22.4273,114.2110],
+  ['大埔',22.4500,114.1642],['粉嶺',22.4920,114.1381],['上水',22.5016,114.1278],
+  ['荃灣',22.3717,114.1136],['葵芳',22.3573,114.1294],['葵涌',22.3637,114.1313],
+  ['青衣',22.3586,114.1080],['屯門',22.3917,113.9767],['元朗',22.4445,114.0222],
+  ['天水圍',22.4596,114.0033],['東涌',22.2895,113.9413],['機場',22.3153,113.9368],
+  ['迪士尼樂園',22.3130,114.0413],['大澳',22.2520,113.8620],['長洲',22.2084,114.0288],
+  ['香港國際機場',22.3153,113.9368]
+].map(p => ({ name: p[0], lat: p[1], lng: p[2], kind: '地區／地點' }));
+
+let DATA = null;
+let FREQ = null;          // service-hours/frequency snapshot (freq.js)
+let holidaySet = new Set();
+let stopRoutes = [];      // stopIdx -> [[routeIdx, pos], ...]
+let grid = new Map();     // "gx,gy" -> [stopIdx]
+let nameIndex = [];       // suggestion entries {name, lat, lng, kind}
+let stationName = {};     // MTR code -> TC name
+let favKeyIndex = new Map();
+const cumDistCache = new Map();
+const CELL_LAT = 0.0045, CELL_LNG = 0.005;
+
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const stopMode = i => DATA.stops[i][0];
+const stopId = i => DATA.stops[i][1];
+const stopName = i => DATA.stops[i][2];
+const stopLat = i => DATA.stops[i][3];
+const stopLng = i => DATA.stops[i][4];
+const routeMode = r => DATA.routes[r][0];
+const routeCode = r => DATA.routes[r][1];
+const routeOrig = r => DATA.routes[r][2];
+const routeDest = r => DATA.routes[r][3];
+const routeStops = r => DATA.routes[r][4];
+const routeEtaParam = r => DATA.routes[r][5];
+const routeExtra = r => DATA.routes[r][6] || '';
+
+function initData(data) {
+  DATA = data;
+  stopRoutes = DATA.stops.map(() => []);
+  grid = new Map(); stationName = {}; favKeyIndex = new Map();
+  cumDistCache.clear();
+  DATA.stops.forEach((s, i) => {
+    if (s[3] != null && s[4] != null) {
+      const key = Math.floor(s[3] / CELL_LAT) + ',' + Math.floor(s[4] / CELL_LNG);
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(i);
+    }
+    if (s[0] === 3) stationName[s[1]] = s[2];
+  });
+  DATA.routes.forEach((route, r) => {
+    route[4].forEach((stopIdx, pos) => {
+      if (stopRoutes[stopIdx]) stopRoutes[stopIdx].push([r, pos]);
+      favKeyIndex.set(favKey(r, stopIdx), [r, pos]);
+    });
+  });
+  // Suggestion index: places + unique stop names (centroid of same-name stops)
+  const byName = new Map();
+  DATA.stops.forEach((s) => {
+    if (s[3] == null) return;
+    const e = byName.get(s[2]);
+    if (e) { e.lat += s[3]; e.lng += s[4]; e.n++; }
+    else byName.set(s[2], { name: s[2], lat: s[3], lng: s[4], n: 1, kind: '車站' });
+  });
+  nameIndex = PLACES.concat([...byName.values()].map(e =>
+    ({ name: e.name, lat: e.lat / e.n, lng: e.lng / e.n, kind: e.kind })));
+}
+
+function favKey(routeIdx, stopIdx) {
+  return routeMode(routeIdx) + '|' + routeCode(routeIdx) + '|' +
+    routeEtaParam(routeIdx) + '|' + stopId(stopIdx);
+}
+
+/* Journey leg -> route-detail target. The leg already carries the exact
+   route-direction index plus boarding/alighting positions, so tapping it
+   must open that same direction (not a same-number route the other way)
+   and highlight the boarding stop. Returns null if inconsistent. */
+function legDetailTarget(leg) {
+  if (!leg || leg.route == null || !DATA.routes[leg.route]) return null;
+  const stops = routeStops(leg.route);
+  if (stops[leg.boardPos] !== leg.boardStop) return null;
+  if (leg.alightPos != null && stops[leg.alightPos] !== leg.alightStop)
+    return null;
+  return {
+    route: leg.route, boardPos: leg.boardPos,
+    alightPos: leg.alightPos == null ? null : leg.alightPos,
+    boardStop: leg.boardStop, alightStop: leg.alightStop
+  };
+}
+
+function stopsNear(lat, lng, radiusM) {
+  const dLat = radiusM / 111000, dLng = radiusM / 102000;
+  const x0 = Math.floor((lat - dLat) / CELL_LAT), x1 = Math.floor((lat + dLat) / CELL_LAT);
+  const y0 = Math.floor((lng - dLng) / CELL_LNG), y1 = Math.floor((lng + dLng) / CELL_LNG);
+  const out = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const cell = grid.get(x + ',' + y);
+    if (!cell) continue;
+    for (const i of cell) {
+      const d = haversine(lat, lng, stopLat(i), stopLng(i));
+      if (d <= radiusM) out.push({ stop: i, dist: d });
+    }
+  }
+  out.sort((a, b) => a.dist - b.dist);
+  return out;
+}
+
+/* Nearby route-directions: nearest boarding stop per route within radius. */
+function nearbyRoutes(lat, lng, radiusM, modes) {
+  const best = new Map(); // routeIdx -> {route, stop, pos, dist}
+  for (const { stop, dist } of stopsNear(lat, lng, radiusM)) {
+    if (modes && !modes.has(stopMode(stop))) continue;
+    for (const [r, pos] of stopRoutes[stop]) {
+      if (pos >= routeStops(r).length - 1) continue; // terminus arrival only
+      const cur = best.get(r);
+      if (!cur || dist < cur.dist) best.set(r, { route: r, stop, pos, dist });
+    }
+  }
+  const dedup = new Map();
+  for (const item of best.values()) {
+    const key = routeMode(item.route) + '|' + routeCode(item.route) + '|' +
+      routeDest(item.route);
+    const cur = dedup.get(key);
+    if (!cur || item.dist < cur.dist) dedup.set(key, item);
+  }
+  return [...dedup.values()].sort((a, b) => a.dist - b.dist);
+}
+
+function searchRoutes(query, modes, limit) {
+  const q = (query || '').trim().toUpperCase();
+  if (!q) return [];
+  const scored = [];
+  DATA.routes.forEach((route, r) => {
+    if (modes && !modes.has(route[0])) return;
+    const code = String(route[1]).toUpperCase();
+    let score = -1;
+    if (code === q) score = 0;
+    else if (code.startsWith(q)) score = 1;
+    else if (route[2].includes(query.trim()) || route[3].includes(query.trim())) score = 2;
+    else if (code.includes(q)) score = 3;
+    if (score >= 0) scored.push({ route: r, score });
+  });
+  if (scored.length < 10) { // fall back to stop-name matches
+    const seen = new Set(scored.map(s => s.route));
+    DATA.stops.forEach((s, i) => {
+      if (!s[2].includes(query.trim())) return;
+      for (const [r] of stopRoutes[i]) {
+        if (modes && !modes.has(routeMode(r))) continue;
+        if (!seen.has(r)) { seen.add(r); scored.push({ route: r, score: 4 }); }
+      }
+    });
+  }
+  scored.sort((a, b) => a.score - b.score ||
+    String(routeCode(a.route)).localeCompare(String(routeCode(b.route)), 'en', { numeric: true }));
+  const seenLabel = new Set(), out = [];
+  for (const s of scored) {
+    const r = s.route;
+    const key = routeMode(r) + '|' + routeCode(r) + '|' + routeOrig(r) + '|' +
+      routeDest(r) + '|' + routeExtra(r);
+    if (seenLabel.has(key)) continue;
+    seenLabel.add(key); out.push(r);
+    if (out.length >= (limit || 80)) break;
+  }
+  return out;
+}
+
+function suggestPlaces(query, limit) {
+  const q = (query || '').trim();
+  if (!q) return [];
+  const qu = q.toUpperCase();
+  const hits = [];
+  for (const e of nameIndex) {
+    const n = e.name;
+    let score = -1;
+    if (n === q) score = 0;
+    else if (n.startsWith(q)) score = 1;
+    else if (n.toUpperCase().startsWith(qu)) score = 1;
+    else if (n.includes(q)) score = 2;
+    if (score >= 0) hits.push({ e, score });
+  }
+  hits.sort((a, b) => a.score - b.score || a.e.name.length - b.e.name.length);
+  const seen = new Set(), out = [];
+  for (const h of hits) {
+    if (seen.has(h.e.name)) continue;
+    seen.add(h.e.name); out.push(h.e);
+    if (out.length >= (limit || 8)) break;
+  }
+  return out;
+}
+
+/* ---------- 政府地址搜尋服務 (ALS) place lookup (pure) ---------- */
+function alsUrl(query) {
+  return 'https://www.als.gov.hk/lookup?q=' + encodeURIComponent(query) + '&n=10';
+}
+const normPlace = s => String(s || '').toUpperCase()
+  .replace(/[\s・．·\-—_()（）,，、/／]/g, '');
+function commonSubLen(a, b) {
+  if (!a || !b) return 0;
+  let best = 0;
+  const dp = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev + 1 : 0;
+      if (dp[j] > best) best = dp[j];
+      prev = tmp;
+    }
+  }
+  return best;
+}
+/* How strongly an ALS result actually matches what the user typed.
+   ALS fuzzy-matches even nonsense queries, so quality 0/1 results are
+   dropped rather than sending the user to a random building. */
+function alsQuality(query, building, estate, street, streetNo) {
+  const q = normPlace(query), b = normPlace(building),
+    e = normPlace(estate), s = normPlace(street);
+  if (!q) return 0;
+  if (b === q || e === q) return 5;
+  if (s && q.startsWith(s)) {
+    const rest = q.slice(s.length).replace(/號$/, '');
+    if (!rest) return 4;
+    if (streetNo && rest === String(streetNo).toUpperCase()) return 5;
+    return 2;
+  }
+  if ((b && (b.startsWith(q) || b.includes(q))) ||
+      (e && (e.startsWith(q) || e.includes(q)))) return 4;
+  if (q.length >= 3 && ((b && b.length >= 2 && q.includes(b)) ||
+      (e && e.length >= 2 && q.includes(e)))) return 4;
+  if (s && s.includes(q)) return 3;
+  const common = Math.max(commonSubLen(q, b), commonSubLen(q, e),
+    commonSubLen(q, s));
+  if (common >= 3) return 3;
+  if (common === 2) return 2;
+  return 0;
+}
+function parseAls(json, query) {
+  const q = (query || '').trim();
+  let list = (json && json.SuggestedAddress) || [];
+  if (!Array.isArray(list)) list = [list];
+  const out = [];
+  for (const item of list) {
+    const premises = item && item.Address && item.Address.PremisesAddress;
+    if (!premises) continue;
+    const chi = premises.ChiPremisesAddress;
+    const eng = premises.EngPremisesAddress;
+    const c = chi || eng;
+    if (!c) continue;
+    const district = (c.ChiDistrict && c.ChiDistrict.DcDistrict) ||
+      (c.EngDistrict && c.EngDistrict.DcDistrict) || '';
+    const streetObj = c.ChiStreet || c.EngStreet || {};
+    const street = streetObj.StreetName || '';
+    const streetNo = streetObj.BuildingNoFrom || '';
+    const estate = (c.ChiEstate && c.ChiEstate.EstateName) ||
+      (c.EngEstate && c.EngEstate.EstateName) || '';
+    const building = c.BuildingName || '';
+    const geo = premises.GeospatialInformation || {};
+    const lat = parseFloat(geo.Latitude), lng = parseFloat(geo.Longitude);
+    if (!isFinite(lat) || !isFinite(lng)) continue;
+    if (lat < 22.1 || lat > 22.6 || lng < 113.8 || lng > 114.5) continue;
+    const quality = alsQuality(q, building, estate, street, streetNo);
+    if (quality < 2) continue;
+    const streetAddr = street ? street + (streetNo ? streetNo + '號' : '') : '';
+    const qn = normPlace(q);
+    let name;
+    if (street && qn.startsWith(normPlace(street))) name = streetAddr;
+    else if (estate && normPlace(estate) === qn) name = estate;
+    else if (building && (normPlace(building) === qn ||
+        normPlace(building).includes(qn) || qn.includes(normPlace(building))))
+      name = building;
+    else if (estate && (normPlace(estate).includes(qn) ||
+        qn.includes(normPlace(estate))))
+      name = estate;
+    else name = building || estate || streetAddr || streetObj.LocationName || q;
+    const subParts = [];
+    if (district) subParts.push(district);
+    if (estate && estate !== name && !name.includes(estate)) subParts.push(estate);
+    if (streetAddr && streetAddr !== name) subParts.push(streetAddr);
+    out.push({
+      name, sub: subParts.join(' · '), lat, lng, kind: '地址',
+      building, estate, district, street: streetAddr, quality,
+      score: (item.ValidationInformation &&
+        item.ValidationInformation.Score) || 0
+    });
+  }
+  out.sort((a, b) => b.quality - a.quality || b.score - a.score);
+  const seen = new Set(), deduped = [];
+  for (const cand of out) {
+    const key = cand.name + '|' + cand.district + '|' +
+      Math.round(cand.lat / 0.003) + ',' + Math.round(cand.lng / 0.003);
+    if (seen.has(key)) continue;
+    seen.add(key); deduped.push(cand);
+  }
+  return deduped.slice(0, 10);
+}
+/* Decide a free-typed field: one clear place, a list of choices to tap,
+   or nothing. localHits = suggestPlaces(), alsCandidates = parseAls(). */
+function pickResolvedPlace(query, localHits, alsCandidates) {
+  const q = (query || '').trim();
+  if (!q) return { none: true, empty: true };
+  const local = localHits || [];
+  const exactLocal = local.find(h => h.name === q);
+  if (exactLocal) return { place: exactLocal };
+  const cands = alsCandidates || [];
+  if (cands.length) {
+    const top = cands[0];
+    const rivals = cands.slice(1).filter(c =>
+      haversine(top.lat, top.lng, c.lat, c.lng) > 700 &&
+      c.quality >= 4 && c.score >= top.score - 12 &&
+      !(top.quality >= 5 && c.quality < 5));
+    // Very generic words （廣場／中心…) match dozens of places: always ask.
+    const generic = ['廣場', '中心', '大廈', '花園', '商場', '邨', '站', '街']
+      .includes(q);
+    const genericRivals = generic && cands.slice(1).some(c =>
+      haversine(top.lat, top.lng, c.lat, c.lng) > 700 && c.quality >= 3);
+    if (top.quality >= 4 && !rivals.length && !genericRivals)
+      return { place: top };
+    if (top.quality === 3 && q.length >= 3 &&
+        cands.filter(c => c.quality >= 3)
+          .every(c => haversine(top.lat, top.lng, c.lat, c.lng) <= 800))
+      return { place: top };
+    const choices = [];
+    for (const c of cands) {
+      // One choice per area: same-complex blocks give near-identical journeys
+      if (choices.some(x =>
+          haversine(x.lat, x.lng, c.lat, c.lng) <= 700)) continue;
+      choices.push(c);
+      if (choices.length >= 6) break;
+    }
+    if (choices.length === 1) return { place: choices[0] };
+    if (choices.length) return { choices };
+  }
+  const hit = local[0];
+  if (hit && (hit.name.startsWith(q) || q.startsWith(hit.name)))
+    return { place: hit };
+  return { none: true };
+}
+function mergeSuggestions(localHits, remoteHits, query, limit) {
+  const q = (query || '').trim();
+  const all = (localHits || []).map(e => ({ ...e, sub: e.sub || e.kind }))
+    .concat(remoteHits || []);
+  const out = [];
+  for (const e of all) {
+    if (out.some(x => x.name === e.name &&
+        haversine(x.lat, x.lng, e.lat, e.lng) < 600)) continue;
+    out.push(e);
+  }
+  out.sort((a, b) => (b.name === q) - (a.name === q));
+  return out.slice(0, limit || 10);
+}
+
+function routeCumDist(r) {
+  if (cumDistCache.has(r)) return cumDistCache.get(r);
+  const stops = routeStops(r), cum = [0];
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1], b = stops[i];
+    let d = 0;
+    if (stopLat(a) != null && stopLat(b) != null)
+      d = haversine(stopLat(a), stopLng(a), stopLat(b), stopLng(b));
+    cum.push(cum[i - 1] + Math.max(d, 120));
+  }
+  cumDistCache.set(r, cum);
+  return cum;
+}
+function rideMinutes(r, fromPos, toPos) {
+  const cum = routeCumDist(r);
+  const distKm = Math.max(cum[toPos] - cum[fromPos], 0) / 1000;
+  const mode = routeMode(r);
+  return distKm / SPEED_KMH[mode] * 60 + (toPos - fromPos) * DWELL_MIN[mode];
+}
+const walkMinutes = distM => distM / 75; // ~4.5 km/h
+
+/* ---------- Departure-time planning (frequency snapshot) ----------
+   FREQ.routes[r] = [[dayMask, startMin, endMin, headwayLowTenths,
+   headwayHighTenths, flags], ...] terminus departure windows, or null.
+   Sources: TD GTFS headway dataset (KMB/CTB), GMB official headways,
+   MTR published average frequency + first/last trains. All times derived
+   from these windows are estimates, never live/exact departures. */
+function initFreq(freq) {
+  FREQ = freq || null;
+  holidaySet = new Set((FREQ && FREQ.holidays) || []);
+}
+const pad2 = n => String(n).padStart(2, '0');
+function clockText(ms) {
+  const d = new Date(ms);
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function dateKey(d) {
+  return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+}
+function isHolidayDate(d) { return holidaySet.has(dateKey(d)); }
+/* Window applies on a service date? Public holidays run Sunday service
+   (TD calendar_dates: Mon-Fri/Mon-Sat removed, Sunday added), except
+   GMB entries explicitly flagged holiday (1) / non-holiday (2). */
+function windowApplies(w, serviceDate) {
+  const flags = w[5] || 0;
+  if (isHolidayDate(serviceDate)) {
+    if (flags === 1) return true;
+    if (flags === 2) return false;
+    return (w[0] & 64) !== 0; // Sunday bit
+  }
+  const bit = serviceDate.getDay() === 0 ? 64 : (1 << (serviceDate.getDay() - 1));
+  return (w[0] & bit) !== 0;
+}
+/* Fallback for route-directions with no frequency data (mostly special
+   event routes): conservative generic hours, clearly labelled in UI. */
+const FALLBACK_HEADWAY = [12, 12, 15, 6];
+function freqWindows(routeIdx) {
+  const wins = FREQ && FREQ.routes && FREQ.routes[routeIdx];
+  if (wins && wins.length) return { wins, fallback: false };
+  const head = FALLBACK_HEADWAY[routeMode(routeIdx)] * 10;
+  return { wins: [[127, 360, 1410, head, head, 0]], fallback: true };
+}
+/* ---------- Christmas / New Year MTR special service (v2.1) ----------
+   MTR announcement 2026-12-19 (PR-26-086, via HK01/HKTV News):
+   - 冬至 12-22, 平安夜 12-24, 除夕 12-31 from 15:00: 8 local lines
+     progressively strengthen to evening-peak frequencies.
+   - 平安夜 + 除夕 nights: local lines run overnight, EXCEPT Airport
+     Express, Disneyland Resort Line and East Rail trips to/from
+     Lo Wu / Lok Ma Chau (7 Light Rail routes also overnight; not
+     covered by this app, banner mentions it).
+   - 除夕: Disneyland line extended to 02:00; last East Rail train
+     Admiralty -> Lo Wu departs 01:56 (2027-01-01); Lok Ma Chau
+     not extended.
+   - Airport Express: 12-23..25 first train Hong Kong Stn 05:35;
+     12-27 + 2027-01-03 last train AsiaWorld-Expo extended to 01:00
+     (bundled AEL window already runs to 01:13, so no change needed).
+   Overnight headway is not published per line: modelled as every
+   8-15 min and labelled an estimate in the UI. Date-driven only;
+   nothing applies outside 2026-12-19..2027-01-04. */
+const MTR_LOCAL_LINES = ['KTL', 'TWL', 'ISL', 'EAL', 'TML', 'TKL', 'TCL', 'SIL'];
+const FEST_STRENGTHEN_DAYS = ['20261222', '20261224', '20261231'];
+const FEST_OVERNIGHT_DAYS = ['20261224', '20261231'];
+function mtrLineCode(routeIdx) {
+  return routeMode(routeIdx) === 3
+    ? String(routeEtaParam(routeIdx)).split('/')[0] : null;
+}
+/* Extra date-specific windows for a service date (the evening the
+   service starts), same encoding as freq windows plus a note at [6].
+   alightPos may be null (generic lookup): then a local alighting is
+   assumed; the journey planner always passes the real alighting
+   station, so border legs are excluded there. */
+function festivalWindows(routeIdx, boardPos, alightPos, serviceDate) {
+  const line = mtrLineCode(routeIdx);
+  if (!line) return [];
+  const key = dateKey(serviceDate);
+  const stops = routeStops(routeIdx);
+  const boardId = stopId(stops[boardPos]);
+  const alightId = alightPos == null ? null : stopId(stops[alightPos]);
+  const out = [];
+  if (MTR_LOCAL_LINES.includes(line) &&
+      FEST_STRENGTHEN_DAYS.includes(key)) {
+    const { wins } = freqWindows(routeIdx);
+    const peak = Math.min(...wins.map(w => w[3]));
+    out.push([127, 900, 1050, peak, peak, 0, '節日加密班次（估計）']);
+  }
+  if (FEST_OVERNIGHT_DAYS.includes(key)) {
+    const borderBoard = boardId === 'LOW' || boardId === 'LMC';
+    const borderAlight = alightId === 'LOW' || alightId === 'LMC';
+    if (MTR_LOCAL_LINES.includes(line) && !borderBoard && !borderAlight)
+      out.push([127, 1410, 1800, 80, 150, 0,
+        '🎄 通宵班次，每8–15分鐘一班（估計，港鐵公布）']);
+    // 除夕 Lo Wu-bound only: last train Admiralty 01:56.
+    if (key === '20261231' && line === 'EAL' && !borderBoard &&
+        alightId === 'LOW')
+      out.push([127, 1410, 1556, 80, 150, 0,
+        '除夕往羅湖尾班車金鐘01:56開出（估計）']);
+    if (key === '20261231' && line === 'DRL')
+      out.push([127, 1410, 1560, 80, 150, 0,
+        '除夕迪士尼綫延長至凌晨2時，每8–15分鐘一班（估計）']);
+  }
+  if (line === 'AEL' && routeEtaParam(routeIdx) === 'AEL/UP' &&
+      ['20261223', '20261224', '20261225'].includes(key))
+    out.push([127, 335, 335, 100, 100, 0,
+      '聖誕期間香港站頭班車提早05:35（港鐵公布）']);
+  return out;
+}
+/* Cantonese festival notice for a moment (now, or the chosen planning
+   time). Returns null outside the festival period (auto-expires). */
+function festivalBanner(ms) {
+  const d = new Date(ms), key = dateKey(d);
+  const mins = d.getHours() * 60 + d.getMinutes();
+  const src = '（來源：港鐵12月19日公布；通宵班次頻率係估計，以港鐵為準）';
+  if (key === '20261222')
+    return '🌕 冬至：今日下午3時起，8條港鐵本地綫逐步加密至晚上繁忙班次。' + src;
+  if (key === '20261223')
+    return '🎄 聖誕安排：機場快綫12月23–25日香港站頭班車提早至05:35；平安夜（24日）港鐵本地綫通宵行駛。' + src;
+  if (key === '20261224')
+    return '🎄 平安夜：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外），輕鐵7條綫亦通宵。' + src;
+  if (key === '20261225' && mins < 360)
+    return '🎄 平安夜通宵港鐵行駛中：本地綫通宵（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外）。' + src;
+  if (key === '20261231')
+    return '🎆 除夕：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫及東鐵往落馬洲除外），迪士尼綫延長至凌晨2時，東鐵往羅湖尾班車金鐘凌晨1:56開出。' + src;
+  if (key === '20270101' && mins < 360)
+    return '🎆 除夕通宵港鐵行駛中：本地綫通宵，迪士尼綫至凌晨2時，東鐵往羅湖尾班車金鐘01:56開出（落馬洲不延長）。' + src;
+  if (key === '20261227' || key === '20270103')
+    return '🎄 聖誕新年安排：今晚機場快綫博覽館站尾班車延至凌晨1時；東鐵綫及港島綫部分時間加密（至1月3日）。' + src;
+  if (key >= '20261219' && key <= '20270103')
+    return '🎄 聖誕新年期間：東鐵綫及港島綫部分時間加密班次（至1月3日）；平安夜同除夕港鐵本地綫通宵行駛。' + src;
+  return null;
+}
+/* Next estimated boarding at boardPos at/after readyMs, from terminus
+   departure windows shifted by the ride time terminus -> boarding stop.
+   Departures are modelled on the window grid (start + k*headway), which
+   matches how the published frequency bands are anchored. */
+function nextDeparture(routeIdx, boardPos, readyMs, maxWaitMin, alightPos) {
+  const { wins, fallback } = freqWindows(routeIdx);
+  const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
+  const limitMs = readyMs + (maxWaitMin == null ? 240 : maxWaitMin) * 60000;
+  let best = null;
+  for (let dayOff = -1; dayOff <= 1; dayOff++) {
+    const base = new Date(readyMs);
+    base.setHours(0, 0, 0, 0);
+    base.setDate(base.getDate() + dayOff);
+    const dayWins = wins.filter(w => windowApplies(w, base))
+      .concat(festivalWindows(routeIdx, boardPos, alightPos, base));
+    for (const w of dayWins) {
+      const headwayMin = (w[3] + w[4]) / 20; // tenths -> mid minutes
+      const boardStart = base.getTime() + w[1] * 60000 + offsetMs;
+      const boardEnd = base.getTime() + w[2] * 60000 + offsetMs;
+      if (boardEnd < readyMs - 30000 || boardStart > limitMs) continue;
+      let dep;
+      if (readyMs <= boardStart) dep = boardStart;
+      else if (w[1] === w[2]) continue; // single scheduled departure missed
+      else {
+        const k = Math.ceil((readyMs - boardStart) / (headwayMin * 60000));
+        dep = boardStart + k * headwayMin * 60000;
+        if (dep > boardEnd + 30000) continue;
+      }
+      if (dep > limitMs) continue;
+      if (!best || dep < best.boardMs - 30000 ||
+          (dep < best.boardMs + 30000 && headwayMin < best.headwayMin)) {
+        best = {
+          boardMs: dep, waitMin: Math.max(0, (dep - readyMs) / 60000),
+          headwayMin, headwayLow: w[3] / 10, headwayHigh: w[4] / 10,
+          exact: w[1] === w[2], fallback, festival: w[6] || null
+        };
+      }
+    }
+  }
+  return best;
+}
+/* Time one candidate option departing origin at departMs. Returns null
+   if any leg has no service within the wait cap (e.g. after last bus,
+   or a transfer that misses the last connecting service). */
+function evaluateTimedOption(option, departMs) {
+  let t = departMs + walkMinutes(option.walk1) * 60000;
+  const legs = [];
+  for (let i = 0; i < option.legs.length; i++) {
+    const leg = option.legs[i];
+    const nd = nextDeparture(leg.route, leg.boardPos, t, i === 0 ? 240 : 120, leg.alightPos);
+    if (!nd) return null;
+    const alightMs = nd.boardMs + leg.rideMin * 60000;
+    legs.push({
+      ...leg, boardMs: nd.boardMs, alightMs, waitMin: nd.waitMin,
+      headwayLow: nd.headwayLow, headwayHigh: nd.headwayHigh,
+      exact: nd.exact, fallback: nd.fallback, festival: nd.festival
+    });
+    t = alightMs;
+    if (i < option.legs.length - 1)
+      t += walkMinutes(option.transferWalk) * 60000;
+  }
+  const arrivalMs = t + walkMinutes(option.walk2) * 60000;
+  return {
+    ...option, legs, departMs, arrivalMs,
+    total: (arrivalMs - departMs) / 60000, timed: true
+  };
+}
+/* Latest sensible departure arriving by targetMs (iterative: waits
+   depend on the departure grid, so re-evaluate as we shift). */
+function evaluateArriveBy(option, targetMs) {
+  let depart = targetMs - option.total * 60000;
+  let best = null;
+  for (let i = 0; i < 8; i++) {
+    const ev = evaluateTimedOption(option, depart);
+    if (!ev) {
+      if (best) break;
+      depart -= 20 * 60000; // maybe last service was missed; try earlier
+      continue;
+    }
+    if (ev.arrivalMs <= targetMs + 30000) {
+      if (!best || ev.departMs > best.departMs) best = ev;
+      const slack = targetMs - ev.arrivalMs;
+      if (slack < 3 * 60000) break;
+      depart += slack * 0.92;
+    } else {
+      depart -= (ev.arrivalMs - targetMs) + 2 * 60000;
+    }
+    if (depart < targetMs - 8 * 3600000) break;
+  }
+  return best;
+}
+
+/* Journey planner: direct + one transfer (incl. cross-mode, walk <=350m).
+   opts.timed = { mode: 'depart'|'arrive', atMs } for departure-time
+   planning; without it, existing live behaviour is unchanged. */
+function planJourney(origin, dest, modes, opts) {
+  const timed = opts && opts.timed ? opts.timed : null;
+  const maxResults = (opts && opts.maxResults) || 12;
+  const WALK_MAX = 900, TRANSFER_WALK = 350;
+  const oStops = stopsNear(origin.lat, origin.lng, WALK_MAX)
+    .filter(s => !modes || modes.has(stopMode(s.stop)));
+  const dStops = stopsNear(dest.lat, dest.lng, WALK_MAX)
+    .filter(s => !modes || modes.has(stopMode(s.stop)));
+  if (!oStops.length || !dStops.length) return [];
+
+  // Best boarding per route from origin; best alighting per route to dest.
+  const board = new Map(), alight = new Map();
+  for (const { stop, dist } of oStops)
+    for (const [r, pos] of stopRoutes[stop]) {
+      if (pos >= routeStops(r).length - 1) continue;
+      const cur = board.get(r);
+      if (!cur || dist < cur.walk) board.set(r, { stop, pos, walk: dist });
+    }
+  for (const { stop, dist } of dStops)
+    for (const [r, pos] of stopRoutes[stop]) {
+      if (pos === 0) continue;
+      const cur = alight.get(r);
+      if (!cur || dist < cur.walk) alight.set(r, { stop, pos, walk: dist });
+    }
+
+  const options = [];
+  const makeLeg = (r, b, a) => ({
+    route: r, boardStop: b.stop, boardPos: b.pos,
+    alightStop: a.stop, alightPos: a.pos,
+    rideMin: rideMinutes(r, b.pos, a.pos), waitMin: WAIT_EST[routeMode(r)]
+  });
+
+  // Direct
+  for (const [r, b] of board) {
+    const a = alight.get(r);
+    if (!a || a.pos <= b.pos) continue;
+    const leg = makeLeg(r, b, a);
+    options.push({
+      legs: [leg], walk1: b.walk, walk2: a.walk, transferWalk: 0,
+      total: walkMinutes(b.walk) + leg.waitMin + leg.rideMin + walkMinutes(a.walk)
+    });
+  }
+
+  // One transfer: index alighting-route boarding stops in a grid for lookup.
+  const destRoutes = new Set(alight.keys());
+  const boardStopsOfDest = [];
+  for (const r of destRoutes) {
+    const a = alight.get(r);
+    routeStops(r).forEach((stop, pos) => {
+      if (pos < a.pos && stopLat(stop) != null)
+        boardStopsOfDest.push({ route: r, stop, pos });
+    });
+  }
+  const tGrid = new Map();
+  for (const e of boardStopsOfDest) {
+    const key = Math.floor(stopLat(e.stop) / CELL_LAT) + ',' +
+      Math.floor(stopLng(e.stop) / CELL_LNG);
+    if (!tGrid.has(key)) tGrid.set(key, []);
+    tGrid.get(key).push(e);
+  }
+  const nearDestBoarding = (lat, lng) => {
+    const out = [];
+    const x0 = Math.floor((lat - 0.0035) / CELL_LAT), x1 = Math.floor((lat + 0.0035) / CELL_LAT);
+    const y0 = Math.floor((lng - 0.0035) / CELL_LNG), y1 = Math.floor((lng + 0.0035) / CELL_LNG);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const cell = tGrid.get(x + ',' + y);
+      if (!cell) continue;
+      for (const e of cell) {
+        const d = haversine(lat, lng, stopLat(e.stop), stopLng(e.stop));
+        if (d <= TRANSFER_WALK) out.push({ ...e, walk: d });
+      }
+    }
+    return out;
+  };
+
+  const boardList = [...board.entries()]
+    .sort((a, b) => a[1].walk - b[1].walk).slice(0, timed || maxResults > 12 ? 280 : 90);
+  const bestPair = new Map();
+  for (const [rA, bA] of boardList) {
+    const stopsA = routeStops(rA);
+    const maxPos = Math.min(stopsA.length - 1, bA.pos + 55);
+    for (let pos = bA.pos + 1; pos <= maxPos; pos++) {
+      const sA = stopsA[pos];
+      if (stopLat(sA) == null) continue;
+      // Prune backtracking: transfer point much further from dest than origin
+      if (haversine(stopLat(sA), stopLng(sA), dest.lat, dest.lng) >
+          haversine(origin.lat, origin.lng, dest.lat, dest.lng) + 1500) continue;
+      for (const cand of nearDestBoarding(stopLat(sA), stopLng(sA))) {
+        if (cand.route === rA) continue;
+        const aB = alight.get(cand.route);
+        if (!aB || aB.pos <= cand.pos) continue;
+        const legA = makeLeg(rA, bA, { stop: sA, pos });
+        const legB = makeLeg(cand.route,
+          { stop: cand.stop, pos: cand.pos }, aB);
+        const total = walkMinutes(bA.walk) + legA.waitMin + legA.rideMin +
+          walkMinutes(cand.walk) + legB.waitMin + legB.rideMin +
+          walkMinutes(aB.walk);
+        const key = rA + '>' + cand.route;
+        const cur = bestPair.get(key);
+        if (!cur || total < cur.total) {
+          bestPair.set(key, {
+            legs: [legA, legB], walk1: bA.walk, walk2: aB.walk,
+            transferWalk: cand.walk, total
+          });
+        }
+      }
+    }
+  }
+  options.push(...bestPair.values());
+  options.sort((a, b) => a.total - b.total);
+  // Dedupe near-identical (same legs routes + boarding stops). Timed mode
+  // keeps route variants apart (e.g. 107 normal vs via Ocean Park run on
+  // different days) and a bigger pool, since services not running at the
+  // chosen time are filtered out afterwards.
+  const seen = new Set(), deduped = [];
+  for (const o of options) {
+    const key = o.legs.map(l => (timed ? l.route : routeMode(l.route) + '|' +
+      routeCode(l.route)) + '|' + stopName(l.boardStop) + '|' +
+      stopName(l.alightStop)).join('>');
+    if (seen.has(key)) continue;
+    seen.add(key); deduped.push(o);
+    if (!timed && deduped.length >= maxResults) break;
+  }
+  if (!timed) return deduped;
+  // Timed pool: prefer options whose legs actually run near the chosen
+  // time (otherwise daytime routes crowd out overnight routes at 02:00).
+  // If almost nothing runs then, keep other candidates too so the first
+  // morning service can still be shown.
+  const approxAvailable = o => {
+    let t = (timed.mode === 'arrive'
+      ? timed.atMs - o.total * 60000 : timed.atMs) +
+      walkMinutes(o.walk1) * 60000;
+    for (let i = 0; i < o.legs.length; i++) {
+      const leg = o.legs[i];
+      if (!nextDeparture(leg.route, leg.boardPos, t, i === 0 ? 150 : 90, leg.alightPos))
+        return false;
+      t += (leg.waitMin + leg.rideMin) * 60000 +
+        (i < o.legs.length - 1 ? walkMinutes(o.transferWalk) * 60000 : 0);
+    }
+    return true;
+  };
+  const running = deduped.filter(approxAvailable);
+  const out = running.slice(0, 90);
+  if (out.length < 12)
+    for (const o of deduped) {
+      if (out.length >= 90) break;
+      if (!out.includes(o)) out.push(o);
+    }
+  const evaluated = [];
+  for (const o of out) {
+    const ev = timed.mode === 'arrive'
+      ? evaluateArriveBy(o, timed.atMs)
+      : evaluateTimedOption(o, timed.atMs);
+    if (ev) evaluated.push(ev);
+  }
+  if (timed.mode === 'arrive')
+    evaluated.sort((a, b) => (b.departMs - a.departMs) || (a.total - b.total));
+  else
+    evaluated.sort((a, b) => (a.arrivalMs - b.arrivalMs) || (a.total - b.total));
+  // Collapse variants that end up identical at this time.
+  const seen2 = new Set(), final = [];
+  for (const o of evaluated) {
+    const key = o.legs.map(l => routeMode(l.route) + '|' + routeCode(l.route) +
+      '|' + stopName(l.boardStop) + '|' + stopName(l.alightStop)).join('>');
+    if (seen2.has(key)) continue;
+    seen2.add(key); final.push(o);
+    if (final.length >= maxResults) break;
+  }
+  return final;
+}
+
+/* ---------- Live ETA: URL builders + parsers (pure) ---------- */
+function etaUrl(routeIdx, stopIdx, pos) {
+  const mode = routeMode(routeIdx), code = routeCode(routeIdx);
+  const param = routeEtaParam(routeIdx), sid = stopId(stopIdx);
+  if (mode === 0) { // kmb param = bound+service_type e.g. O1
+    return 'https://data.etabus.gov.hk/v1/transport/kmb/eta/' +
+      encodeURIComponent(sid) + '/' + encodeURIComponent(code) + '/' + param.slice(1);
+  }
+  if (mode === 1) return 'https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/' +
+    encodeURIComponent(sid) + '/' + encodeURIComponent(code);
+  if (mode === 2) { // gmb param = routeId/routeSeq ; stop_seq = pos+1
+    const [rid, rseq] = param.split('/');
+    return 'https://data.etagmb.gov.hk/eta/route-stop/' + rid + '/' + rseq + '/' + (pos + 1);
+  }
+  return 'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=' +
+    encodeURIComponent(param.split('/')[0]) + '&sta=' + encodeURIComponent(sid);
+}
+
+function minsUntil(iso, nowMs) {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (isNaN(t)) return null;
+  return Math.round((t - (nowMs || Date.now())) / 60000);
+}
+
+/* Normalise an ETA response to [{mins, rmk, dest}] for one route-direction stop. */
+function parseEta(routeIdx, json, nowMs) {
+  const mode = routeMode(routeIdx), param = routeEtaParam(routeIdx);
+  const out = [];
+  try {
+    if (mode === 0 || mode === 1) {
+      const dir = param[0];
+      for (const e of (json && json.data) || []) {
+        if (e.dir !== dir) continue;
+        const mins = minsUntil(e.eta, nowMs);
+        out.push({ mins, rmk: (e.rmk_tc || '').trim(), dest: e.dest_tc || '' });
+      }
+    } else if (mode === 2) {
+      const list = (json && json.data && json.data.eta) || [];
+      for (const e of list) {
+        out.push({
+          mins: typeof e.diff === 'number' ? e.diff : minsUntil(e.timestamp, nowMs),
+          rmk: (e.remarks_tc || '').trim(), dest: routeDest(routeIdx)
+        });
+      }
+    } else {
+      if (!json || json.status !== 1) return out;
+      const line = param.split('/')[0], dirKey = param.split('/')[1];
+      const key = Object.keys(json.data || {})[0];
+      const trains = (key && json.data[key] && json.data[key][dirKey]) || [];
+      for (const t of trains) {
+        if (t.valid === 'N') continue;
+        out.push({
+          mins: parseInt(t.ttnt, 10),
+          rmk: t.plat ? t.plat + '號月台' : '',
+          dest: stationName[t.dest] || t.dest || ''
+        });
+      }
+      void line;
+    }
+  } catch (err) { /* return what we have */ }
+  return out.filter(e => e.mins == null || e.mins >= -1)
+    .sort((a, b) => (a.mins == null ? 999 : a.mins) - (b.mins == null ? 999 : b.mins))
+    .slice(0, 3);
+}
+
+/* ---------- HKO weather parsing (pure) ---------- */
+const HKO_ICONS = {
+  50: '☀️ 晴朗', 51: '🌤️ 晴間多雲', 52: '🌤️ 晴間多雲', 53: '🌦️ 晴間驟雨',
+  54: '🌦️ 驟雨', 60: '☁️ 多雲', 61: '☁️ 密雲', 62: '🌧️ 微雨', 63: '🌧️ 雨',
+  64: '🌧️ 大雨', 65: '⛈️ 暴雨', 70: '🌙 天晴', 71: '🌙 天晴', 72: '🌙 天晴',
+  73: '🌙 天晴', 74: '🌙 天晴', 75: '🌙 天晴', 76: '☁️ 多雲', 77: '🌤️ 大致天晴',
+  80: '🌬️ 大風', 81: '🌬️ 乾燥', 82: '🌫️ 潮濕', 83: '🌫️ 霧', 84: '🌫️ 薄霧',
+  85: '🌫️ 煙霞', 90: '🥵 炎熱', 91: '🥶 寒冷', 92: '❄️ 寒冷', 93: '❄️ 寒冷'
+};
+function parseWeather(rhr, warnsum, warnInfo, flw, fnd) {
+  const w = { warnings: [], stations: [], districts: [], forecast9: [] };
+  if (rhr) {
+    const temps = (rhr.temperature && rhr.temperature.data) || [];
+    w.stations = temps.map(t => ({ place: t.place, value: t.value }));
+    const hko = temps.find(t => t.place === '香港天文台') || temps[0];
+    w.temp = hko ? hko.value : null;
+    if (temps.length) {
+      w.tempMin = Math.min(...temps.map(t => t.value));
+      w.tempMax = Math.max(...temps.map(t => t.value));
+    }
+    const hum = (rhr.humidity && rhr.humidity.data) || [];
+    w.humidity = hum.length ? hum[0].value : null;
+    const rain = (rhr.rainfall && rhr.rainfall.data) || [];
+    w.districts = rain.map(d => ({ place: d.place, max: d.max }));
+    w.rainMax = rain.length ? Math.max(...rain.map(d => d.max || 0)) : 0;
+    if (rhr.uvindex && typeof rhr.uvindex === 'object' &&
+        Array.isArray(rhr.uvindex.data) && rhr.uvindex.data.length) {
+      w.uv = rhr.uvindex.data[0].value;
+      w.uvDesc = rhr.uvindex.data[0].desc || '';
+    }
+    const icon = Array.isArray(rhr.icon) ? rhr.icon[0] : null;
+    w.conditions = HKO_ICONS[icon] || '🌤️';
+    w.updateTime = rhr.updateTime || '';
+  }
+  if (warnsum && typeof warnsum === 'object') {
+    for (const key of Object.keys(warnsum)) {
+      const v = warnsum[key];
+      if (!v || v.actionCode === 'CANCEL') continue;
+      w.warnings.push({ name: (v.type ? v.type : '') + (v.name || key), code: v.code || key });
+    }
+  }
+  if (warnInfo && Array.isArray(warnInfo.details)) {
+    const active = new Set(w.warnings.map(x => x.code));
+    w.warningDetails = warnInfo.details
+      .filter(d => active.size === 0 || active.has(d.warningStatementCode) ||
+        [...active].some(c => d.warningStatementCode &&
+          (c.startsWith(d.warningStatementCode) || d.warningStatementCode.startsWith(c))))
+      .map(d => (d.contents || []).join('\n'));
+  }
+  if (flw) {
+    w.general = flw.generalSituation || '';
+    w.forecastDesc = flw.forecastDesc || '';
+    w.outlook = flw.outlook || '';
+  }
+  if (fnd && Array.isArray(fnd.weatherForecast)) {
+    w.forecast9 = fnd.weatherForecast.map(d => ({
+      date: d.forecastDate, week: d.week, weather: d.forecastWeather,
+      max: d.forecastMaxtemp && d.forecastMaxtemp.value,
+      min: d.forecastMintemp && d.forecastMintemp.value,
+      psr: d.PSR || ''
+    }));
+  }
+  return w;
+}
+
+/* ---------- Live road traffic (TD open data, pure) ----------
+   Sources (all Transport Department, fetched live on device):
+   - Segment speeds: resource.data.one.gov.hk/td/traffic-detectors/
+     irnAvgSpeed-all.xml (processed, ~2 min) matched to bundled segment
+     geometry (traffic-segments.js, Road Network v2 CENTERLINE).
+   - Journey Time Indicators: resource.data.one.gov.hk/td/jss/
+     Journeytimev2.xml (~2 min) — sign-to-tunnel journey times.
+   - Special Traffic News: www.td.gov.hk/tc/special_news/trafficnews.xml
+     (real-time incidents/closures).
+   Matching is approximate: the bus path is approximated by straight lines
+   between stop coordinates, and speed segments near that corridor with a
+   compatible direction are aggregated. Weak matches report no data. */
+const TRAFFIC_URLS = {
+  speeds: 'https://resource.data.one.gov.hk/td/traffic-detectors/irnAvgSpeed-all.xml',
+  jti: 'https://resource.data.one.gov.hk/td/jss/Journeytimev2.xml',
+  news: 'https://www.td.gov.hk/tc/special_news/trafficnews.xml'
+};
+let trafficSegs = [];        // {id, street, pts, len, bearing, midLat, midLng}
+let trafficGrid = new Map(); // "gx,gy" (0.01 deg cells) -> [segIdx]
+function segBearing(a, b) {
+  const y = Math.sin((b[1] - a[1]) * Math.PI / 180) *
+    Math.cos(b[0] * Math.PI / 180);
+  const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) -
+    Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) *
+    Math.cos((b[1] - a[1]) * Math.PI / 180);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function initTrafficSegments(data) {
+  trafficSegs = [];
+  trafficGrid = new Map();
+  if (!data || !Array.isArray(data.segments)) return;
+  data.segments.forEach(([id, street, pts]) => {
+    if (!pts || pts.length < 2) return;
+    let len = 0;
+    for (let i = 1; i < pts.length; i++)
+      len += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    const seg = {
+      id, street: street || '', pts, len,
+      bearing: segBearing(pts[0], pts[pts.length - 1]),
+      midLat: pts.reduce((s, p) => s + p[0], 0) / pts.length,
+      midLng: pts.reduce((s, p) => s + p[1], 0) / pts.length
+    };
+    const idx = trafficSegs.length;
+    trafficSegs.push(seg);
+    const cells = new Set(pts.map(p =>
+      Math.floor(p[0] / 0.01) + ',' + Math.floor(p[1] / 0.01)));
+    cells.forEach(k => {
+      if (!trafficGrid.has(k)) trafficGrid.set(k, []);
+      trafficGrid.get(k).push(idx);
+    });
+  });
+}
+const xmlText = s => String(s || '')
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+  .replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+const xmlTag = (s, tag) => {
+  const m = s.match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>'));
+  return m ? xmlText(m[1]) : '';
+};
+function parseSegmentSpeeds(xml) {
+  const out = { speeds: new Map(), at: '' };
+  if (!xml) return out;
+  const date = xmlTag(xml, 'date'), time = xmlTag(xml, 'time');
+  out.at = time ? time.slice(0, 5) : '';
+  out.date = date;
+  const re = /<segment><segment_id>(\d+)<\/segment_id><speed>([\d.]+)<\/speed><valid>([YN])<\/valid><\/segment>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    if (m[3] === 'Y') out.speeds.set(Number(m[1]), Number(m[2]));
+  }
+  return out;
+}
+function parseJourneyTimes(xml) {
+  const rows = [];
+  if (!xml) return rows;
+  const re = /<jtis_journey_time>([\s\S]*?)<\/jtis_journey_time>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const s = m[1];
+    if (xmlTag(s, 'JOURNEY_TYPE') !== '1') continue;
+    const mins = Number(xmlTag(s, 'JOURNEY_DATA'));
+    if (!isFinite(mins)) continue;
+    rows.push({
+      loc: xmlTag(s, 'LOCATION_ID'), dest: xmlTag(s, 'DESTINATION_ID'),
+      mins, colour: Number(xmlTag(s, 'COLOUR_ID')) || 3,
+      at: (xmlTag(s, 'CAPTURE_DATE').split('T')[1] || '').slice(0, 5)
+    });
+  }
+  return rows;
+}
+function parseTrafficNews(xml) {
+  const rows = [];
+  if (!xml) return rows;
+  const re = /<message>([\s\S]*?)<\/message>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const s = m[1];
+    const lat = parseFloat(xmlTag(s, 'LATITUDE'));
+    const lng = parseFloat(xmlTag(s, 'LONGITUDE'));
+    rows.push({
+      heading: xmlTag(s, 'INCIDENT_HEADING_CN'),
+      detail: xmlTag(s, 'INCIDENT_DETAIL_CN'),
+      location: xmlTag(s, 'LOCATION_CN'),
+      district: xmlTag(s, 'DISTRICT_CN'),
+      direction: xmlTag(s, 'DIRECTION_CN'),
+      content: xmlTag(s, 'CONTENT_CN'),
+      status: xmlTag(s, 'INCIDENT_STATUS_CN'),
+      at: (xmlTag(s, 'ANNOUNCEMENT_DATE').split('T')[1] || '').slice(0, 5),
+      lat: isFinite(lat) ? lat : null, lng: isFinite(lng) ? lng : null
+    });
+  }
+  return rows;
+}
+/* Distance (m) from point p to polyline pts, plus bearing of closest edge. */
+function distToPolyline(p, pts) {
+  const kx = 111320 * Math.cos(p[0] * Math.PI / 180), ky = 110540;
+  let best = Infinity, bestBearing = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky;
+    const bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky;
+    const dx = bx - ax, dy = by - ay;
+    const L2 = dx * dx + dy * dy;
+    let t = L2 ? -(ax * dx + ay * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best) { best = d; bestBearing = segBearing(a, b); }
+  }
+  return { dist: best, bearing: bestBearing };
+}
+const angleDiff = (a, b) => {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+};
+function legCorridor(leg) {
+  const stops = routeStops(leg.route);
+  const pts = [];
+  for (let pos = leg.boardPos; pos <= leg.alightPos; pos++) {
+    const s = stops[pos];
+    if (stopLat(s) != null) pts.push([stopLat(s), stopLng(s)]);
+  }
+  return pts;
+}
+function matchLegSegments(leg, speeds) {
+  const corridor = legCorridor(leg);
+  if (corridor.length < 2 || !trafficSegs.length) return [];
+  let corridorLen = 0;
+  for (let i = 1; i < corridor.length; i++)
+    corridorLen += haversine(corridor[i - 1][0], corridor[i - 1][1],
+      corridor[i][0], corridor[i][1]);
+  const cand = new Set();
+  corridor.forEach(p => {
+    const gx = Math.floor(p[0] / 0.01), gy = Math.floor(p[1] / 0.01);
+    for (let x = gx - 1; x <= gx + 1; x++)
+      for (let y = gy - 1; y <= gy + 1; y++) {
+        const cell = trafficGrid.get(x + ',' + y);
+        if (cell) cell.forEach(i => cand.add(i));
+      }
+  });
+  const matched = [];
+  cand.forEach(i => {
+    const seg = trafficSegs[i];
+    const speed = speeds.get(seg.id);
+    if (speed == null) return;
+    // Sample segment vertices + edge midpoints against the corridor.
+    let best = Infinity, corrBearing = 0;
+    const samples = [];
+    seg.pts.forEach((p, j) => {
+      samples.push(p);
+      if (j > 0) samples.push([(p[0] + seg.pts[j - 1][0]) / 2,
+        (p[1] + seg.pts[j - 1][1]) / 2]);
+    });
+    samples.forEach(p => {
+      const r = distToPolyline(p, corridor);
+      if (r.dist < best) { best = r.dist; corrBearing = r.bearing; }
+    });
+    if (best > 120) return;
+    if (seg.len >= 40 && angleDiff(seg.bearing, corrBearing) > 50) return;
+    matched.push({ seg, speed, dist: best });
+  });
+  // Drop near-duplicate parallel pieces (same street, midpoints close),
+  // keeping the one closest to the corridor.
+  matched.sort((a, b) => a.dist - b.dist);
+  const kept = [];
+  matched.forEach(m => {
+    const dup = kept.some(k => k.seg.street === m.seg.street &&
+      haversine(k.seg.midLat, k.seg.midLng, m.seg.midLat, m.seg.midLng) < 40);
+    if (!dup) kept.push(m);
+  });
+  kept.corridorLen = corridorLen;
+  kept.corridor = corridor;
+  return kept;
+}
+function classifyTraffic(avgSpeed, slowShare) {
+  if (avgSpeed == null) return 'nodata';
+  if (avgSpeed < 22 || slowShare >= 0.4) return 'congested';
+  if (avgSpeed < 35 || slowShare >= 0.2) return 'slow';
+  return 'smooth';
+}
+const TUNNEL_JTI = [
+  { name: '海底隧道', aka: ['紅隧'], dest: 'CH', harbour: true },
+  { name: '東區海底隧道', aka: ['東隧'], dest: 'EH', harbour: true },
+  { name: '西區海底隧道', aka: ['西隧'], dest: 'WH', harbour: true },
+  { name: '香港仔隧道', aka: [], dest: 'ABT', side: 'H' },
+  { name: '將軍澳隧道', aka: [], dest: 'TKOT', side: 'N' },
+  { name: '獅子山隧道', aka: [], dest: 'LRT', side: 'SJ' },
+  { name: '城門隧道', aka: [], dest: 'SMT', side: 'SJ' }
+];
+function matchIncidents(keywords, incidents) {
+  const keys = [...new Set(keywords.filter(k => k && k.length >= 3))];
+  return (incidents || []).filter(inc => {
+    const text = inc.location + ' ' + inc.district + ' ' + inc.content;
+    if (/現已取消|已經取消|措施.*取消/.test(inc.content) &&
+        !/封閉|封路|意外|擠塞|改道|暫停/.test(inc.content)) return false;
+    return keys.some(k => text.includes(k));
+  });
+}
+function summariseLegTraffic(leg, traffic) {
+  const mode = routeMode(leg.route);
+  if (mode === 3) return { status: 'mtr', legs: [] };
+  const matched = matchLegSegments(leg, traffic.speeds);
+  const corridorLen = matched.corridorLen || 0;
+  const matchedLen = matched.reduce((s, m) => s + m.seg.len, 0);
+  // Coverage = share of corridor sample points (every ~100 m) that have a
+  // matched segment within 150 m. (Matched segment length can exceed the
+  // corridor length where roads overlap, so it is not used directly.)
+  let coverage = 0;
+  if (matched.length && matched.corridor) {
+    let samples = 0, covered = 0;
+    const pts = matched.corridor;
+    for (let i = 1; i < pts.length; i++) {
+      const segLen = haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+      const steps = Math.max(1, Math.round(segLen / 100));
+      for (let k = 0; k < steps; k++) {
+        const p = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k / steps,
+                   pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k / steps];
+        samples++;
+        if (matched.some(m => distToPolyline(p, m.seg.pts).dist <= 150))
+          covered++;
+      }
+    }
+    coverage = samples ? covered / samples : 0;
+  }
+  const stops = routeStops(leg.route);
+  const stopNames = [];
+  for (let pos = leg.boardPos; pos <= leg.alightPos; pos++)
+    stopNames.push(stopName(stops[pos]));
+  const streets = [...new Set(matched.map(m => m.seg.street).filter(Boolean))];
+  const incidents = matchIncidents(
+    [...streets, ...stopNames], traffic.incidents);
+  // Tunnel journey-time indicators for tunnels on this leg.
+  const haystack = streets.join(' ') + ' ' + stopNames.join(' ');
+  const tunnels = [];
+  TUNNEL_JTI.forEach(t => {
+    if (!haystack.includes(t.name) &&
+        !t.aka.some(a => haystack.includes(a))) return;
+    let prefixes;
+    if (t.harbour) {
+      const boardLat = stopLat(leg.boardStop);
+      prefixes = boardLat != null && boardLat < 22.29 ? ['H'] : ['K', 'N'];
+    } else prefixes = [t.side];
+    const rows = (traffic.jti || []).filter(r => r.dest === t.dest &&
+      prefixes.some(p => r.loc.startsWith(p)));
+    if (!rows.length) return;
+    tunnels.push({
+      name: t.name,
+      min: Math.min(...rows.map(r => r.mins)),
+      max: Math.max(...rows.map(r => r.mins)),
+      colour: Math.min(...rows.map(r => r.colour))
+    });
+  });
+  const segments = matched.map(m => ({
+    pts: m.seg.pts, speed: m.speed, street: m.seg.street
+  }));
+  if (matchedLen < 300 || coverage < 0.08) {
+    return { status: 'nodata', matched: matched.length, coverage,
+             incidents, tunnels, streets, segments };
+  }
+  const avgSpeed = matched.reduce((s, m) => s + m.speed * m.seg.len, 0) /
+    matchedLen;
+  const slowShare = matched.filter(m => m.speed < 25)
+    .reduce((s, m) => s + m.seg.len, 0) / matchedLen;
+  const byStreet = new Map();
+  matched.forEach(m => {
+    const name = m.seg.street || '主要幹道';
+    const cur = byStreet.get(name) || { name, len: 0, wSpeed: 0 };
+    cur.len += m.seg.len; cur.wSpeed += m.speed * m.seg.len;
+    byStreet.set(name, cur);
+  });
+  const slowest = [...byStreet.values()]
+    .map(s => ({ name: s.name, len: s.len, speed: s.wSpeed / s.len }))
+    .filter(s => s.len >= 80)
+    .sort((a, b) => a.speed - b.speed).slice(0, 3);
+  return {
+    status: classifyTraffic(avgSpeed, slowShare),
+    avgSpeed, slowShare, coverage, matched: matched.length,
+    slowest, incidents, tunnels, streets, segments
+  };
+}
+const TRAFFIC_RANK = { congested: 3, slow: 2, smooth: 1, nodata: 0, mtr: 0 };
+function summariseOptionTraffic(option, traffic) {
+  const legs = option.legs.map(leg => summariseLegTraffic(leg, traffic));
+  const road = legs.filter(l => l.status !== 'mtr');
+  let status = 'mtr';
+  if (road.length) {
+    status = road.reduce((worst, l) =>
+      TRAFFIC_RANK[l.status] > TRAFFIC_RANK[worst] ? l.status : worst,
+      'nodata');
+    if (status === 'nodata' && road.some(l => l.status !== 'nodata'))
+      status = road.find(l => l.status !== 'nodata').status;
+  }
+  const incidents = [];
+  const seen = new Set();
+  legs.forEach(l => (l.incidents || []).forEach(inc => {
+    const key = inc.heading + '|' + inc.location + '|' + inc.at;
+    if (!seen.has(key)) { seen.add(key); incidents.push(inc); }
+  }));
+  return { status, legs, incidents };
+}
+
+
+/* ================= v2.0 pure logic =================
+   Fares, disruption, sorting/personalisation, reminders, data-update
+   validation. FARE_DATA / ACCESS_DATA are bundled snapshots (fares.js /
+   access.js) that the in-app data update can replace; every fare shown
+   comes from those datasets — unknown fares stay unknown, never guessed. */
+let FARE_DATA = null;    // see tools/build_fares.py for schema
+let ACCESS_DATA = null;  // MTR station step-free/lift data (access.js)
+function initFares(f) { FARE_DATA = f || null; }
+function initAccess(a) { ACCESS_DATA = a || null; }
+
+/* Fare types: adult Octopus default; child; $2 concession (elderly /
+   eligible persons with disabilities — pay min($2, fare) on eligible
+   services; see README for scheme rules + exclusions). */
+const FARE_TYPES = [
+  { key: 'adult', name: '成人八達通' },
+  { key: 'child', name: '小童八達通' },
+  { key: 'concession', name: '長者／合資格人士 $2 優惠' }
+];
+const fareText = v => v == null ? '車費資料暫缺'
+  : '$' + (Math.round(v * 10) / 10).toFixed(1);
+
+/* Sectional fare for one leg from bundled fare snapshot.
+   Returns {fare, fullFare, source} or null when unknown.
+   FARE_DATA schema (compact arrays, indices align with DATA.routes):
+     routes: [fareSpec|null] per route-direction, where fareSpec =
+       [adultFromEachStop...] sectional fare boarding at pos -> terminus
+       (bus/GMB: fare depends on boarding stop; alighting earlier does
+       not reduce franchised-bus fare), or
+       {flat: x} handled as [x] with flag in FARE_DATA.flat set, or
+     mtr: {stationCode: {stationCode: [adult, child, concession?]}}
+     bbi: transfer-discount rules (see applyTransferDiscounts)
+   Child fare: dataset value when present, else half adult rounded to
+   nearest $0.1 (standard franchised-bus/MTR child rule, labelled). */
+function legFare(leg, fareType) {
+  if (!FARE_DATA) return null;
+  const mode = routeMode(leg.route);
+  let adult = null, child = null, concessionFare = null, source = '';
+  if (mode === 3) {
+    const from = stopId(leg.boardStop), to = stopId(leg.alightStop);
+    const matrix = (routeCode(leg.route) === '機場快綫' && FARE_DATA.ael)
+      ? FARE_DATA.ael : FARE_DATA.mtr;
+    const row = matrix && matrix[from];
+    const cell = row && row[to];
+    if (!cell) return null;
+    adult = cell[0]; child = cell[1] != null ? cell[1] : null;
+    concessionFare = cell[2] != null ? cell[2] : null;
+    source = '港鐵車費表';
+  } else {
+    const spec = FARE_DATA.routes && FARE_DATA.routes[leg.route];
+    if (!spec) return null;
+    // spec[boardPos]: number (same fare wherever you alight), or
+    // [[maxAlightPos, fare], ...] sectional breakpoints, or null.
+    const entry = spec[Math.min(leg.boardPos, spec.length - 1)];
+    if (entry == null) return null;
+    if (Array.isArray(entry)) {
+      const seg = entry.find(([maxOff]) => leg.alightPos <= maxOff) ||
+        entry[entry.length - 1];
+      adult = seg ? seg[1] : null;
+    } else {
+      adult = entry;
+    }
+    if (adult == null) return null;
+    const cspec = FARE_DATA.childRoutes && FARE_DATA.childRoutes[leg.route];
+    if (cspec) {
+      const ce = cspec[Math.min(leg.boardPos, cspec.length - 1)];
+      if (typeof ce === 'number') child = ce;
+      else if (Array.isArray(ce)) {
+        const seg = ce.find(([maxOff]) => leg.alightPos <= maxOff) ||
+          ce[ce.length - 1];
+        child = seg ? seg[1] : null;
+      }
+    }
+    source = ['九巴／龍運車費表', '城巴車費表', '綠色小巴車費表'][mode];
+  }
+  if (adult == null || !(adult > 0)) return null;
+  let fare, estimated = false;
+  if (fareType === 'child') {
+    if (child != null) fare = child;
+    else { fare = Math.ceil(adult * 5) / 10; estimated = true; }
+  } else if (fareType === 'concession') {
+    // $2 優惠（2026-04 起「兩蚊兩折」）：車費 $10 或以下付 $2
+    // （車費低過 $2 付原價），$10 以上付原價兩折。
+    // MTR dataset carries the exact concession fare (cell[2]); use it.
+    // Airport Express / first-class etc. exclusions flagged in data.
+    const excluded = mode === 3
+      ? (FARE_DATA.noConcessionLines || []).includes(routeCode(leg.route))
+      : (FARE_DATA.noConcession || []).includes(leg.route) ||
+        ((mode === 0 || mode === 1) &&
+          /^(NA|A|R|P|H)\d/.test(routeCode(leg.route) || ''));
+    if (excluded) {
+      fare = adult;
+      source += '（不適用 $2 優惠）';
+    } else if (concessionFare != null) {
+      fare = concessionFare;
+    } else {
+      fare = adult <= 10 ? Math.min(2, adult)
+        : Math.round(adult * 2) / 10;
+    }
+  } else {
+    fare = adult;
+  }
+  return { fare, adultFare: adult, source, estimated };
+}
+
+/* Transfer discounts from FARE_DATA.bbi rules:
+   [{fromMode, fromCode|'*', toMode, toCode|'*', discount, note}]
+   Applied only when a rule matches both legs; discount capped at the
+   second leg's fare. Returns {discount, note} or null. */
+function transferDiscount(legA, legB, fareB, fareType) {
+  if (!FARE_DATA || !Array.isArray(FARE_DATA.bbi) || fareB == null)
+    return null;
+  if (fareType === 'concession') return null; // $2 already applied
+  const mA = routeMode(legA.route), mB = routeMode(legB.route);
+  const cA = routeCode(legA.route), cB = routeCode(legB.route);
+  let best = null;
+  for (const rule of FARE_DATA.bbi) {
+    if (rule.fromMode !== mA || rule.toMode !== mB) continue;
+    if (rule.fromCode !== '*' && rule.fromCode !== cA) continue;
+    if (rule.toCode !== '*' && rule.toCode !== cB) continue;
+    const d = Math.min(rule.discount, fareB);
+    if (d > 0 && (!best || d > best.discount))
+      best = { discount: d, note: rule.note || '轉乘優惠' };
+  }
+  return best;
+}
+
+/* Whole-option fare: {legs:[fareObj|null], discount, total|null,
+   known:boolean}. total is null if any leg fare unknown. */
+function optionFare(option, fareType) {
+  const legs = option.legs.map(leg => legFare(leg, fareType));
+  let discount = null;
+  if (legs.length === 2 && legs[0] && legs[1])
+    discount = transferDiscount(option.legs[0], option.legs[1],
+      legs[1].fare, fareType);
+  const known = legs.every(l => l != null);
+  const total = known
+    ? legs.reduce((s, l) => s + l.fare, 0) - (discount ? discount.discount : 0)
+    : null;
+  return { legs, discount, total, known };
+}
+
+/* ---------- personalised sorting ---------- */
+const SORT_MODES = [
+  { key: 'fast', name: '最快' },
+  { key: 'cheap', name: '最平' },
+  { key: 'walk', name: '最少步行' },
+  { key: 'transfer', name: '最少轉車' },
+  { key: 'access', name: '無障礙優先' }
+];
+const optionWalkM = o => o.walk1 + o.transferWalk + o.walk2;
+/* Step-free score: +2 per MTR leg whose boarding+alighting stations are
+   confirmed step-free in ACCESS_DATA, -2 if confirmed not step-free,
+   0 when unknown (bus/GMB stops: no reliable data — labelled unknown).
+   Returns {score, label}. */
+function stepFreeInfo(option) {
+  let score = 0, known = 0, bad = 0, unknownLegs = 0;
+  for (const leg of option.legs) {
+    if (routeMode(leg.route) !== 3 || !ACCESS_DATA || !ACCESS_DATA.stations) {
+      unknownLegs++;
+      continue;
+    }
+    const a = ACCESS_DATA.stations[stopId(leg.boardStop)];
+    const b = ACCESS_DATA.stations[stopId(leg.alightStop)];
+    if (a == null || b == null) { unknownLegs++; continue; }
+    known++;
+    if (a && b) score += 2;
+    else { score -= 2; bad++; }
+  }
+  let label;
+  if (bad) label = '♿ 有港鐵站未確認無障礙通道';
+  else if (known && !unknownLegs) label = '♿ 港鐵站有無障礙出入口';
+  else if (known) label = '♿ 港鐵站有無障礙出入口；巴士／小巴站無障礙資料不詳';
+  else label = '♿ 無障礙資料不詳';
+  return { score, label, known, unknownLegs };
+}
+/* Sort journey options. fareType needed for 'cheap'; disruption penalty
+   (option.disruptionSeverity 0..2) always deprioritises severe options
+   except it never hides them. Unknown-fare options go last in 'cheap'
+   (labelled in UI), never treated as $0. */
+function sortOptions(options, sortMode, fareType) {
+  const arr = [...options];
+  const fareOf = o => o._fare || (o._fare = optionFare(o, fareType || 'adult'));
+  const sev = o => o.disruptionSeverity || 0;
+  const bySev = (a, b) => (sev(a) >= 2) - (sev(b) >= 2);
+  switch (sortMode) {
+    case 'cheap':
+      arr.sort((a, b) => bySev(a, b) ||
+        (fareOf(b).known - fareOf(a).known) ||
+        ((fareOf(a).total == null ? 1e9 : fareOf(a).total) -
+         (fareOf(b).total == null ? 1e9 : fareOf(b).total)) ||
+        (a.total - b.total));
+      break;
+    case 'walk':
+      arr.sort((a, b) => bySev(a, b) ||
+        (optionWalkM(a) - optionWalkM(b)) || (a.total - b.total));
+      break;
+    case 'transfer':
+      arr.sort((a, b) => bySev(a, b) ||
+        (a.legs.length - b.legs.length) || (a.total - b.total));
+      break;
+    case 'access':
+      arr.sort((a, b) => bySev(a, b) ||
+        (stepFreeInfo(b).score - stepFreeInfo(a).score) ||
+        (optionWalkM(a) - optionWalkM(b)) || (a.total - b.total));
+      break;
+    default: // fast
+      arr.sort((a, b) => bySev(a, b) || (a.total - b.total));
+  }
+  return arr;
+}
+
+/* ---------- saved places / recents / favourite journeys (pure) ---------- */
+function addRecent(list, entry, max) {
+  const key = entry.from.name + '→' + entry.to.name;
+  const out = [entry, ...(list || []).filter(e =>
+    (e.from.name + '→' + e.to.name) !== key)];
+  return out.slice(0, max || 8);
+}
+function journeyKey(from, to) {
+  return from.name + '→' + to.name;
+}
+function toggleFavJourney(list, entry) {
+  const key = journeyKey(entry.from, entry.to);
+  const cur = list || [];
+  if (cur.some(e => journeyKey(e.from, e.to) === key))
+    return cur.filter(e => journeyKey(e.from, e.to) !== key);
+  return [entry, ...cur].slice(0, 20);
+}
+
+/* ---------- reminders (pure scheduling maths) ---------- */
+/* Last estimated boarding at boardPos on the service day containing
+   dayMs (for last-bus warnings). Returns ms or null; fallback routes
+   (no frequency data) return null — never warn on a guess. */
+function lastDeparture(routeIdx, boardPos, dayMs) {
+  const { wins, fallback } = freqWindows(routeIdx);
+  if (fallback) return null;
+  const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
+  let best = null;
+  for (let dayOff = -1; dayOff <= 0; dayOff++) {
+    const base = new Date(dayMs);
+    base.setHours(0, 0, 0, 0);
+    base.setDate(base.getDate() + dayOff);
+    const dayWins = wins.filter(w => windowApplies(w, base));
+    // Festival overnight: last train is not the normal last train.
+    // Border destinations keep the normal last train (except 除夕
+    // Lo Wu 01:56 from Admiralty), so a warning is never late.
+    const line = mtrLineCode(routeIdx);
+    const stops = routeStops(routeIdx);
+    const boardId = stopId(stops[boardPos]);
+    const destId = stopId(stops[stops.length - 1]);
+    if (line && FEST_OVERNIGHT_DAYS.includes(dateKey(base)) &&
+        boardId !== 'LOW' && boardId !== 'LMC') {
+      if (MTR_LOCAL_LINES.includes(line) &&
+          destId !== 'LOW' && destId !== 'LMC')
+        dayWins.push([127, 1410, 1800, 80, 150, 0]);
+      else if (dateKey(base) === '20261231' && line === 'EAL' &&
+               destId === 'LOW')
+        dayWins.push([127, 1410, 1556, 80, 150, 0]);
+      else if (dateKey(base) === '20261231' && line === 'DRL')
+        dayWins.push([127, 1410, 1560, 80, 150, 0]);
+    }
+    for (const w of dayWins) {
+      const end = base.getTime() + w[2] * 60000 + offsetMs;
+      // Only count as "today's last" if it falls on/after start of dayMs day
+      const dayStart = new Date(dayMs); dayStart.setHours(0, 0, 0, 0);
+      if (end < dayStart.getTime()) continue;
+      if (end > dayStart.getTime() + 36 * 3600000) continue; // overnight/festival windows end ~06:00 next day + offset
+      if (!best || end > best) best = end;
+    }
+  }
+  return best;
+}
+/* Leave-reminder trigger: departMs minus lead; null if already past. */
+function leaveReminderAt(departMs, leadMin, nowMs) {
+  const at = departMs - leadMin * 60000;
+  return at > nowMs + 30000 ? at : null;
+}
+/* Favourite-bus reminder: bus in etaMins, remind leadMin before arrival. */
+function favReminderAt(nowMs, etaMins, leadMin) {
+  if (etaMins == null) return null;
+  const at = nowMs + (etaMins - leadMin) * 60000;
+  return at > nowMs + 20000 ? at : null;
+}
+
+/* ---------- service disruption (pure matching) ----------
+   Disruption item: {id, source, title, detail, lines:[MTR line names],
+   codes:[route codes], modes:[..], severity:1|2, at, url}
+   severity 2 = suspension/major, 1 = delay/notice. */
+function legDisruptions(leg, disruptions) {
+  const mode = routeMode(leg.route), code = routeCode(leg.route);
+  const stops = routeStops(leg.route);
+  const stopNames = [];
+  for (let pos = leg.boardPos; pos <= leg.alightPos; pos++)
+    stopNames.push(stopName(stops[pos]));
+  return (disruptions || []).filter(d => {
+    if (d.modes && d.modes.length && !d.modes.includes(mode)) return false;
+    if (mode === 3 && d.lines && d.lines.length)
+      return d.lines.includes(code);
+    if (d.codes && d.codes.length && d.codes.includes(code)) return true;
+    if (d.keywords && d.keywords.length)
+      return d.keywords.some(k => k && k.length >= 3 &&
+        stopNames.some(n => n.includes(k) || k.includes(n)));
+    if (d.codes && d.codes.length) return false;
+    return !(d.lines && d.lines.length);
+  });
+}
+function optionDisruption(option, disruptions) {
+  const items = [];
+  const seen = new Set();
+  option.legs.forEach(leg => {
+    legDisruptions(leg, disruptions).forEach(d => {
+      if (!seen.has(d.id)) { seen.add(d.id); items.push(d); }
+    });
+  });
+  const severity = items.reduce((m, d) => Math.max(m, d.severity || 1), 0);
+  return { items, severity };
+}
+
+/* ---------- data auto-update validation (pure) ----------
+   A downloaded dataset is accepted only if structure + counts are sane
+   vs the bundled snapshot; otherwise the old data is kept. */
+function validateDataset(data, bundled) {
+  const errs = [];
+  if (!data || !Array.isArray(data.stops) || !Array.isArray(data.routes))
+    return { ok: false, errs: ['格式不正確'] };
+  if (data.stops.length < 5000) errs.push('車站數目太少（' + data.stops.length + '）');
+  if (data.routes.length < 1000) errs.push('路線數目太少（' + data.routes.length + '）');
+  if (bundled) {
+    const sr = data.stops.length / bundled.stops.length;
+    const rr = data.routes.length / bundled.routes.length;
+    if (sr < 0.8 || sr > 1.25) errs.push('車站數目變化異常');
+    if (rr < 0.8 || rr > 1.25) errs.push('路線數目變化異常');
+  }
+  const modes = new Set(data.routes.map(r => r[0]));
+  if (modes.size < 4) errs.push('缺少某種交通工具資料');
+  let badStops = 0;
+  for (const r of data.routes) {
+    if (!Array.isArray(r[4]) || r[4].length < 2) { badStops++; continue; }
+    if (r[4].some(i => i < 0 || i >= data.stops.length)) badStops++;
+  }
+  if (badStops > data.routes.length * 0.02) errs.push('路線車站對應有誤');
+  const withCoords = data.stops.filter(s => s[3] != null && s[4] != null).length;
+  if (withCoords < data.stops.length * 0.9) errs.push('車站座標不足');
+  return { ok: errs.length === 0, errs };
+}
+function validateFreq(freq, routeCount) {
+  if (!freq || !Array.isArray(freq.routes)) return { ok: false, errs: ['班次格式不正確'] };
+  const covered = freq.routes.filter(w => w && w.length).length;
+  if (covered < routeCount * 0.5)
+    return { ok: false, errs: ['班次覆蓋率太低（' + covered + '/' + routeCount + '）'] };
+  return { ok: true, errs: [], covered };
+}
+
+
+/* ---------- data auto-update: rebuild dataset from official sources ----------
+   Pure builders mirroring tools/build_data.py, run on-device with freshly
+   downloaded operator data. Bundled stop coords are reused for CTB/GMB
+   stops the update did not refetch (only new stops are fetched). */
+const MTR_LINE_NAMES = {
+  AEL: '機場快綫', DRL: '迪士尼綫', EAL: '東鐵綫', ISL: '港島綫',
+  KTL: '觀塘綫', SIL: '南港島綫', TCL: '東涌綫', TKL: '將軍澳綫',
+  TML: '屯馬綫', TWL: '荃灣綫'
+};
+const MTR_MANUAL_COORDS = {"HOK": [22.2852, 114.1577], "KOW": [22.3049, 114.1617], "OLY": [22.3179, 114.1602], "NAC": [22.3259, 114.1476], "LAK": [22.3484, 114.1267], "TSY": [22.3583, 114.1073], "SUN": [22.3315, 114.0547], "AIR": [22.3153, 113.9368], "AWE": [22.3207, 113.9433], "DIS": [22.3156, 114.0432], "LOW": [22.528, 114.113], "LMC": [22.5149, 114.0658], "SHS": [22.5016, 114.1279], "FAN": [22.4919, 114.1387], "TWO": [22.4521, 114.1714], "UNI": [22.4133, 114.2103], "RAC": [22.4002, 114.2026], "FOT": [22.3947, 114.187], "SHT": [22.3817, 114.1876], "TAW": [22.3733, 114.1785], "KOT": [22.3496, 114.1763], "HUH": [22.3033, 114.1816], "EXC": [22.2819, 114.1641], "ADM": [22.2797, 114.1648], "OCP": [22.2483, 114.1757], "WCH": [22.241, 114.1667], "LET": [22.2508, 114.1683], "SOH": [22.2457, 114.1508], "POA": [22.3224, 114.2579], "HAH": [22.315, 114.2647], "TKO": [22.3079, 114.2603], "LHP": [22.2953, 114.27], "TIK": [22.3047, 114.2518], "YAT": [22.2986, 114.2372], "QUB": [22.2911, 114.2088], "NOP": [22.2911, 114.2006], "TAK": [22.2846, 114.2165], "TUM": [22.3953, 113.9733], "SIH": [22.4107, 113.9786], "TIS": [22.4163, 113.9898], "LOP": [22.4205, 114.0048], "YUL": [22.4453, 114.0356], "KSR": [22.4339, 114.0643], "TWW": [22.433, 114.0945], "KWH": [22.3637, 114.1313], "WKS": [22.4297, 114.2386], "HFC": [22.277, 114.2386], "SKW": [22.2789, 114.2295], "SWH": [22.2813, 114.2217], "CAB": [22.2802, 114.1849], "WAC": [22.277, 114.1736], "SYP": [22.2856, 114.1423], "HKU": [22.284, 114.1352], "CHH": [22.3347, 114.2086], "WTS": [22.342, 114.1933], "PRE": [22.3245, 114.1687], "YMT": [22.3132, 114.1706], "WHA": [22.3053, 114.1901], "MOS": [22.4243, 114.2312], "HEO": [22.4173, 114.2279], "TSH": [22.4087, 114.2288], "SHM": [22.3875, 114.2058], "STW": [22.3736, 114.1948], "CKT": [22.3753, 114.1856], "HIK": [22.3635, 114.1709], "KAT": [22.3233, 114.1927], "SUW": [22.3273, 114.1917], "TKW": [22.3186, 114.1887], "ETS": [22.2956, 114.177], "MEF": [22.3375, 114.1378], "LCK": [22.3376, 114.1483], "SSP": [22.3302, 114.1622], "JOR": [22.3049, 114.1717], "TST": [22.2975, 114.1722]};
+function parseCsvRows(text) {
+  const lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/)
+    .filter(l => l.trim());
+  if (!lines.length) return [];
+  const split = line => {
+    const out = [];
+    let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (inQ) {
+        if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') inQ = false;
+        else cur += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ',') { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur);
+    return out;
+  };
+  const head = split(lines[0]).map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const cells = split(line);
+    const row = {};
+    head.forEach((h, i) => { row[h] = (cells[i] || '').trim(); });
+    return row;
+  });
+}
+function buildDatasetFromSources(src) {
+  const stops = [], routes = [];
+  const stopIndex = new Map();
+  const bundledStop = new Map();
+  (src.bundled ? src.bundled.stops : []).forEach(s =>
+    bundledStop.set(s[0] + '|' + s[1], s));
+  const round5 = v => v == null || isNaN(v) ? null
+    : Math.round(v * 100000) / 100000;
+  function addStop(mode, sid, name, lat, lng) {
+    sid = String(sid);
+    const key = mode + '|' + sid;
+    if (stopIndex.has(key)) {
+      const idx = stopIndex.get(key);
+      if (stops[idx][3] == null && lat != null) {
+        stops[idx][3] = round5(lat); stops[idx][4] = round5(lng);
+      }
+      return idx;
+    }
+    if (lat == null) {
+      const b = bundledStop.get(key);
+      if (b) { lat = b[3]; lng = b[4]; if (!name || name === sid) name = b[2]; }
+    }
+    const idx = stops.length;
+    stopIndex.set(key, idx);
+    stops.push([mode, sid, name, round5(lat), round5(lng)]);
+    return idx;
+  }
+  // KMB
+  const kmbStops = {};
+  (src.kmbStop.data || []).forEach(s => { kmbStops[s.stop] = s; });
+  const kmbMeta = {};
+  (src.kmbRoute.data || []).forEach(r => {
+    kmbMeta[r.route + '|' + r.bound + '|' + r.service_type] = r;
+  });
+  const kmbRs = {};
+  (src.kmbRouteStop.data || []).forEach(row => {
+    const k = row.route + '|' + row.bound + '|' + row.service_type;
+    (kmbRs[k] = kmbRs[k] || []).push([Number(row.seq), row.stop]);
+  });
+  Object.keys(kmbMeta).sort().forEach(k => {
+    const meta = kmbMeta[k];
+    const rows = (kmbRs[k] || []).sort((a, b) => a[0] - b[0]);
+    if (!rows.length) return;
+    const idxs = [];
+    rows.forEach(([, sid]) => {
+      const s = kmbStops[sid];
+      if (s) idxs.push(addStop(0, sid, s.name_tc,
+        parseFloat(s.lat), parseFloat(s.long)));
+    });
+    if (idxs.length < 2) return;
+    routes.push([0, meta.route, meta.orig_tc, meta.dest_tc, idxs,
+      meta.bound + meta.service_type,
+      meta.service_type === '1' ? ''
+        : '特別班次（服務類型 ' + meta.service_type + '）']);
+  });
+  // Citybus
+  const ctbMeta = {};
+  (src.ctbRoutes.data || []).forEach(r => { ctbMeta[r.route] = r; });
+  Object.keys(ctbMeta).sort().forEach(route => {
+    const meta = ctbMeta[route];
+    [['outbound', 'O'], ['inbound', 'I']].forEach(([direction, bound]) => {
+      const rows = ((src.ctbRouteStops[route + '-' + direction] || [])
+        .slice().sort((a, b) => a.seq - b.seq));
+      if (rows.length < 2) return;
+      const idxs = rows.map(row => {
+        const s = src.ctbStops[row.stop];
+        return s
+          ? addStop(1, row.stop, s.name_tc, parseFloat(s.lat), parseFloat(s.long))
+          : addStop(1, row.stop, row.stop, null, null);
+      });
+      routes.push([1, route,
+        bound === 'O' ? meta.orig_tc : meta.dest_tc,
+        bound === 'O' ? meta.dest_tc : meta.orig_tc,
+        idxs, bound, '']);
+    });
+  });
+  // Green minibus
+  const regionNames = { HKI: '港島', KLN: '九龍', NT: '新界' };
+  (src.gmbVariants || []).forEach(variant => {
+    (variant.directions || []).forEach(d => {
+      const rows = ((src.gmbRouteStops[variant.route_id + '-' + d.route_seq] || [])
+        .slice().sort((a, b) => a.stop_seq - b.stop_seq));
+      if (rows.length < 2) return;
+      const idxs = rows.map(row => {
+        const c = src.gmbStopCoords[String(row.stop_id)];
+        return addStop(2, row.stop_id, row.name_tc,
+          c ? c[0] : null, c ? c[1] : null);
+      });
+      const desc = (variant.description_tc || '').trim();
+      let extra = regionNames[variant.region] || variant.region;
+      if (desc && desc !== '正常班次') extra += ' · ' + desc;
+      routes.push([2, variant.route_code, d.orig_tc, d.dest_tc, idxs,
+        variant.route_id + '/' + d.route_seq, extra]);
+    });
+  });
+  // MTR
+  const mtrRows = parseCsvRows(src.mtrCsv)
+    .filter(r => r['Line Code'] && r['Station Code']);
+  const stationInfo = {};
+  mtrRows.forEach(r => {
+    const code = r['Station Code'].trim();
+    if (!stationInfo[code]) stationInfo[code] = r['Chinese Name'].trim();
+  });
+  const deriveCoords = name => {
+    const cand = stops.filter(s => s[0] !== 3 && s[3] != null &&
+      (s[2] === '港鐵' + name + '站' || s[2] === name + '站' ||
+       s[2].startsWith('港鐵' + name + '站') ||
+       s[2].startsWith(name + '站(') || s[2].startsWith(name + '站（')));
+    if (!cand.length) return null;
+    const med = arr => {
+      const a = arr.slice().sort((x, y) => x - y);
+      return a[Math.floor(a.length / 2)];
+    };
+    const mLat = med(cand.map(s => s[3])), mLng = med(cand.map(s => s[4]));
+    const near = cand.filter(s =>
+      Math.abs(s[3] - mLat) < 0.01 && Math.abs(s[4] - mLng) < 0.01);
+    return [near.reduce((sum, s) => sum + s[3], 0) / near.length,
+            near.reduce((sum, s) => sum + s[4], 0) / near.length];
+  };
+  Object.keys(stationInfo).forEach(code => {
+    const name = stationInfo[code];
+    const bundled = bundledStop.get('3|' + code);
+    const coords = (bundled && bundled[3] != null
+      ? [bundled[3], bundled[4]] : null) ||
+      MTR_MANUAL_COORDS[code] || deriveCoords(name) || [null, null];
+    addStop(3, code, name + '站', coords[0], coords[1]);
+  });
+  const byLineDir = {};
+  mtrRows.forEach(r => {
+    const k = r['Line Code'].trim() + '|' + r['Direction'].trim();
+    (byLineDir[k] = byLineDir[k] || []).push(r);
+  });
+  Object.keys(byLineDir).sort().forEach(k => {
+    const [line, direction] = k.split('|');
+    const rows = byLineDir[k].slice()
+      .sort((a, b) => parseFloat(a.Sequence) - parseFloat(b.Sequence));
+    const idxs = rows.map(r =>
+      stopIndex.get('3|' + r['Station Code'].trim()));
+    if (idxs.length < 2 || idxs.some(i => i == null)) return;
+    const lineName = MTR_LINE_NAMES[line] || line;
+    routes.push([3, lineName,
+      rows[0]['Chinese Name'].trim(),
+      rows[rows.length - 1]['Chinese Name'].trim(),
+      idxs, line + '/' + (direction.endsWith('UT') ? 'UP' : 'DOWN'),
+      '港鐵' + lineName]);
+  });
+  return { date: src.date, stops, routes };
+}
+/* Carry frequency/fare arrays across a dataset rebuild by route identity. */
+function routeIdentityKey(r) {
+  return r[0] + '|' + r[1] + '|' + r[5] + '|' + r[2] + '|' + r[3];
+}
+function remapByRouteIdentity(oldData, newData, oldArray) {
+  if (!oldArray) return null;
+  const byKey = new Map(), byLoose = new Map();
+  oldData.routes.forEach((r, i) => {
+    if (oldArray[i] == null) return;
+    if (!byKey.has(routeIdentityKey(r))) byKey.set(routeIdentityKey(r), oldArray[i]);
+    const loose = r[0] + '|' + r[1] + '|' + r[5];
+    if (!byLoose.has(loose)) byLoose.set(loose, oldArray[i]);
+  });
+  return newData.routes.map(r =>
+    byKey.get(routeIdentityKey(r)) ||
+    byLoose.get(r[0] + '|' + r[1] + '|' + r[5]) || null);
+}
+
+
+/* MTR alert-page JSON parsers (public website data files, not open data;
+   fail-soft to the official isdelay flag). Defensive: incident shapes
+   were inferred from the alert page JS, not observed live. */
+const MTR_LINE_CODE_NAMES = {
+  AEL: '機場快綫', DRL: '迪士尼綫', EAL: '東鐵綫', ISL: '港島綫',
+  KTL: '觀塘綫', SIL: '南港島綫', TCL: '東涌綫', TKL: '將軍澳綫',
+  TML: '屯馬綫', TWL: '荃灣綫'
+};
+function parseMtrRyg(json) {
+  const items = [];
+  const lines = json && json.ryg_status && json.ryg_status.line;
+  if (!Array.isArray(lines)) return items;
+  const at = (json.ryg_status.lastBuildDate || '').slice(11, 16);
+  lines.forEach(l => {
+    if (!l || (l.status !== 'red' && l.status !== 'yellow')) return;
+    const name = l.line_name_tc || MTR_LINE_CODE_NAMES[l.line_code] ||
+      l.line_code;
+    items.push({
+      id: 'mtr-ryg-' + l.line_code,
+      source: '港鐵服務狀況頁',
+      title: name + (l.status === 'red' ? '服務受阻' : '服務延誤'),
+      detail: '港鐵服務狀況顯示' + name +
+        (l.status === 'red' ? '服務受阻' : '有延誤') +
+        '，行程時間可能耐過估計。',
+      lines: [name], modes: [3],
+      severity: l.status === 'red' ? 2 : 1, at
+    });
+  });
+  return items;
+}
+function stripHtml(s) {
+  return String(s || '').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+function parseMtrAlerts(json) {
+  const items = [];
+  const data = json && Array.isArray(json.data) ? json.data : [];
+  data.forEach(d => {
+    if (!d) return;
+    const type = String(d.newsType || '').toLowerCase();
+    if (!['1', '2', 'alert', 'resumption'].includes(type)) return;
+    const codes = [];
+    const raw = d.lineCodes;
+    if (Array.isArray(raw)) raw.forEach(c =>
+      String(c).split(/[/&]/).forEach(x => codes.push(x.trim())));
+    else if (typeof raw === 'string')
+      raw.split(/[/&]/).forEach(x => codes.push(x.trim()));
+    const lines = codes.map(c => MTR_LINE_CODE_NAMES[c]).filter(Boolean);
+    items.push({
+      id: 'mtr-alert-' + (d.id || items.length),
+      source: '港鐵服務狀況頁',
+      title: d.alertTitleTc || d.alertTitle || '港鐵服務提示',
+      detail: stripHtml(d.alertContentTc || d.alertContent || ''),
+      lines, modes: [3],
+      severity: type === 'resumption' ? 1 : 2,
+      at: (d.issuedTime || '').slice(11, 16)
+    });
+  });
+  return items;
+}
+/* TD Traffic Notices (planned diversions/service adjustments).
+   Filter StartEffectiveDate window -3..+14 days, dedupe TNID. */
+function parseTdNotices(xml, nowMs) {
+  const items = [];
+  if (!xml) return items;
+  const seen = new Set();
+  const re = /<Notice>([\s\S]*?)<\/Notice>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const s = m[1];
+    const tnid = xmlTag(s, 'TNID');
+    if (!tnid || seen.has(tnid)) continue;
+    seen.add(tnid);
+    const dateStr = xmlTag(s, 'StartEffectiveDate'); // dd.MM.yyyy
+    const dm = dateStr.match(/(\d{2})\.(\d{2})\.(\d{4})/);
+    if (!dm) continue;
+    const startMs = new Date(Number(dm[3]), Number(dm[2]) - 1,
+      Number(dm[1])).getTime();
+    const diffDays = (startMs - nowMs) / 86400000;
+    if (diffDays < -3 || diffDays > 14) continue;
+    const title = xmlTag(s, 'Title_TC');
+    if (!title) continue;
+    if (/車費/.test(title) && !/改道|暫停|停駛|搬遷|調整服務|服務調整/.test(title))
+      continue;
+    const content = stripHtml(xmlTag(s, 'Content_TC'));
+    const text = title + ' ' + content;
+    const modes = [];
+    if (/九巴|龍運/.test(text)) modes.push(0);
+    if (/城巴/.test(text)) modes.push(1);
+    if (/專線小巴|綠色小巴/.test(text)) modes.push(2);
+    if (/港鐵/.test(text)) modes.push(3);
+    if (!modes.length) modes.push(0, 1, 2);
+    // Route codes named in the title (conservative: title only)
+    const codes = [...new Set(
+      (title.match(/\b[A-Z]?\d{1,3}[A-Z]?\b/g) || [])
+        .filter(c => /\d/.test(c)))];
+    items.push({
+      id: 'td-notice-' + tnid,
+      source: '運輸署交通通告',
+      title,
+      detail: (content && !/filemanager/.test(content)
+        ? content.slice(0, 300) : '') +
+        '（生效日期 ' + dateStr + '；詳情見運輸署通告）',
+      codes, modes, severity: 1,
+      at: dateStr,
+      url: 'https://www.td.gov.hk/tc/traffic_notices/index_id_' +
+        tnid + '.html'
+    });
+  }
+  return items;
+}
+
+
+/* TD routes-fares bulk XML for green minibuses (3 requests instead of
+   ~1,740 operator calls; ROUTE_ID/STOP_ID are the operator IDs, so ETA
+   parameters carry over). TD edition is biweekly — labelled in UI. */
+function tdTerminusClean(name) {
+  return String(name || '')
+    .replace(/[（(][^）)]*(循環線|特別班次|經[^）)]*)[）)]\s*$/g, '')
+    .trim();
+}
+function parseTdGmb(routeXml, rstopXml) {
+  const variants = [];
+  const byId = new Map();
+  const routeRe = /<ROUTE>([\s\S]*?)<\/ROUTE>/g;
+  let m;
+  while ((m = routeRe.exec(routeXml || ''))) {
+    const s = m[1];
+    const variant = {
+      route_id: xmlTag(s, 'ROUTE_ID'),
+      route_code: xmlTag(s, 'ROUTE_NAMEC'),
+      region: xmlTag(s, 'DISTRICT'),
+      description_tc: '',
+      _start: tdTerminusClean(xmlTag(s, 'LOC_START_NAMEC')),
+      _end: tdTerminusClean(xmlTag(s, 'LOC_END_NAMEC')),
+      directions: []
+    };
+    if (!variant.route_id || !variant.route_code) continue;
+    variants.push(variant);
+    byId.set(variant.route_id, variant);
+  }
+  const routeStops = {};
+  const seqsByRoute = new Map();
+  const rstopRe = /<RSTOP>([\s\S]*?)<\/RSTOP>/g;
+  while ((m = rstopRe.exec(rstopXml || ''))) {
+    const s = m[1];
+    const rid = xmlTag(s, 'ROUTE_ID'), seq = xmlTag(s, 'ROUTE_SEQ');
+    if (!rid || !seq) continue;
+    const key = rid + '-' + seq;
+    (routeStops[key] = routeStops[key] || []).push({
+      stop_seq: Number(xmlTag(s, 'STOP_SEQ')),
+      stop_id: xmlTag(s, 'STOP_ID'),
+      name_tc: xmlTag(s, 'STOP_NAMEC')
+    });
+    if (!seqsByRoute.has(rid)) seqsByRoute.set(rid, new Set());
+    seqsByRoute.get(rid).add(seq);
+  }
+  variants.forEach(v => {
+    const seqs = [...(seqsByRoute.get(v.route_id) || [])]
+      .sort((a, b) => Number(a) - Number(b));
+    v.directions = seqs.map(seq => ({
+      route_seq: seq,
+      orig_tc: seq === '2' ? v._end : v._start,
+      dest_tc: seq === '2' ? v._start : v._end
+    }));
+    delete v._start; delete v._end;
+  });
+  return { variants: variants.filter(v => v.directions.length), routeStops };
+}
+/* 1823 public holidays JSON -> sorted YYYYMMDD list (future only). */
+function parseHolidays1823(json, nowMs) {
+  const out = new Set();
+  try {
+    const events = json.vcalendar[0].vevent || [];
+    events.forEach(e => {
+      const d = Array.isArray(e.dtstart) ? e.dtstart[0] : e.dtstart;
+      const v = typeof d === 'string' ? d : (d && (d.value || d['#text']));
+      const m = String(v || '').match(/(\d{4})-?(\d{2})-?(\d{2})/);
+      if (!m) return;
+      const key = m[1] + m[2] + m[3];
+      const ms = new Date(Number(m[1]), Number(m[2]) - 1,
+        Number(m[3])).getTime();
+      if (ms >= nowMs - 86400000) out.add(key);
+    });
+  } catch (e) { /* return what we have */ }
+  return [...out].sort();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
+    nextDeparture, evaluateTimedOption, evaluateArriveBy, clockText,
+    festivalBanner, festivalWindows,
+    etaUrl, parseEta, parseWeather, haversine, favKey, legDetailTarget,
+    alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
+    initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
+    parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
+    summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
+    MTR_LINE_COLOURS, mtrLineColour, badgeStyleFor,
+    initFares, initAccess, legFare, optionFare, transferDiscount, fareText,
+    FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
+    addRecent, toggleFavJourney, journeyKey,
+    lastDeparture, leaveReminderAt, favReminderAt,
+    legDisruptions, optionDisruption, validateDataset, validateFreq,
+    parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
+    parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
+    parseTdGmb, parseHolidays1823,
+    get DATA() { return DATA; },
+    get trafficSegCount() { return trafficSegs.length; }
+  };
+}
+
+/* ================= UI (browser / WebView only) ================= */
+if (typeof document !== 'undefined') {
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const bridge = window.NativeBridge || null;
+
+/* --- storage --- */
+const store = {
+  get(k) {
+    try {
+      if (bridge) return bridge.storeGet(k) || '';
+      return localStorage.getItem(k) || '';
+    } catch (e) { return ''; }
+  },
+  set(k, v) {
+    try {
+      if (bridge) bridge.storeSet(k, v); else localStorage.setItem(k, v);
+    } catch (e) {}
+  }
+};
+const storeJson = (k, dflt) => {
+  try { const v = store.get(k); return v ? JSON.parse(v) : dflt; }
+  catch (e) { return dflt; }
+};
+
+/* --- HTTP via native bridge (avoids WebView CORS), queue + cache --- */
+let cbSeq = 0;
+const cbMap = new Map();
+window.__bridgeCb = (id, payload) => {
+  const fn = cbMap.get(id);
+  if (fn) { cbMap.delete(id); fn(payload); }
+};
+function bridgeCall(register) {
+  return new Promise(resolve => {
+    const id = 'cb' + (++cbSeq);
+    const timer = setTimeout(() => { cbMap.delete(id); resolve(null); }, 25000);
+    cbMap.set(id, payload => {
+      clearTimeout(timer);
+      try { resolve(JSON.parse(payload)); } catch (e) { resolve(null); }
+    });
+    register(id);
+  });
+}
+const httpCache = new Map();
+let httpActive = 0;
+const httpQueue = [];
+function httpPump() {
+  while (httpActive < 6 && httpQueue.length) {
+    const job = httpQueue.shift();
+    httpActive++;
+    job().finally(() => { httpActive--; httpPump(); });
+  }
+}
+function httpGetText(url, cacheMs, headers) {
+  const now = Date.now();
+  const cacheKey = url + '|' + JSON.stringify(headers || {});
+  const hit = httpCache.get(cacheKey);
+  if (hit && now - hit.at < (cacheMs || 25000)) return hit.promise;
+  const promise = new Promise(resolve => {
+    httpQueue.push(async () => {
+      let body = null;
+      try {
+        if (bridge) {
+          const res = await bridgeCall(id => {
+            if (headers && bridge.httpGetH)
+              bridge.httpGetH(url, JSON.stringify(headers), id);
+            else bridge.httpGet(url, id);
+          });
+          if (res && res.status >= 200 && res.status < 300 && res.body)
+            body = res.body;
+        } else {
+          const resp = await fetch(url, headers ? { headers } : undefined);
+          if (resp.ok) body = await resp.text();
+        }
+      } catch (e) { body = null; }
+      resolve(body);
+    });
+    httpPump();
+  });
+  httpCache.set(cacheKey, { at: now, promise });
+  return promise;
+}
+async function httpGetJson(url, cacheMs, headers) {
+  const body = await httpGetText(url, cacheMs, headers);
+  if (!body) return null;
+  try { return JSON.parse(body.replace(/^\uFEFF/, '')); }
+  catch (e) { return null; }
+}
+/* 政府地址搜尋服務：大廈／屋邨／街道 → 座標。只快取成功結果。 */
+const alsCache = new Map();
+async function alsLookup(query) {
+  const q = (query || '').trim();
+  if (q.length < 2) return { candidates: [] };
+  const hit = alsCache.get(q);
+  if (hit && Date.now() - hit.at < 600000) return { candidates: hit.candidates };
+  const json = await httpGetJson(alsUrl(q), 600000, {
+    'Accept': 'application/json', 'Accept-Language': 'zh-Hant'
+  });
+  if (!json) return { candidates: [], error: true };
+  const candidates = parseAls(json, q);
+  alsCache.set(q, { at: Date.now(), candidates });
+  return { candidates };
+}
+function openUrl(url) {
+  if (bridge) bridge.openUrl(url); else window.open(url, '_blank');
+}
+const mapsStopUrl = stopIdx =>
+  'https://www.google.com/maps/search/?api=1&query=' +
+  stopLat(stopIdx) + ',' + stopLng(stopIdx);
+const mapsWalkUrl = (from, stopIdx) =>
+  'https://www.google.com/maps/dir/?api=1&origin=' + from.lat + ',' + from.lng +
+  '&destination=' + stopLat(stopIdx) + ',' + stopLng(stopIdx) + '&travelmode=walking';
+const mapsTransitUrl = (a, b) =>
+  'https://www.google.com/maps/dir/?api=1&origin=' + a.lat + ',' + a.lng +
+  '&destination=' + b.lat + ',' + b.lng + '&travelmode=transit';
+
+/* --- state --- */
+const state = {
+  tab: 'nearby',
+  modes: { nearby: new Set([0, 1, 2, 3]), journey: new Set([0, 1, 2, 3]),
+           routes: new Set([0, 1, 2, 3]) },
+  centre: storeJson('manualCentre', null),
+  radius: 500, nearbySort: 'dist', nearbyList: [], nearbyEta: new Map(),
+  jFrom: null, jTo: null, jTimeMode: 'now', jSearched: false,
+  detailRoute: null, detailTimer: null, detailOpts: null,
+  detailReturnScroll: 0,
+  traffic: null, trafficAt: 0, trafficTimer: null, jTrafficCtx: null,
+  favs: storeJson('favourites', []),
+  weather: null,
+  // v2.0
+  sortMode: store.get('sortMode') || 'fast',
+  fareType: store.get('fareType') || 'adult',
+  leadMin: Number(store.get('leadMin')) || 10,
+  savedPlaces: storeJson('savedPlaces', {}),   // {home:{name,lat,lng}, work:{...}}
+  recents: storeJson('recentJourneys', []),
+  favJourneys: storeJson('favJourneys', []),
+  disruptions: [], disruptionsAt: 0,
+  jOptions: null, jFromPlace: null, jToPlace: null, jTimed: null,
+  dataMeta: storeJson('dataMeta', null),
+  mapObj: null
+};
+const favSet = () => new Set(state.favs.map(f => f.key));
+function saveFavs() { store.set('favourites', JSON.stringify(state.favs)); }
+function toggleFav(routeIdx, stopIdx) {
+  const key = favKey(routeIdx, stopIdx);
+  const i = state.favs.findIndex(f => f.key === key);
+  if (i >= 0) state.favs.splice(i, 1);
+  else state.favs.push({
+    key, mode: routeMode(routeIdx), code: routeCode(routeIdx),
+    dest: routeDest(routeIdx), stopName: stopName(stopIdx),
+    pos: routeStops(routeIdx).indexOf(stopIdx), stopId: stopId(stopIdx)
+  });
+  saveFavs();
+  return i < 0;
+}
+
+function etaChipsHtml(etas) {
+  if (etas == null) return '<span class="eta-chip none">載入中…</span>';
+  if (!etas.length || etas.every(e => e.mins == null)) {
+    const rmk = etas.map(e => e.rmk).filter(Boolean)[0];
+    return '<span class="eta-chip none">暫時冇車' +
+      (rmk ? ' · ' + esc(rmk) : '') + '</span>';
+  }
+  return etas.filter(e => e.mins != null).map(e => {
+    const label = e.mins <= 0 ? '即將到站' : e.mins + ' 分鐘';
+    return '<span class="eta-chip' + (e.mins <= 3 ? ' soon' : '') + '">' +
+      label + '</span>' +
+      (e.rmk ? '<span class="eta-rmk">' + esc(e.rmk) + '</span>' : '');
+  }).join('');
+}
+async function fetchEta(routeIdx, stopIdx, pos) {
+  const json = await httpGetJson(etaUrl(routeIdx, stopIdx, pos));
+  if (!json) return null;
+  return parseEta(routeIdx, json);
+}
+function badgeHtml(routeIdx) {
+  return '<span class="badge ' + MODE_KEYS[routeMode(routeIdx)] + '"' +
+    badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
+    esc(routeCode(routeIdx)) + '</span>';
+}
+function starHtml(routeIdx, stopIdx) {
+  const on = favSet().has(favKey(routeIdx, stopIdx));
+  return '<button class="star' + (on ? ' on' : '') + '" data-fav="' +
+    routeIdx + ':' + stopIdx + '" aria-label="收藏">' + (on ? '★' : '☆') + '</button>';
+}
+
+/* --- mode chips --- */
+function renderModeChips() {
+  $$('.mode-chips').forEach(box => {
+    const section = box.dataset.modes;
+    box.innerHTML = MODE_KEYS.map((k, m) =>
+      '<button class="chip' + (state.modes[section].has(m) ? ' on' : '') +
+      '" data-section="' + section + '" data-mode="' + m + '">' +
+      MODE_SHORT[m] + '</button>').join('');
+  });
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('.mode-chips .chip');
+  if (chip) {
+    const set = state.modes[chip.dataset.section];
+    const m = Number(chip.dataset.mode);
+    if (set.has(m) && set.size > 1) set.delete(m); else set.add(m);
+    renderModeChips();
+    if (chip.dataset.section === 'nearby') renderNearby(false);
+    if (chip.dataset.section === 'routes') renderRouteSearch();
+    if (chip.dataset.section === 'journey' && state.jSearched) renderJourney();
+    return;
+  }
+  const star = e.target.closest('[data-fav]');
+  if (star) {
+    e.stopPropagation();
+    const [r, s] = star.dataset.fav.split(':').map(Number);
+    toggleFav(r, s);
+    star.classList.toggle('on');
+    star.textContent = star.classList.contains('on') ? '★' : '☆';
+    if (state.tab === 'favs') renderFavs();
+    return;
+  }
+  const opener = e.target.closest('[data-open-route]');
+  if (opener && !e.target.closest('a') &&
+      !e.target.closest('[data-fav]') && !e.target.closest('[data-unfav]')) {
+    const opts = {};
+    if (opener.dataset.boardPos != null && opener.dataset.boardPos !== '')
+      opts.boardPos = Number(opener.dataset.boardPos);
+    if (opener.dataset.alightPos != null && opener.dataset.alightPos !== '')
+      opts.alightPos = Number(opener.dataset.alightPos);
+    if (opener.dataset.timed) opts.timedNote = true;
+    openDetail(Number(opener.dataset.openRoute), opts);
+  }
+});
+
+/* --- suggestions: instant local (站名／地區) + debounced ALS 地址 --- */
+function renderSuggestBox(input, box, hits, onPick) {
+  if (!hits.length) { box.classList.add('hidden'); return; }
+  box.innerHTML = hits.map((h, i) =>
+    '<div data-i="' + i + '">' + esc(h.name) +
+    '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('');
+  box.classList.remove('hidden');
+  box.querySelectorAll('div').forEach(div => {
+    div.addEventListener('mousedown', ev => {
+      ev.preventDefault();
+      const h = hits[Number(div.dataset.i)];
+      input.value = h.name;
+      box.classList.add('hidden');
+      onPick(h);
+    });
+  });
+}
+function attachSuggest(input, box, onPick) {
+  let localTimer = null, remoteTimer = null, seq = 0;
+  input.addEventListener('input', () => {
+    onPick(null);
+    const mySeq = ++seq;
+    const q = input.value.trim();
+    clearTimeout(localTimer); clearTimeout(remoteTimer);
+    if (!q) { box.classList.add('hidden'); return; }
+    localTimer = setTimeout(() => {
+      if (mySeq !== seq) return;
+      renderSuggestBox(input, box,
+        mergeSuggestions(suggestPlaces(q, 6), [], q, 10), onPick);
+    }, 100);
+    if (q.length >= 2) {
+      remoteTimer = setTimeout(async () => {
+        const res = await alsLookup(q);
+        if (mySeq !== seq || input.value.trim() !== q) return;
+        if (!res.candidates.length) return; // keep local suggestions
+        renderSuggestBox(input, box,
+          mergeSuggestions(suggestPlaces(q, 6), res.candidates, q, 10), onPick);
+      }, 350);
+    }
+  });
+  input.addEventListener('blur', () =>
+    setTimeout(() => box.classList.add('hidden'), 250));
+}
+/* Free-typed field → place / choices / none, using ALS when needed. */
+async function resolveField(input, selected) {
+  const q = input.value.trim();
+  if (selected && q === selected.name) return { place: selected };
+  if (!q) return { none: true, empty: true, query: q };
+  const local = suggestPlaces(q, 8);
+  if (local.some(h => h.name === q)) return { place: local.find(h => h.name === q) };
+  const als = await alsLookup(q);
+  const decision = pickResolvedPlace(q, local, als.candidates);
+  decision.query = q;
+  decision.alsError = !!als.error;
+  return decision;
+}
+function notFoundText(decision, label) {
+  if (decision.empty) return '請入' + label + '地點，例：宏利廣場、田灣邨、旺角站。';
+  if (decision.alsError)
+    return '而家連唔到地址搜尋（可能冇網絡），搵唔到「' + decision.query +
+      '」。請揀建議入面嘅站名／地區，或者等有網絡再試。';
+  return '搵唔到「' + decision.query + '」。試吓加地區或者街道，' +
+    '例：觀塘宏利廣場、田灣街，或者揀建議入面嘅站名。';
+}
+
+/* --- location --- */
+function requestLocation() {
+  return new Promise(resolve => {
+    if (bridge) {
+      bridgeCall(id => bridge.requestLocation(id)).then(resolve);
+    } else if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude,
+                       accuracy: p.coords.accuracy }),
+        () => resolve({ error: 'PERMISSION_DENIED' }),
+        { timeout: 15000, maximumAge: 60000 });
+    } else resolve({ error: 'NO_LOCATION_SERVICE' });
+  });
+}
+const LOC_ERRORS = {
+  PERMISSION_DENIED: '未俾位置權限。可以去手機設定俾返，或者手動入地點。',
+  LOCATION_OFF: '手機定位未開。開返定位，或者手動入地點。',
+  TIMEOUT: '偵測唔到位置（可能室內訊號弱）。試吓行近窗口，或者手動入地點。',
+  NO_LOCATION_SERVICE: '呢部機偵測唔到位置，請手動入地點。'
+};
+
+/* --- v2.0: 設定／常用地點／提醒橋 --- */
+const saveSettings = () => {
+  store.set('sortMode', state.sortMode);
+  store.set('fareType', state.fareType);
+  store.set('leadMin', String(state.leadMin));
+  store.set('savedPlaces', JSON.stringify(state.savedPlaces));
+  store.set('recentJourneys', JSON.stringify(state.recents));
+  store.set('favJourneys', JSON.stringify(state.favJourneys));
+};
+function notifState() {
+  try {
+    if (bridge && bridge.notifState) return JSON.parse(bridge.notifState());
+    return { granted: ('Notification' in window) &&
+      Notification.permission === 'granted', exactAlarm: false };
+  } catch (e) { return { granted: false, exactAlarm: false }; }
+}
+async function ensureNotifPermission() {
+  if (bridge && bridge.requestNotifPermission) {
+    const res = await bridgeCall(id => bridge.requestNotifPermission(id));
+    return !!(res && res.granted);
+  }
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  try { return (await Notification.requestPermission()) === 'granted'; }
+  catch (e) { return false; }
+}
+/* Web reminders: page must stay open. Stored in localStorage, armed with
+   setTimeout; fire = Notification (if granted) + vibrate + in-page banner. */
+const webReminderTimers = new Map();
+function webReminders() { return storeJson('webReminders', []); }
+function saveWebReminders(list) {
+  store.set('webReminders', JSON.stringify(list));
+}
+function fireWebReminder(r) {
+  webReminderTimers.delete(r.id);
+  saveWebReminders(webReminders().filter(x => x.id !== r.id));
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 500]);
+  const box = $('#web-alert');
+  if (box) {
+    box.textContent = r.title + (r.body ? ' — ' + r.body : '');
+    box.classList.remove('hidden');
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => box.classList.add('hidden'), 60000);
+  }
+  if (('Notification' in window) && Notification.permission === 'granted') {
+    try { new Notification(r.title, { body: r.body || '',
+      icon: 'icon-192.png' }); } catch (e) {}
+  }
+  renderReminderList();
+}
+function armWebReminder(r) {
+  const delay = r.at - Date.now();
+  if (delay <= 0) return;
+  if (webReminderTimers.has(r.id)) clearTimeout(webReminderTimers.get(r.id));
+  webReminderTimers.set(r.id,
+    setTimeout(() => fireWebReminder(r), Math.min(delay, 2147483647)));
+}
+function armAllWebReminders() {
+  const list = webReminders().filter(r => r.at > Date.now());
+  saveWebReminders(list);
+  list.forEach(armWebReminder);
+}
+/* Schedule a reminder; returns {mode:'exact'|'inexact'|'web'|'past'|'denied'} */
+async function scheduleReminder(id, atMs, title, body) {
+  if (atMs <= Date.now()) return { mode: 'past' };
+  if (bridge && bridge.scheduleReminder) {
+    const granted = await ensureNotifPermission();
+    if (!granted) return { mode: 'denied' };
+    return { mode: bridge.scheduleReminder(id, atMs, title, body) };
+  }
+  await ensureNotifPermission(); // best-effort; banner fires regardless
+  const r = { id, at: atMs, title, body };
+  saveWebReminders(webReminders().filter(x => x.id !== id).concat([r]));
+  armWebReminder(r);
+  renderReminderList();
+  return { mode: 'web' };
+}
+function reminderResultText(res, atMs, what) {
+  if (res.mode === 'denied')
+    return '未俾通知權限，提醒唔會響。可以去「設定」開啟通知權限再試。';
+  if (res.mode === 'past') return '時間太接近，嚟唔切提醒喇。';
+  return '好，會喺 ' + clockText(atMs) + ' 提醒你' + what +
+    (res.mode === 'web'
+      ? '。（網站版要保持呢個頁面開住先會響，閂咗頁面就唔會提醒）'
+      : res.mode === 'inexact'
+        ? '。（未開啟準時提醒，通知可能遲幾分鐘；去「設定」可以開啟）' : '。');
+}
+function renderReminderList() {
+  const box = $('#reminder-list');
+  if (!box) return;
+  let list = [];
+  try {
+    list = bridge && bridge.listReminders
+      ? JSON.parse(bridge.listReminders()) : webReminders();
+  } catch (e) { list = []; }
+  list = list.filter(r => r.at > Date.now())
+    .sort((a, b) => a.at - b.at);
+  box.innerHTML = list.length
+    ? '<label class="field-label">已設定嘅提醒</label>' + list.map(r =>
+        '<div class="reminder-item"><span>🔔 ' +
+        esc(new Date(r.at).toLocaleString('zh-HK',
+          { month: 'numeric', day: 'numeric', hour: '2-digit',
+            minute: '2-digit', hour12: false })) +
+        ' · ' + esc(r.title) + '</span>' +
+        '<button class="btn small" data-cancel-reminder="' +
+        esc(r.id) + '">取消</button></div>').join('')
+    : '<p class="hint">未有已設定嘅提醒。喺行程結果或者收藏㩒「出門提醒」就可以加。</p>';
+  box.querySelectorAll('[data-cancel-reminder]').forEach(b =>
+    b.addEventListener('click', () => {
+      if (bridge && bridge.cancelReminder)
+        bridge.cancelReminder(b.dataset.cancelReminder);
+      else {
+        const id = b.dataset.cancelReminder;
+        if (webReminderTimers.has(id)) {
+          clearTimeout(webReminderTimers.get(id));
+          webReminderTimers.delete(id);
+        }
+        saveWebReminders(webReminders().filter(x => x.id !== id));
+      }
+      renderReminderList();
+    }));
+}
+function renderNotifStatus() {
+  const el = $('#notif-status');
+  if (!el) return;
+  const st = notifState();
+  el.textContent = bridge
+    ? '通知權限：' + (st.granted ? '已開啟' : '未開啟') +
+      '；準時提醒：' + (st.exactAlarm ? '已開啟' : '未開啟（提醒可能遲幾分鐘）')
+    : '網站版提醒：保持頁面開住先會響。通知權限：' +
+      (st.granted ? '已開啟' : '未開啟（未開都照有頁面提示同震機）') +
+      '。iPhone 要先「加入主畫面」先有機會收到通知。';
+}
+/* Saved places （屋企／公司） + recents + favourite journeys chips */
+function placeChipHtml(kind, label, place) {
+  return '<button class="chip place" data-saved-place="' + kind + '">' +
+    label + (place ? '：' + esc(place.name) : '（未設定）') + '</button>';
+}
+function renderSavedBox() {
+  const box = $('#j-saved');
+  if (!box) return;
+  const sp = state.savedPlaces;
+  let h = '<div class="saved-row"><span class="saved-label">常用：</span>' +
+    placeChipHtml('home', '🏠 屋企', sp.home) +
+    placeChipHtml('work', '💼 公司', sp.work) +
+    '<button class="chip" data-save-place="home">將起點存做屋企</button>' +
+    '<button class="chip" data-save-place="work">將目的地存做公司</button></div>';
+  if (state.favJourneys.length) {
+    h += '<div class="saved-row"><span class="saved-label">⭐ 常用行程：</span>' +
+      state.favJourneys.map((j, i) =>
+        '<button class="chip journey" data-fav-journey="' + i + '">' +
+        esc(j.from.name) + ' → ' + esc(j.to.name) + '</button>').join('') +
+      '</div>';
+  }
+  if (state.recents.length) {
+    h += '<div class="saved-row"><span class="saved-label">最近搜尋：</span>' +
+      state.recents.slice(0, 5).map((j, i) =>
+        '<button class="chip" data-recent-journey="' + i + '">' +
+        esc(j.from.name) + ' → ' + esc(j.to.name) + '</button>').join('') +
+      '</div>';
+  }
+  box.innerHTML = h;
+  box.querySelectorAll('[data-saved-place]').forEach(b =>
+    b.addEventListener('click', () => {
+      const kind = b.dataset.savedPlace;
+      const place = state.savedPlaces[kind];
+      if (!place) {
+        $('#j-status').textContent = '未設定' +
+          (kind === 'home' ? '屋企' : '公司') +
+          '：入好地點之後㩒「將起點存做屋企」或者「將目的地存做公司」。';
+        return;
+      }
+      // 屋企填起點，公司填目的地；如果嗰格已有嘢就填另一格
+      if (kind === 'home' || !$('#j-to').value) {
+        state.jFrom = place; $('#j-from').value = place.name;
+      } else {
+        state.jTo = place; $('#j-to').value = place.name;
+      }
+      $('#j-status').textContent = '已填入「' + place.name + '」。';
+    }));
+  box.querySelectorAll('[data-save-place]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const kind = b.dataset.savePlace;
+      const input = kind === 'home' ? $('#j-from') : $('#j-to');
+      const selected = kind === 'home' ? state.jFrom : state.jTo;
+      const res = await resolveField(input, selected);
+      if (!res.place) {
+        $('#j-status').textContent = '請先喺' +
+          (kind === 'home' ? '起點' : '目的地') + '入好地點，再儲存。';
+        return;
+      }
+      state.savedPlaces[kind] = {
+        name: res.place.name, lat: res.place.lat, lng: res.place.lng
+      };
+      saveSettings();
+      renderSavedBox();
+      renderSavedPlacesSettings();
+      $('#j-status').textContent = '已將「' + res.place.name + '」存做' +
+        (kind === 'home' ? '屋企' : '公司') + '。';
+    }));
+  const runJourney = j => {
+    state.jFrom = j.from; state.jTo = j.to;
+    $('#j-from').value = j.from.name;
+    $('#j-to').value = j.to.name;
+    renderJourney();
+  };
+  box.querySelectorAll('[data-fav-journey]').forEach(b =>
+    b.addEventListener('click', () =>
+      runJourney(state.favJourneys[Number(b.dataset.favJourney)])));
+  box.querySelectorAll('[data-recent-journey]').forEach(b =>
+    b.addEventListener('click', () =>
+      runJourney(state.recents[Number(b.dataset.recentJourney)])));
+}
+function renderSavedPlacesSettings() {
+  const box = $('#saved-places-settings');
+  if (!box) return;
+  const sp = state.savedPlaces;
+  const row = (kind, label) =>
+    '<div class="reminder-item"><span>' + label + '：' +
+    (sp[kind] ? esc(sp[kind].name) : '未設定') + '</span>' +
+    (sp[kind]
+      ? '<button class="btn small" data-clear-place="' + kind + '">清除</button>'
+      : '') + '</div>';
+  box.innerHTML = row('home', '🏠 屋企') + row('work', '💼 公司');
+  box.querySelectorAll('[data-clear-place]').forEach(b =>
+    b.addEventListener('click', () => {
+      delete state.savedPlaces[b.dataset.clearPlace];
+      saveSettings();
+      renderSavedPlacesSettings();
+      renderSavedBox();
+    }));
+}
+function renderFavJourneys() {
+  const box = $('#fav-journeys');
+  if (!box) return;
+  if (!state.favJourneys.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="card"><h2 class="set-h">⭐ 常用行程</h2>' +
+    state.favJourneys.map((j, i) =>
+      '<div class="reminder-item"><span>' + esc(j.from.name) + ' → ' +
+      esc(j.to.name) + '</span><span>' +
+      '<button class="btn small" data-run-fav-journey="' + i + '">查搭法</button> ' +
+      '<button class="btn small" data-del-fav-journey="' + i + '">刪除</button>' +
+      '</span></div>').join('') + '</div>';
+  box.querySelectorAll('[data-run-fav-journey]').forEach(b =>
+    b.addEventListener('click', () => {
+      const j = state.favJourneys[Number(b.dataset.runFavJourney)];
+      switchTab('journey');
+      state.jFrom = j.from; state.jTo = j.to;
+      $('#j-from').value = j.from.name;
+      $('#j-to').value = j.to.name;
+      renderJourney();
+    }));
+  box.querySelectorAll('[data-del-fav-journey]').forEach(b =>
+    b.addEventListener('click', () => {
+      state.favJourneys.splice(Number(b.dataset.delFavJourney), 1);
+      saveSettings();
+      renderFavJourneys();
+      renderSavedBox();
+    }));
+}
+
+/* --- 附近 --- */
+function setCentre(centre, label, save) {
+  state.centre = centre;
+  if (save) store.set('manualCentre', JSON.stringify(centre));
+  $('#locate-status').textContent = label;
+  renderNearby(true);
+}
+async function renderNearby(fetchEtas) {
+  const box = $('#nearby-results');
+  if (!state.centre) {
+    box.innerHTML = '<div class="empty">㩒「偵測我嘅位置」，或者入地點／地區，<br>就會顯示附近所有路線同即時等候時間。</div>';
+    return;
+  }
+  const list = nearbyRoutes(state.centre.lat, state.centre.lng,
+    state.radius, state.modes.nearby);
+  state.nearbyList = list;
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">呢個範圍內冇站。試吓加大到 800 米，或者揀過第二個地點。</div>';
+    return;
+  }
+  const shown = list.slice(0, 40);
+  const etaOf = item => state.nearbyEta.get(item.route + ':' + item.stop);
+  const sorted = state.nearbySort === 'eta'
+    ? [...shown].sort((a, b) => {
+        const ea = etaOf(a), eb = etaOf(b);
+        const ma = ea && ea.length && ea[0].mins != null ? ea[0].mins : 999;
+        const mb = eb && eb.length && eb[0].mins != null ? eb[0].mins : 999;
+        return ma - mb || a.dist - b.dist;
+      })
+    : shown;
+  box.innerHTML =
+    '<p class="hint" style="margin:2px 2px 10px">' + esc(state.centre.label || '') +
+    ' · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
+    (list.length > shown.length ? '（顯示最近 ' + shown.length + ' 條）' : '') +
+    ' · 即時時間自動更新</p>' +
+    sorted.map(item => {
+      const r = item.route;
+      return '<div class="result-card" data-open-route="' + r +
+        '" data-board-pos="' + item.pos + '">' +
+        '<div class="rc-top">' + badgeHtml(r) +
+        '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
+        starHtml(r, item.stop) + '</div>' +
+        '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+        (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
+        ' · ' + esc(stopName(item.stop)) + '上車 · 步行約 ' +
+        Math.round(item.dist) + ' 米 ' +
+        '<a class="map-link" href="#" data-walk="' + item.stop + '">Google 地圖點行 ›</a>' +
+        ' <span class="open-hint">㩒入睇全線等車時間 ›</span></div>' +
+        '<div class="eta-row" data-eta-for="' + r + ':' + item.stop + '">' +
+        etaChipsHtml(etaOf(item) === undefined ? null : etaOf(item)) + '</div></div>';
+    }).join('');
+  box.querySelectorAll('[data-walk]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      openUrl(mapsWalkUrl(state.centre, Number(a.dataset.walk)));
+    });
+  });
+  if (!fetchEtas) return;
+  let pending = shown.length;
+  shown.forEach(async item => {
+    const etas = await fetchEta(item.route, item.stop, item.pos);
+    state.nearbyEta.set(item.route + ':' + item.stop, etas || []);
+    const el = box.querySelector('[data-eta-for="' + item.route + ':' + item.stop + '"]');
+    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (--pending === 0 && state.nearbySort === 'eta' && state.tab === 'nearby')
+      renderNearby(false);
+  });
+}
+
+/* --- 去邊度 --- */
+function freqText(leg) {
+  if (leg.exact) return '定時班次（估計）';
+  const lo = Math.round(leg.headwayLow), hi = Math.round(leg.headwayHigh);
+  return '每' + (hi > lo ? lo + '–' + hi : '約 ' + lo) + ' 分鐘一班';
+}
+function legHtml(leg, isFirst, timed, fareObj) {
+  const r = leg.route;
+  const clock = timed
+    ? '<br><span class="leg-clock">約 ' + clockText(leg.boardMs) + ' 上車 → 約 ' +
+      clockText(leg.alightMs) + ' 落車</span>'
+    : '';
+  const etaRow = timed
+    ? '<div class="eta-row"><span class="freq-chip">' + freqText(leg) +
+      '</span><span class="eta-chip none">預計等車約 ' +
+      Math.round(leg.waitMin) + ' 分鐘</span>' +
+      (leg.fallback
+        ? '<span class="eta-rmk">呢條路線冇班次資料，用一般估計</span>' : '') +
+      (leg.festival
+        ? '<span class="eta-rmk">' + esc(leg.festival) + '</span>' : '') +
+      '</div>'
+    : '<div class="eta-row" data-j-eta="' + r + ':' + leg.boardStop + ':' +
+      leg.boardPos + '"><span class="eta-chip none">等車約 ' + leg.waitMin +
+      ' 分鐘（估計）</span></div>';
+  return '<div class="leg"><div class="leg-icon">' +
+    ['🚌', '🚌', '🚐', '🚇'][routeMode(r)] + '</div><div class="leg-body">' +
+    '<button type="button" class="leg-route" data-open-route="' + r +
+    '" data-board-pos="' + leg.boardPos +
+    '" data-alight-pos="' + leg.alightPos + '"' +
+    (timed ? ' data-timed="1"' : '') +
+    ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
+    badgeHtml(r) + ' <b>往 ' + esc(routeDest(r)) + '</b> ' +
+    '<span class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+    (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') + '</span>' +
+    '<span class="leg-route-hint">睇全線等車時間 ›</span></button><br>' +
+    esc(stopName(leg.boardStop)) + ' 上車 → ' + esc(stopName(leg.alightStop)) +
+    ' 落車（' + (leg.alightPos - leg.boardPos) + ' 個站，約 ' +
+    Math.round(leg.rideMin) + ' 分鐘）' +
+    (fareObj ? ' <span class="leg-fare">車費 ' + fareText(fareObj.fare) +
+      (fareObj.estimated ? '（估計）' : '') + '</span>'
+      : ' <span class="fare-unknown">車費資料暫缺</span>') +
+    clock + etaRow +
+    '</div></div>';
+}
+/* Festival strip: shows the notice for now, or for the chosen
+   planning time when in 指定出發/到達 mode. Hidden outside the
+   festival period (festivalBanner returns null). */
+function renderFestivalStrip(ms) {
+  const el = $('#festival-strip');
+  if (!el) return;
+  const text = festivalBanner(ms == null ? Date.now() : ms);
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+}
+function journeyTimedOpts() {
+  if (state.jTimeMode === 'now') return null;
+  const dateVal = $('#j-date').value, timeVal = $('#j-time').value;
+  if (!dateVal || !timeVal) return null;
+  const [y, mo, d] = dateVal.split('-').map(Number);
+  const [h, mi] = timeVal.split(':').map(Number);
+  if (!y || !mo || !d || isNaN(h) || isNaN(mi)) return null;
+  return {
+    mode: state.jTimeMode,
+    atMs: new Date(y, mo - 1, d, h, mi).getTime()
+  };
+}
+function journeyWhenText(ms) {
+  const d = new Date(ms);
+  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+  const holiday = isHolidayDate(d) ? '，公眾假期' : '';
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日（星期' + week +
+    holiday + '）' + clockText(ms);
+}
+async function renderJourney() {
+  const status = $('#j-status'), box = $('#j-results');
+  status.textContent = '搵緊地點…';
+  const [fromRes, toRes] = await Promise.all([
+    resolveField($('#j-from'), state.jFrom),
+    resolveField($('#j-to'), state.jTo)
+  ]);
+  if (fromRes.choices) {
+    status.textContent = '起點「' + fromRes.query + '」有幾個相似地點，請㩒一個：';
+    renderSuggestBox($('#j-from'), $('#j-from-suggest'), fromRes.choices, h => {
+      state.jFrom = h; renderJourney();
+    });
+    $('#j-from').scrollIntoView({ block: 'center' });
+    return;
+  }
+  if (toRes.choices) {
+    if (fromRes.place) state.jFrom = fromRes.place;
+    status.textContent = '目的地「' + toRes.query + '」有幾個相似地點，請㩒一個：';
+    renderSuggestBox($('#j-to'), $('#j-to-suggest'), toRes.choices, h => {
+      state.jTo = h; renderJourney();
+    });
+    $('#j-to').scrollIntoView({ block: 'center' });
+    return;
+  }
+  if (!fromRes.place) { status.textContent = notFoundText(fromRes, '起點'); return; }
+  if (!toRes.place) {
+    state.jFrom = fromRes.place;
+    status.textContent = notFoundText(toRes, '目的地');
+    return;
+  }
+  const from = fromRes.place, to = toRes.place;
+  state.jFrom = from; state.jTo = to;
+  $('#j-from').value = from.name; $('#j-to').value = to.name;
+  const timed = journeyTimedOpts();
+  if (state.jTimeMode !== 'now' && !timed) {
+    status.textContent = '請揀日期同時間（今日起計 7 日內）。';
+    return;
+  }
+  renderFestivalStrip(timed ? timed.atMs : Date.now());
+  state.jSearched = true;
+  status.textContent = '計緊搭法…';
+  await new Promise(r => setTimeout(r, 30));
+  const options = planJourney(from, to, state.modes.journey,
+    timed ? { timed, maxResults: 30 } : { maxResults: 30 });
+  if (!options.length) {
+    status.textContent = '';
+    box.innerHTML = '<div class="empty">' +
+      (timed
+        ? '呢個時間搵唔到直達或者轉一次車嘅搭法，<br>可能已經收車或者未開車。試吓改第二個時間，'
+        : '搵唔到直達或者轉一次車嘅搭法。<br>試吓揀近啲嘅站名做起點／目的地，') +
+      '或者用 Google 地圖睇。<br><br>' +
+      '<button class="btn primary" id="j-gmaps">用 Google 地圖睇路線</button></div>';
+    $('#j-gmaps').addEventListener('click', () => openUrl(mapsTransitUrl(from, to)));
+    return;
+  }
+  if (timed) {
+    const when = journeyWhenText(timed.atMs);
+    status.textContent = from.name + ' → ' + to.name + '（' + (timed.mode === 'arrive'
+        ? '指定 ' + when + ' 前到達'
+        : '指定 ' + when + ' 出發') +
+      '；按班次頻率估計，唔係確實開車時間）';
+  } else {
+    status.textContent = from.name + ' → ' + to.name +
+      '（時間係估計，等車時間會更新做即時）';
+  }
+  state.jOptions = options;
+  state.jFromPlace = from; state.jToPlace = to; state.jTimed = timed;
+  state.recents = addRecent(state.recents,
+    { from: { name: from.name, lat: from.lat, lng: from.lng },
+      to: { name: to.name, lat: to.lat, lng: to.lng } });
+  saveSettings();
+  renderSavedBox();
+  renderJourneyResults();
+}
+
+function fareLineHtml(option) {
+  const f = option._fare || (option._fare = optionFare(option, state.fareType));
+  const typeName = (FARE_TYPES.find(t => t.key === state.fareType) || {}).name;
+  if (!f.known) {
+    const knownPart = f.legs.filter(Boolean)
+      .map(l => fareText(l.fare)).join(' + ');
+    return '<div class="fare-line">💰 車費（' + esc(typeName) + '）：' +
+      '<span class="fare-unknown">車費資料暫缺' +
+      (knownPart ? '（已知部分 ' + knownPart + '）' : '') +
+      '</span></div>';
+  }
+  const parts = f.legs.map(l => fareText(l.fare)).join(' + ');
+  return '<div class="fare-line">💰 車費（' + esc(typeName) + '）：' +
+    (f.legs.length > 1 ? parts + ' ' : '') +
+    (f.discount
+      ? '− 轉乘優惠 ' + fareText(f.discount.discount) + '（' +
+        esc(f.discount.note) + '）' : '') +
+    ' = <span class="fare-total">' + fareText(f.total) + '</span></div>';
+}
+function disruptionHtml(option) {
+  const d = option._disruption ||
+    (option._disruption = optionDisruption(option, state.disruptions));
+  option.disruptionSeverity = d.severity;
+  if (!d.items.length) return '';
+  const severe = d.severity >= 2;
+  return '<details class="disruption-box' + (severe ? '' : ' amber') + '">' +
+    '<summary>' + (severe ? '⛔ 受事故影響' : '⚠️ 服務提示') +
+    '（' + d.items.length + ' 則，㩒嚟睇）</summary>' +
+    d.items.map(x =>
+      '<p><b>' + esc(x.title) + '</b>' +
+      (x.detail ? '<br>' + esc(x.detail) : '') +
+      '<br><span class="traffic-note">資料：' + esc(x.source) +
+      (x.at ? ' · ' + esc(x.at) : '') + '</span></p>').join('') +
+    '</details>';
+}
+function renderJourneyResults() {
+  const box = $('#j-results');
+  const options = state.jOptions;
+  if (!options || !options.length) return;
+  const from = state.jFromPlace, to = state.jToPlace, timed = state.jTimed;
+  options.forEach(o => {
+    o._fare = optionFare(o, state.fareType);
+    o._disruption = optionDisruption(o, state.disruptions);
+    o.disruptionSeverity = o._disruption.severity;
+  });
+  const sorted = sortOptions(options, state.sortMode, state.fareType)
+    .slice(0, 12);
+  state.jShown = sorted;
+  const sortName = (SORT_MODES.find(m => m.key === state.sortMode) || {}).name;
+  box.innerHTML =
+    '<p class="hint" style="margin:2px 2px 10px">按「' + esc(sortName) +
+    '」排序，顯示 ' + sorted.length + ' 個搭法' +
+    (state.sortMode === 'cheap'
+      ? '；車費資料暫缺嘅搭法會排最後，唔會當 $0' : '') +
+    (state.sortMode === 'access'
+      ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
+    '</p>' +
+    sorted.map((o, idx) =>
+    '<div class="result-card static">' +
+    '<div class="j-total"><span>' +
+    (o.legs.length === 1 ? '直達' : '轉一次車') +
+    ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
+    (timed && timed.mode === 'arrive'
+      ? '<br>最遲約 ' + clockText(o.departMs) + ' 出發 · 約 ' +
+        clockText(o.arrivalMs) + ' 到達'
+      : timed
+        ? '<br>約 ' + clockText(o.arrivalMs) + ' 到達'
+        : '') +
+    '</span>' +
+    '<span class="mins">約 ' + Math.round(o.total) + ' 分鐘</span></div>' +
+    fareLineHtml(o) +
+    (state.sortMode === 'access'
+      ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
+      : '') +
+    disruptionHtml(o) +
+    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">步行約 ' +
+    Math.round(o.walk1) + ' 米去 ' + esc(stopName(o.legs[0].boardStop)) + '</div></div>' +
+    legHtml(o.legs[0], true, timed, o._fare.legs[0]) +
+    (o.legs.length > 1
+      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">落車步行約 ' +
+        Math.round(o.transferWalk) + ' 米去 ' + esc(stopName(o.legs[1].boardStop)) +
+        ' 轉車</div></div>' + legHtml(o.legs[1], false, timed, o._fare.legs[1])
+      : '') +
+    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">落車步行約 ' +
+    Math.round(o.walk2) + ' 米到 ' + esc(to.name) + '</div></div>' +
+    '<div class="traffic-box" data-traffic="' + idx + '">' +
+    '<span class="traffic-loading">🚗 攞緊路面交通…</span></div>' +
+    '<div class="action-row">' +
+    '<button class="btn small" data-opt-map="' + idx + '">🗺 地圖睇路線</button>' +
+    '<button class="btn small" data-opt-leave="' + idx + '">🔔 出門提醒</button>' +
+    o.legs.map((leg, li) =>
+      '<button class="btn small" data-opt-getoff="' + idx + ':' + li +
+      '">🔔 ' + esc(routeCode(leg.route)) + ' 落車提醒</button>').join('') +
+    '<button class="btn small" data-opt-favjourney="' + idx + '">⭐ 收藏行程</button>' +
+    '<a class="map-link" href="#" data-j-map="' + idx +
+    '" style="align-self:center">Google 地圖睇成程 ›</a></div>' +
+    '<p class="hint" data-opt-note="' + idx + '"></p></div>'
+  ).join('');
+  const note = (idx, text) => {
+    const el = box.querySelector('[data-opt-note="' + idx + '"]');
+    if (el) el.textContent = text;
+  };
+  box.querySelectorAll('[data-j-map]').forEach(a =>
+    a.addEventListener('click', e => {
+      e.preventDefault(); openUrl(mapsTransitUrl(from, to));
+    }));
+  box.querySelectorAll('[data-opt-map]').forEach(b =>
+    b.addEventListener('click', () =>
+      openJourneyMap(sorted[Number(b.dataset.optMap)], from, to)));
+  box.querySelectorAll('[data-opt-favjourney]').forEach(b =>
+    b.addEventListener('click', () => {
+      const entry = {
+        from: { name: from.name, lat: from.lat, lng: from.lng },
+        to: { name: to.name, lat: to.lat, lng: to.lng }
+      };
+      const before = state.favJourneys.length;
+      state.favJourneys = toggleFavJourney(state.favJourneys, entry);
+      saveSettings();
+      renderSavedBox();
+      note(Number(b.dataset.optFavjourney),
+        state.favJourneys.length > before
+          ? '已收藏呢個行程，喺上面「常用行程」或者「收藏」分頁一㩒就查到。'
+          : '已取消收藏呢個行程。');
+    }));
+  box.querySelectorAll('[data-opt-leave]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const idx = Number(b.dataset.optLeave);
+      const o = sorted[idx];
+      let departMs;
+      if (timed) {
+        departMs = o.departMs;
+      } else {
+        // Now-mode: next bus at boarding stop minus walk to stop.
+        const leg = o.legs[0];
+        const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+        const mins = etas && etas.length && etas[0].mins != null
+          ? etas[0].mins : leg.waitMin;
+        departMs = Date.now() + mins * 60000 -
+          walkMinutes(o.walk1) * 60000;
+      }
+      const at = leaveReminderAt(departMs, state.leadMin, Date.now());
+      if (!at) {
+        note(idx, '就快要出門喇（預計 ' + clockText(departMs) +
+          ' 出發），嚟唔切提早 ' + state.leadMin + ' 分鐘提醒。');
+        return;
+      }
+      const res = await scheduleReminder(
+        'leave-' + Date.now(), at,
+        '🔔 出門喇：' + from.name + ' → ' + to.name,
+        '預計 ' + clockText(departMs) + ' 出發，搭 ' +
+        o.legs.map(l => routeCode(l.route)).join(' 轉 ') +
+        '，全程約 ' + Math.round(o.total) + ' 分鐘。');
+      note(idx, reminderResultText(res, at, '出門'));
+    }));
+  box.querySelectorAll('[data-opt-getoff]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const [idx, li] = b.dataset.optGetoff.split(':').map(Number);
+      const leg = sorted[idx].legs[li];
+      const stops = routeStops(leg.route);
+      const prevPos = leg.alightPos - 1;
+      await ensureNotifPermission(); // best-effort on web
+      const loc = await requestLocation();
+      if (!loc || loc.lat == null) {
+        note(idx, '未俾位置權限或者偵測唔到位置，開唔到落車提醒。');
+        return;
+      }
+      if (!bridge || !bridge.startGetOff) {
+        startWebGetOff(leg, idx, note);
+        return;
+      }
+      const payload = {
+        lat: stopLat(leg.alightStop), lng: stopLng(leg.alightStop),
+        name: stopName(leg.alightStop),
+        route: routeCode(leg.route) + ' 往' + routeDest(leg.route)
+      };
+      if (prevPos > leg.boardPos && stopLat(stops[prevPos]) != null) {
+        payload.prevLat = stopLat(stops[prevPos]);
+        payload.prevLng = stopLng(stops[prevPos]);
+        payload.prevName = stopName(stops[prevPos]);
+      }
+      const res = bridge.startGetOff(JSON.stringify(payload));
+      note(idx, res === 'started'
+        ? '落車提醒已開啟：就到「' + stopName(leg.alightStop) +
+          '」會震機通知你。通知欄可以隨時停止；位置只會喺提醒期間使用。'
+        : '開唔到落車提醒，請再試。');
+    }));
+  updateJourneyTraffic(sorted, timed);
+  if (timed) return;
+  sorted.slice(0, 8).forEach(o => {
+    o.legs.forEach(async leg => {
+      const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+      const el = box.querySelector('[data-j-eta="' + leg.route + ':' +
+        leg.boardStop + ':' + leg.boardPos + '"]');
+      if (el && etas && etas.length && etas[0].mins != null)
+        el.innerHTML = '<span class="eta-chip' + (etas[0].mins <= 3 ? ' soon' : '') +
+          '">下一班 ' + (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
+          '</span>' + (etas[1] && etas[1].mins != null
+            ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
+      else if (el)
+        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，等車約 ' +
+          leg.waitMin + ' 分鐘（估計）</span>';
+    });
+  });
+}
+
+
+/* Web get-off alert: watchPosition while page stays open. */
+let webGetOffWatch = null;
+function startWebGetOff(leg, idx, note) {
+  if (!navigator.geolocation) {
+    note(idx, '呢個瀏覽器唔支援定位，開唔到落車提醒。');
+    return;
+  }
+  if (webGetOffWatch != null) {
+    navigator.geolocation.clearWatch(webGetOffWatch);
+    webGetOffWatch = null;
+  }
+  const aLat = stopLat(leg.alightStop), aLng = stopLng(leg.alightStop);
+  const name = stopName(leg.alightStop);
+  let fired = false;
+  webGetOffWatch = navigator.geolocation.watchPosition(p => {
+    if (fired) return;
+    const d = haversine(p.coords.latitude, p.coords.longitude, aLat, aLng);
+    if (d <= 700) {
+      fired = true;
+      navigator.geolocation.clearWatch(webGetOffWatch);
+      webGetOffWatch = null;
+      fireWebReminder({ id: 'getoff-' + Date.now(), at: Date.now(),
+        title: '🔔 就到喇，準備落車：' + name,
+        body: routeCode(leg.route) + ' 往' + routeDest(leg.route) +
+          '，距離落車站約 ' + Math.round(d) + ' 米。' });
+    }
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  note(idx, '落車提醒已開啟（網站版）：保持呢個頁面開住，就到「' + name +
+    '」約 700 米內會震機提示你。閂咗頁面或者鎖屏太耐可能會停，唔好完全依賴；位置只會喺提醒期間使用，唔會儲存。');
+}
+
+/* --- 路面交通（運輸署即時數據） --- */
+const TRAFFIC_LABEL = {
+  smooth: '🟢 暢順', slow: '🟡 緩慢', congested: '🔴 擠塞',
+  nodata: '⚪ 暫時冇車速資料', mtr: '🚇 港鐵不受路面交通影響'
+};
+async function loadTrafficData() {
+  if (state.traffic && Date.now() - state.trafficAt < 180000)
+    return state.traffic;
+  const [speedXml, jtiXml, newsXml] = await Promise.all([
+    httpGetText(TRAFFIC_URLS.speeds, 180000),
+    httpGetText(TRAFFIC_URLS.jti, 180000),
+    httpGetText(TRAFFIC_URLS.news, 180000)
+  ]);
+  if (!speedXml && !jtiXml && !newsXml) return null;
+  const speeds = parseSegmentSpeeds(speedXml);
+  state.traffic = {
+    speeds: speeds.speeds, speedAt: speeds.at,
+    jti: parseJourneyTimes(jtiXml),
+    incidents: parseTrafficNews(newsXml)
+  };
+  state.trafficAt = Date.now();
+  return state.traffic;
+}
+function trafficLegDetailHtml(leg, sum) {
+  const code = routeCode(leg.route);
+  if (sum.status === 'mtr')
+    return '<div class="traffic-leg"><b>' + esc(code) + '</b>：港鐵不受路面交通影響</div>';
+  let h = '<div class="traffic-leg"><b>' + esc(code) + ' 往 ' +
+    esc(routeDest(leg.route)) + '</b>：' + TRAFFIC_LABEL[sum.status];
+  if (sum.status === 'nodata') {
+    h += '（呢段路附近冇足夠主要幹道車速探測，唔代表暢順）';
+  } else {
+    h += '，主要幹道平均車速約 ' + Math.round(sum.avgSpeed) + ' 公里／小時' +
+      '（配對到約 ' + Math.round(sum.coverage * 100) + '% 路段）';
+    if (sum.slowest && sum.slowest.length)
+      h += '<br>最慢路段：' + sum.slowest.map(x =>
+        esc(x.name) + ' 約 ' + Math.round(x.speed) + ' 公里／小時').join('；');
+  }
+  (sum.tunnels || []).forEach(t => {
+    h += '<br>🚇 ' + esc(t.name) + '方向行車時間顯示：約 ' +
+      (t.min === t.max ? t.min : t.min + '–' + t.max) + ' 分鐘';
+  });
+  return h + '</div>';
+}
+function trafficOptionHtml(option, traffic, timed) {
+  const sum = summariseOptionTraffic(option, traffic);
+  const roadLegs = sum.legs.filter(l => l.status !== 'mtr');
+  let compact;
+  if (!roadLegs.length) {
+    compact = '🚗 路面交通：全程港鐵，不受路面交通影響';
+  } else if (sum.status === 'nodata') {
+    compact = '🚗 路面交通：⚪ 暫時冇呢段路嘅即時車速資料';
+  } else {
+    const slowest = roadLegs.flatMap(l => l.slowest || [])
+      .sort((a, b) => a.speed - b.speed)[0];
+    compact = '🚗 路面交通：' + TRAFFIC_LABEL[sum.status] +
+      (slowest && sum.status !== 'smooth'
+        ? '，最慢 ' + esc(slowest.name) + ' 約 ' +
+          Math.round(slowest.speed) + ' 公里／小時'
+        : slowest
+          ? '，最慢路段 ' + esc(slowest.name) + ' 約 ' +
+            Math.round(slowest.speed) + ' 公里／小時'
+          : '');
+  }
+  if (sum.incidents.length)
+    compact += ' · ⚠️ ' + sum.incidents.length + ' 宗相關交通消息';
+  const incHtml = sum.incidents.map(inc =>
+    '<div class="traffic-incident">⚠️ ' + esc(inc.heading || '交通消息') +
+    (inc.location ? '：' + esc(inc.location) : '') +
+    (inc.direction ? '（' + esc(inc.direction) + '）' : '') +
+    (inc.at ? ' · ' + esc(inc.at) + ' 公佈' : '') +
+    (inc.content ? '<br>' + esc(inc.content) : '') + '</div>').join('');
+  return '<div class="traffic-compact">' + compact + '</div>' +
+    '<details class="traffic-details"><summary>路段交通詳情</summary>' +
+    (timed
+      ? '<div class="traffic-note">以下係而家嘅路面情況，只供參考，' +
+        '唔係你所揀時間嘅預測。</div>'
+      : '') +
+    option.legs.map((leg, i) => trafficLegDetailHtml(leg, sum.legs[i])).join('') +
+    incHtml +
+    '<div class="traffic-note">資料：運輸署主要幹道車速／行車時間顯示／' +
+    '特別交通消息' + (traffic.speedAt ? '（車速 ' + traffic.speedAt + ' 更新）' : '') +
+    '。路段配對按車站位置估計，唔係巴士實際行車路線；' +
+    '冇探測器嘅街道唔包括。</div></details>';
+}
+async function updateJourneyTraffic(options, timed) {
+  state.jTrafficCtx = { options, timed: !!timed };
+  const traffic = await loadTrafficData();
+  const box = $('#j-results');
+  if (!box || !state.jTrafficCtx || state.jTrafficCtx.options !== options)
+    return;
+  options.forEach((o, idx) => {
+    const el = box.querySelector('[data-traffic="' + idx + '"]');
+    if (!el) return;
+    el.innerHTML = traffic
+      ? trafficOptionHtml(o, traffic, timed)
+      : '<span class="traffic-loading">🚗 暫時攞唔到路面交通資料</span>';
+  });
+  clearInterval(state.trafficTimer);
+  state.trafficTimer = setInterval(() => {
+    if (state.jSearched && state.jTrafficCtx)
+      updateJourneyTraffic(state.jTrafficCtx.options, state.jTrafficCtx.timed);
+  }, 180000);
+}
+async function updateDetailTraffic(routeIdx, boardPos, alightPos) {
+  const el = $('#detail-traffic');
+  if (!el) return;
+  if (routeMode(routeIdx) === 3) {
+    el.innerHTML = '🚗 路面交通：港鐵不受路面交通影響';
+    return;
+  }
+  const traffic = await loadTrafficData();
+  if (!el.isConnected || state.detailRoute !== routeIdx) return;
+  if (!traffic) {
+    el.innerHTML = '🚗 路面交通：暫時攞唔到資料';
+    return;
+  }
+  const stops = routeStops(routeIdx);
+  const leg = {
+    route: routeIdx,
+    boardStop: stops[boardPos != null ? boardPos : 0],
+    boardPos: boardPos != null ? boardPos : 0,
+    alightStop: stops[alightPos != null ? alightPos : stops.length - 1],
+    alightPos: alightPos != null ? alightPos : stops.length - 1
+  };
+  const sum = summariseLegTraffic(leg, traffic);
+  el.innerHTML = '🚗 而家路面交通：' + TRAFFIC_LABEL[sum.status] +
+    (sum.status !== 'nodata'
+      ? '，主要幹道平均車速約 ' + Math.round(sum.avgSpeed) + ' 公里／小時' +
+        ((sum.slowest || []).length
+          ? '；最慢 ' + sum.slowest.map(x => esc(x.name) + ' 約 ' +
+            Math.round(x.speed) + ' 公里／小時').join('；')
+          : '')
+      : '（附近冇足夠主要幹道車速探測，唔代表暢順）') +
+    (sum.incidents.length
+      ? '<br>⚠️ ' + sum.incidents.map(inc =>
+          esc(inc.heading || '交通消息') +
+          (inc.location ? '：' + esc(inc.location) : '')).join('；')
+      : '') +
+    '<br><span class="traffic-note">運輸署' +
+    (traffic.speedAt ? ' ' + traffic.speedAt + ' 更新' : '') +
+    '，路段配對為估計</span>';
+}
+
+/* --- 地圖模式 (Leaflet bundled; Lands Department basemap tiles) --- */
+const MAP_TILES = {
+  base: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
+  label: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
+  attribution: '© Map information from Lands Department'
+};
+const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1'];
+function legColour(leg) {
+  const mode = routeMode(leg.route);
+  return mode === 3 ? mtrLineColour(routeCode(leg.route)).bg
+    : MODE_COLOURS[mode];
+}
+function ensureMap() {
+  if (typeof L === 'undefined') return null;
+  if (!state.mapObj) {
+    state.mapObj = L.map('map', { zoomControl: true });
+    const base = L.tileLayer(MAP_TILES.base, {
+      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+    });
+    const label = L.tileLayer(MAP_TILES.label, {
+      minZoom: 10, maxZoom: 20, attribution: ''
+    });
+    let tileErrors = 0;
+    base.on('tileerror', () => {
+      if (++tileErrors === 4) {
+        $('#map-note').textContent =
+          '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示；' +
+          '有網絡嗰陣重新開地圖就會有底圖。';
+      }
+    });
+    base.addTo(state.mapObj);
+    label.addTo(state.mapObj);
+    const logo = L.control({ position: 'bottomleft' });
+    logo.onAdd = () => {
+      const div = L.DomUtil.create('div', 'landsd-logo');
+      div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
+        'style="height:36px;background:#fff;border-radius:4px;padding:2px">';
+      return div;
+    };
+    logo.addTo(state.mapObj);
+    state.mapLayer = L.layerGroup().addTo(state.mapObj);
+  }
+  return state.mapObj;
+}
+function openMapOverlay(title, note) {
+  $('#map-title').textContent = title;
+  $('#map-note').textContent = note || '';
+  $('#map-overlay').classList.remove('hidden');
+  const map = ensureMap();
+  if (map) {
+    state.mapLayer.clearLayers();
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+  return map;
+}
+function closeMap() {
+  $('#map-overlay').classList.add('hidden');
+}
+function stopMarker(stopIdx, opts) {
+  opts = opts || {};
+  const marker = L.circleMarker([stopLat(stopIdx), stopLng(stopIdx)], {
+    radius: opts.big ? 9 : 5,
+    color: opts.colour || '#0369a1',
+    weight: opts.big ? 3 : 2,
+    fillColor: opts.fill || '#ffffff',
+    fillOpacity: 1
+  });
+  marker.bindPopup('<b>' + esc(stopName(stopIdx)) + '</b>' +
+    (opts.label ? '<br>' + esc(opts.label) : '') +
+    '<br><span data-map-eta>㩒嚟載入等車時間…</span>');
+  if (opts.route != null) {
+    marker.on('popupopen', async e => {
+      const el = e.popup.getElement() &&
+        e.popup.getElement().querySelector('[data-map-eta]');
+      const etas = await fetchEta(opts.route, stopIdx, opts.pos);
+      if (el) el.innerHTML = etas && etas.length && etas[0].mins != null
+        ? esc(routeCode(opts.route)) + ' 下一班：' +
+          (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
+          (etas[1] && etas[1].mins != null
+            ? '；再下一班 ' + etas[1].mins + ' 分鐘' : '')
+        : '暫時冇即時班次';
+    });
+  }
+  return marker;
+}
+async function openJourneyMap(option, from, to) {
+  const map = openMapOverlay(from.name + ' → ' + to.name,
+    '路線線條按車站位置直線連接（近似，唔係實際行車路線）；' +
+    '紅／黃／綠粗線係即時路面交通路段（運輸署車速，配對為估計）；' +
+    '㩒車站睇等車時間。地圖：地政總署。');
+  if (!map) {
+    $('#map-note').textContent = '地圖元件載入唔到，請用 Google 地圖連結。';
+    return;
+  }
+  const layer = state.mapLayer;
+  const bounds = [];
+  const addPt = p => { bounds.push(p); return p; };
+  // origin / destination
+  L.circleMarker(addPt([from.lat, from.lng]), {
+    radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
+    fillOpacity: 1
+  }).bindPopup('<b>起點：' + esc(from.name) + '</b>').addTo(layer);
+  L.circleMarker(addPt([to.lat, to.lng]), {
+    radius: 8, color: '#b45309', weight: 3, fillColor: '#fde68a',
+    fillOpacity: 1
+  }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
+  // walking legs (dashed)
+  const firstBoard = option.legs[0].boardStop;
+  const lastLeg = option.legs[option.legs.length - 1];
+  L.polyline([[from.lat, from.lng],
+    [stopLat(firstBoard), stopLng(firstBoard)]],
+    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
+  L.polyline([[stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
+    [to.lat, to.lng]],
+    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
+  if (option.legs.length > 1) {
+    L.polyline([
+      [stopLat(option.legs[0].alightStop), stopLng(option.legs[0].alightStop)],
+      [stopLat(option.legs[1].boardStop), stopLng(option.legs[1].boardStop)]
+    ], { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
+  }
+  // ride legs
+  option.legs.forEach(leg => {
+    const stops = routeStops(leg.route);
+    const pts = [];
+    for (let pos = leg.boardPos; pos <= leg.alightPos; pos++) {
+      const s = stops[pos];
+      if (stopLat(s) == null) continue;
+      pts.push(addPt([stopLat(s), stopLng(s)]));
+      const isBoard = pos === leg.boardPos;
+      const isAlight = pos === leg.alightPos;
+      stopMarker(s, {
+        route: leg.route, pos,
+        big: isBoard || isAlight,
+        colour: legColour(leg),
+        fill: isBoard ? '#a7f3d0' : isAlight ? '#fde68a' : '#ffffff',
+        label: routeCode(leg.route) + ' 往' + routeDest(leg.route) +
+          (isBoard ? '（上車站）' : isAlight ? '（落車站）' : '')
+      }).addTo(layer);
+    }
+    if (pts.length > 1)
+      L.polyline(pts, { color: legColour(leg), weight: 5, opacity: 0.85 })
+        .addTo(layer);
+  });
+  if (bounds.length)
+    map.fitBounds(bounds, { padding: [36, 36] });
+  // live traffic segments overlay
+  const traffic = await loadTrafficData();
+  if (!traffic || $('#map-overlay').classList.contains('hidden')) return;
+  option.legs.forEach(leg => {
+    if (routeMode(leg.route) === 3) return;
+    const sum = summariseLegTraffic(leg, traffic);
+    (sum.segments || []).forEach(seg => {
+      const colour = seg.speed < 22 ? '#dc2626'
+        : seg.speed < 35 ? '#f59e0b' : '#16a34a';
+      L.polyline(seg.pts, { color: colour, weight: 8, opacity: 0.45 })
+        .bindPopup(esc(seg.street || '主要幹道') + '：平均車速約 ' +
+          Math.round(seg.speed) + ' 公里／小時（運輸署即時數據）')
+        .addTo(layer);
+    });
+  });
+}
+function openNearbyMap() {
+  if (!state.centre) {
+    $('#locate-status').textContent = '請先偵測位置或者入地點，先可以開地圖。';
+    return;
+  }
+  const map = openMapOverlay('附近車站',
+    '㩒車站睇路線同等車時間。地圖：地政總署。');
+  if (!map) return;
+  const layer = state.mapLayer;
+  L.circleMarker([state.centre.lat, state.centre.lng], {
+    radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
+    fillOpacity: 1
+  }).bindPopup('<b>' + esc(state.centre.label || '我嘅位置') + '</b>')
+    .addTo(layer);
+  L.circle([state.centre.lat, state.centre.lng], {
+    radius: state.radius, color: '#047857', weight: 1, fillOpacity: 0.05
+  }).addTo(layer);
+  const seen = new Set();
+  (state.nearbyList || []).slice(0, 60).forEach(item => {
+    if (seen.has(item.stop)) return;
+    seen.add(item.stop);
+    stopMarker(item.stop, {
+      route: item.route, pos: item.pos,
+      colour: legColour({ route: item.route }),
+      label: routeCode(item.route) + ' 往' + routeDest(item.route) +
+        ' · 步行約 ' + Math.round(item.dist) + ' 米'
+    }).addTo(layer);
+  });
+  map.setView([state.centre.lat, state.centre.lng],
+    state.radius <= 300 ? 17 : state.radius <= 500 ? 16 : 15);
+}
+
+/* --- 查路線 --- */
+function renderRouteSearch() {
+  const q = $('#route-q').value;
+  const box = $('#route-results');
+  if (!q.trim()) {
+    box.innerHTML = '<div class="empty">入路線編號（例：1A、720、44、港島綫站名）<br>或者總站名搜尋。</div>';
+    return;
+  }
+  const results = searchRoutes(q, state.modes.routes, 80);
+  if (!results.length) {
+    box.innerHTML = '<div class="empty">搵唔到相關路線，試吓入少啲字。</div>';
+    return;
+  }
+  box.innerHTML = results.map(r =>
+    '<div class="result-card" data-open-route="' + r + '">' +
+    '<div class="rc-top">' + badgeHtml(r) +
+    '<div class="rc-dest">' + esc(routeOrig(r)) + ' → ' + esc(routeDest(r)) + '</div></div>' +
+    '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+    (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
+    ' · ' + routeStops(r).length + ' 個站</div></div>'
+  ).join('');
+}
+
+/* --- 路線詳情 --- */
+function findReverse(routeIdx) {
+  const mode = routeMode(routeIdx), code = routeCode(routeIdx);
+  const param = routeEtaParam(routeIdx);
+  for (let r = 0; r < DATA.routes.length; r++) {
+    if (r === routeIdx || routeMode(r) !== mode || routeCode(r) !== code) continue;
+    const p = routeEtaParam(r);
+    if (mode === 0 && p[0] !== param[0] && p.slice(1) === param.slice(1)) return r;
+    if (mode === 1 && p !== param) return r;
+    if (mode === 2 && p.split('/')[0] === param.split('/')[0] && p !== param) return r;
+    if (mode === 3 && p.split('/')[0] === param.split('/')[0] && p !== param &&
+        routeOrig(r) === routeDest(routeIdx)) return r;
+  }
+  // MTR branches: any opposite-direction same line
+  if (mode === 3) {
+    for (let r = 0; r < DATA.routes.length; r++) {
+      if (r !== routeIdx && routeMode(r) === 3 && routeCode(r) === code &&
+          routeEtaParam(r) !== param) return r;
+    }
+  }
+  return -1;
+}
+async function loadDetailEtas(routeIdx) {
+  const stops = routeStops(routeIdx);
+  stops.forEach(async (stopIdx, pos) => {
+    const etas = await fetchEta(routeIdx, stopIdx, pos);
+    if (state.detailRoute !== routeIdx) return;
+    const el = document.querySelector('[data-detail-eta="' + pos + '"]');
+    if (el) el.innerHTML = etaChipsHtml(etas || []);
+  });
+}
+function detailFareHtml(routeIdx, boardPos) {
+  const stops = routeStops(routeIdx);
+  const leg = {
+    route: routeIdx,
+    boardStop: stops[boardPos != null ? boardPos : 0],
+    boardPos: boardPos != null ? boardPos : 0,
+    alightStop: stops[stops.length - 1],
+    alightPos: stops.length - 1
+  };
+  const f = legFare(leg, state.fareType);
+  const typeName = (FARE_TYPES.find(t => t.key === state.fareType) || {}).name;
+  return '<div class="card fare-line" style="margin-bottom:12px">💰 車費（' +
+    esc(typeName) + '）：' +
+    (f ? '<span class="fare-total">' + fareText(f.total != null ? f.total : f.fare) +
+        '</span>（由' + (boardPos != null ? '上車站' : '總站') +
+        '搭到總站，' + esc(f.source) + '）'
+      : '<span class="fare-unknown">車費資料暫缺</span>') +
+    '</div>';
+}
+function detailDisruptionHtml(routeIdx) {
+  const stops = routeStops(routeIdx);
+  const leg = { route: routeIdx, boardStop: stops[0], boardPos: 0,
+    alightStop: stops[stops.length - 1], alightPos: stops.length - 1 };
+  const d = optionDisruption({ legs: [leg] }, state.disruptions);
+  if (!d.items.length) return '';
+  return '<div class="card" style="padding:0;border:none;box-shadow:none">' +
+    disruptionHtml({ legs: [leg], _disruption: d }) + '</div>';
+}
+function openDetail(routeIdx, opts) {
+  opts = opts || {};
+  const stops = routeStops(routeIdx);
+  const boardPos = (opts.boardPos != null && stops[opts.boardPos] != null)
+    ? opts.boardPos : null;
+  const alightPos = (opts.alightPos != null && stops[opts.alightPos] != null)
+    ? opts.alightPos : null;
+  // Remember where the user was (e.g. journey results) so back returns
+  // there untouched; opening the reverse direction keeps that anchor.
+  if (state.detailRoute == null) state.detailReturnScroll = window.scrollY || 0;
+  state.detailRoute = routeIdx;
+  state.detailOpts = { boardPos, alightPos };
+  const reverse = findReverse(routeIdx);
+  const bar = document.querySelector('.overlay-bar');
+  if (bar) bar.style.borderBottom = routeMode(routeIdx) === 3
+    ? '5px solid ' + mtrLineColour(routeCode(routeIdx)).bg : '';
+  $('#detail-title').innerHTML = badgeHtml(routeIdx) + ' ' +
+    esc(routeOrig(routeIdx)) + ' → ' + esc(routeDest(routeIdx));
+  const journeyNote = (boardPos != null
+    ? ' · 你喺「' + esc(stopName(stops[boardPos])) + '」上車' +
+      (alightPos != null
+        ? '，「' + esc(stopName(stops[alightPos])) + '」落車' : '')
+    : '') +
+    (opts.timedNote
+      ? ' · 下面係而家即時等車時間，唔係你揀嗰個時間嘅班次' : '');
+  $('#detail-body').innerHTML =
+    '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+    '<span class="rc-sub" style="margin:0">' + MODE_NAMES[routeMode(routeIdx)] +
+    (routeExtra(routeIdx) ? ' · ' + esc(routeExtra(routeIdx)) : '') +
+    ' · 每個站下面係即時等候時間，30 秒自動更新' + journeyNote + '</span>' +
+    (reverse >= 0 ? '<button class="btn small" id="btn-reverse">⇅ 回程</button>' : '') +
+    '</div>' +
+    detailFareHtml(routeIdx, boardPos) +
+    detailDisruptionHtml(routeIdx) +
+    '<div class="card traffic-detail-card" id="detail-traffic">' +
+    '🚗 攞緊路面交通…</div>' +
+    stops.map((stopIdx, pos) => {
+      const isBoard = pos === boardPos, isAlight = pos === alightPos;
+      return '<div class="stop-row' +
+        (isBoard ? ' highlight-board' : '') +
+        (isAlight ? ' highlight-alight' : '') +
+        '" data-stop-pos="' + pos + '"><div class="stop-head">' +
+        '<span class="stop-seq"' +
+        badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
+        (pos + 1) + '</span>' +
+        '<span class="stop-name">' + esc(stopName(stopIdx)) +
+        (isBoard ? '<span class="stop-tag board">上車站</span>' : '') +
+        (isAlight ? '<span class="stop-tag alight">落車站</span>' : '') +
+        '</span>' +
+        (stopLat(stopIdx) != null
+          ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">地圖 ›</a>' : '') +
+        starHtml(routeIdx, stopIdx) + '</div>' +
+        '<div class="eta-row" data-detail-eta="' + pos + '">' +
+        etaChipsHtml(null) + '</div></div>';
+    }).join('');
+  const overlay = $('#route-detail');
+  overlay.classList.remove('hidden');
+  const revBtn = $('#btn-reverse');
+  if (revBtn) revBtn.addEventListener('click', () => openDetail(reverse));
+  $$('#detail-body [data-stop-map]').forEach(a =>
+    a.addEventListener('click', e => {
+      e.preventDefault(); openUrl(mapsStopUrl(Number(a.dataset.stopMap)));
+    }));
+  if (boardPos != null) {
+    // Jump straight to the boarding stop so its waiting time is visible.
+    requestAnimationFrame(() => {
+      const row = overlay.querySelector('[data-stop-pos="' + boardPos + '"]');
+      if (row) row.scrollIntoView({ block: 'center' });
+      else overlay.scrollTop = 0;
+    });
+  } else {
+    overlay.scrollTop = 0;
+  }
+  loadDetailEtas(routeIdx);
+  updateDetailTraffic(routeIdx, boardPos, alightPos);
+  clearInterval(state.detailTimer);
+  state.detailTimer = setInterval(() => {
+    if (state.detailRoute === routeIdx) loadDetailEtas(routeIdx);
+  }, 30000);
+}
+function closeDetail() {
+  state.detailRoute = null;
+  state.detailOpts = null;
+  clearInterval(state.detailTimer);
+  $('#route-detail').classList.add('hidden');
+  // Journey/nearby/favourites DOM was never rebuilt, so results are
+  // intact; just restore the scroll position the user left from.
+  window.scrollTo(0, state.detailReturnScroll || 0);
+}
+
+/* --- 收藏 --- */
+async function renderFavs() {
+  const box = $('#fav-results');
+  if (!state.favs.length) {
+    box.innerHTML = '<div class="empty">未有收藏。<br>喺「附近」或者路線詳情㩒 ☆，<br>就可以收藏常用路線同車站。</div>';
+    return;
+  }
+  box.innerHTML = state.favs.map((f, i) => {
+    const resolved = favKeyIndex.get(f.key);
+    return '<div class="result-card"' +
+      (resolved ? ' data-open-route="' + resolved[0] +
+        '" data-board-pos="' + resolved[1] + '"' : '') + '>' +
+      '<div class="rc-top"><span class="badge ' + MODE_KEYS[f.mode] + '"' +
+      badgeStyleFor(f.mode, f.code) + '>' +
+      esc(f.code) + '</span><div class="rc-dest">往 ' + esc(f.dest) + '</div>' +
+      '<button class="star on" data-unfav="' + i + '" aria-label="取消收藏">★</button></div>' +
+      '<div class="rc-sub">' + MODE_NAMES[f.mode] + ' · ' + esc(f.stopName) + '上車' +
+      ' <span class="open-hint">㩒入睇全線等車時間 ›</span></div>' +
+      '<div class="eta-row" data-fav-eta="' + i + '">' + etaChipsHtml(null) + '</div>' +
+      (resolved
+        ? '<div class="action-row">' +
+          '<button class="btn small" data-fav-leave="' + i + '">🔔 車到前 ' +
+          state.leadMin + ' 分鐘提醒我</button>' +
+          '<button class="btn small" data-fav-last="' + i + '">🌙 尾班車提醒</button>' +
+          '</div><p class="hint" data-fav-note="' + i + '"></p>'
+        : '') +
+      '</div>';
+  }).join('');
+  box.querySelectorAll('[data-unfav]').forEach(btn =>
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      state.favs.splice(Number(btn.dataset.unfav), 1);
+      saveFavs(); renderFavs();
+    }));
+  const favNote = (i, text) => {
+    const el = box.querySelector('[data-fav-note="' + i + '"]');
+    if (el) el.textContent = text;
+  };
+  box.querySelectorAll('[data-fav-leave]').forEach(btn =>
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      const i = Number(btn.dataset.favLeave);
+      const f = state.favs[i];
+      const resolved = favKeyIndex.get(f.key);
+      if (!resolved) return;
+      const [r, pos] = resolved;
+      const etas = await fetchEta(r, routeStops(r)[pos], pos);
+      const mins = etas && etas.length ? etas[0].mins : null;
+      if (mins == null) {
+        favNote(i, '而家冇即時班次，設定唔到提醒。');
+        return;
+      }
+      // Pick the first bus that still leaves room for the lead time.
+      const target = etas.find(x => x.mins != null &&
+        favReminderAt(Date.now(), x.mins, state.leadMin));
+      if (!target) {
+        favNote(i, '下一班 ' + mins + ' 分鐘就到，嚟唔切提早 ' +
+          state.leadMin + ' 分鐘提醒；可以去「設定」改短提醒時間。');
+        return;
+      }
+      const at = favReminderAt(Date.now(), target.mins, state.leadMin);
+      const res = await scheduleReminder('fav-' + f.key, at,
+        '🔔 ' + f.code + ' 往' + f.dest + '就快到',
+        f.stopName + '：下一班約 ' + state.leadMin +
+        ' 分鐘後到站，準備出門。');
+      favNote(i, reminderResultText(res, at, '出門'));
+    }));
+  box.querySelectorAll('[data-fav-last]').forEach(btn =>
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      const i = Number(btn.dataset.favLast);
+      const f = state.favs[i];
+      const resolved = favKeyIndex.get(f.key);
+      if (!resolved) return;
+      const [r, pos] = resolved;
+      const last = lastDeparture(r, pos, Date.now());
+      if (!last) {
+        favNote(i, '呢條路線冇班次頻率資料，估唔到尾班車時間，唔會亂提醒。');
+        return;
+      }
+      const at = leaveReminderAt(last, 30, Date.now());
+      if (!at) {
+        favNote(i, '今晚尾班車約 ' + clockText(last) +
+          '（按班次頻率估計），已經過咗或者就快開出。');
+        return;
+      }
+      const res = await scheduleReminder('last-' + f.key, at,
+        '🌙 ' + f.code + ' 往' + f.dest + '尾班車警告',
+        f.stopName + '：今晚尾班車約 ' + clockText(last) +
+        ' 開出（按班次頻率估計，唔係確實時間），唔好錯過。');
+      favNote(i, reminderResultText(res, at, '尾班車') +
+        '尾班車約 ' + clockText(last) + '（估計）。');
+    }));
+  state.favs.forEach(async (f, i) => {
+    const resolved = favKeyIndex.get(f.key);
+    const el = box.querySelector('[data-fav-eta="' + i + '"]');
+    if (!resolved) {
+      if (el) el.innerHTML = '<span class="eta-chip none">路線資料已更新，搵唔返呢個收藏</span>';
+      return;
+    }
+    const [r, pos] = resolved;
+    const etas = await fetchEta(r, routeStops(r)[pos], pos);
+    if (el) el.innerHTML = etaChipsHtml(etas || []);
+  });
+}
+
+/* --- 天氣 --- */
+const HKO = t => 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=' +
+  t + '&lang=tc';
+async function loadWeather() {
+  const [rhr, warnsum, warnInfo, flw, fnd] = await Promise.all([
+    httpGetJson(HKO('rhrread'), 600000), httpGetJson(HKO('warnsum'), 600000),
+    httpGetJson(HKO('warningInfo'), 600000), httpGetJson(HKO('flw'), 600000),
+    httpGetJson(HKO('fnd'), 600000)
+  ]);
+  if (!rhr && !warnsum) {
+    $('.wx-main').textContent = '🌤 天氣資料暫時攞唔到，㩒詳情再試';
+    return;
+  }
+  const w = parseWeather(rhr, warnsum, warnInfo, flw, fnd);
+  state.weather = w;
+  const warnHtml = w.warnings.map(x =>
+    '<span class="wx-warn">' + esc(x.name) + '</span>').join('');
+  $('.wx-main').innerHTML =
+    esc(w.conditions || '🌤️') + ' ' +
+    (w.temp != null ? '<b>' + w.temp + '°C</b>' : '') +
+    (w.tempMin != null ? '（全港 ' + w.tempMin + '–' + w.tempMax + '°C）' : '') +
+    (w.humidity != null ? ' · 濕度 ' + w.humidity + '%' : '') +
+    (w.uv != null ? ' · 紫外線 ' + w.uv : '') +
+    (w.rainMax > 0 ? ' · 過去一小時雨量最高 ' + w.rainMax + ' 毫米' : '') +
+    warnHtml;
+  const detail = $('#weather-detail');
+  detail.innerHTML =
+    (w.warnings.length
+      ? '<h3>⚠️ 生效中警告</h3>' + w.warnings.map(x =>
+          '<p><span class="wx-warn">' + esc(x.name) + '</span></p>').join('') +
+        (w.warningDetails || []).map(d =>
+          '<p>' + esc(d).replace(/\n/g, '<br>') + '</p>').join('')
+      : '<h3>⚠️ 天氣警告</h3><p>現時冇警告生效。</p>') +
+    (w.forecastDesc ? '<h3>本港預測</h3><p>' + esc(w.forecastDesc) + '</p>' : '') +
+    (w.outlook ? '<h3>展望</h3><p>' + esc(w.outlook) + '</p>' : '') +
+    (w.general ? '<h3>天氣概況</h3><p>' + esc(w.general) + '</p>' : '') +
+    (w.districts.length
+      ? '<h3>過去一小時各區雨量（毫米）</h3><div class="wx-grid">' +
+        w.districts.map(d => '<div class="wx-cell">' + esc(d.place) +
+          '<b>' + d.max + '</b></div>').join('') + '</div>' : '') +
+    (w.stations.length
+      ? '<h3>各地氣溫</h3><div class="wx-grid">' +
+        w.stations.map(s => '<div class="wx-cell">' + esc(s.place) +
+          '<b>' + s.value + '°C</b></div>').join('') + '</div>' : '') +
+    (w.forecast9.length
+      ? '<h3>九天天氣預報</h3>' + w.forecast9.map(d => {
+          const dt = String(d.date || '');
+          const label = dt.length === 8
+            ? Number(dt.slice(4, 6)) + '月' + Number(dt.slice(6, 8)) + '日' : dt;
+          return '<div class="fnd-row"><span>' + label + ' ' + esc(d.week || '') +
+            '</span><span>' + esc(d.weather || '') + '</span><b>' +
+            d.min + '–' + d.max + '°C</b></div>';
+        }).join('') : '') +
+    '<p class="hint">資料：香港天文台' +
+    (w.updateTime ? ' · 更新 ' + esc(w.updateTime.replace('T', ' ').slice(0, 16)) : '') +
+    ' · 每 10 分鐘自動更新</p>';
+}
+
+/* --- 服務受阻即時提示 ---
+   Sources (real feeds only):
+   - MTR next-train API isdelay flag per line (rt.data.gov.hk)
+   - TD Special Traffic News (already used for road traffic): severe
+     incidents （封路／改道／暫停服務） matched to legs by location keywords
+   - TD public transport notices feed added when schema confirmed. */
+async function loadDisruptions() {
+  if (Date.now() - state.disruptionsAt < 240000 && state.disruptions.length)
+    return state.disruptions;
+  const items = [];
+  // MTR delay flag: one representative station per line
+  try {
+    const seenLine = new Map();
+    DATA.routes.forEach((r, idx) => {
+      if (r[0] !== 3) return;
+      const lineCode = r[5].split('/')[0];
+      if (!seenLine.has(lineCode))
+        seenLine.set(lineCode, { name: r[1], sta: stopId(r[4][0]) });
+    });
+    await Promise.all([...seenLine.entries()].map(async ([lineCode, info]) => {
+      const json = await httpGetJson(
+        'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=' +
+        encodeURIComponent(lineCode) + '&sta=' +
+        encodeURIComponent(info.sta), 240000);
+      if (json && json.isdelay === 'Y') {
+        items.push({
+          id: 'mtr-delay-' + lineCode,
+          source: '港鐵即時班次資料',
+          title: info.name + '服務延誤',
+          detail: '港鐵即時資料顯示' + info.name +
+            '現時有延誤，行程時間可能耐過估計。',
+          lines: [info.name], modes: [3], severity: 1,
+          at: (json.sys_time || '').slice(11, 16)
+        });
+      }
+    }));
+  } catch (e) { /* keep other sources */ }
+  // MTR alert-page JSON (richest; fail-soft)
+  try {
+    const [ryg, alerts] = await Promise.all([
+      httpGetJson('https://www.mtr.com.hk/alert/ryg_line_status.json', 180000),
+      httpGetJson('https://www.mtr.com.hk/alert/alert.json', 180000)
+    ]);
+    const rygItems = parseMtrRyg(ryg);
+    const alertItems = parseMtrAlerts(alerts);
+    // Prefer detailed alert text; add ryg lines not covered by alerts
+    items.push(...alertItems);
+    rygItems.forEach(r => {
+      if (!alertItems.some(a => a.lines &&
+          a.lines.some(l => r.lines.includes(l)))) items.push(r);
+    });
+  } catch (e) { /* fall back to isdelay above */ }
+  // TD planned public-transport notices (daily cache; 3.5MB file)
+  try {
+    const cached = storeJson('tdNoticesCache', null);
+    if (cached && Date.now() - cached.at < 86400000) {
+      items.push(...cached.items);
+    } else {
+      const xml = await httpGetText(
+        'https://www.td.gov.hk/datagovhk_tis/traffic-notices/' +
+        'Notices_on_Public_Transports.xml', 1);
+      const notices = parseTdNotices(xml, Date.now());
+      if (xml) {
+        store.set('tdNoticesCache',
+          JSON.stringify({ at: Date.now(), items: notices }));
+        items.push(...notices);
+      } else if (cached) {
+        items.push(...cached.items);
+      }
+    }
+  } catch (e) { /* ignore */ }
+  // TD special traffic news: severe road incidents
+  try {
+    const traffic = await loadTrafficData();
+    (traffic && traffic.incidents || []).forEach((inc, i) => {
+      const text = (inc.heading || '') + (inc.content || '');
+      if (!/封閉|封路|改道|暫停|停駛|嚴重擠塞/.test(text)) return;
+      if (/現已取消|已經取消/.test(inc.content || '') &&
+          !/封閉|封路|改道/.test(text)) return;
+      const keywords = [inc.location, inc.district]
+        .filter(Boolean)
+        .flatMap(x => x.split(/[、，,／/\s]+/))
+        .filter(x => x.length >= 3);
+      items.push({
+        id: 'td-news-' + i + '-' + (inc.at || ''),
+        source: '運輸署特別交通消息',
+        title: inc.heading || '交通消息',
+        detail: [inc.location, inc.direction, inc.content]
+          .filter(Boolean).join(' · '),
+        keywords, modes: [0, 1, 2],
+        severity: /暫停|停駛|全線封閉/.test(text) ? 2 : 1,
+        at: inc.at || ''
+      });
+    });
+  } catch (e) { /* ignore */ }
+  state.disruptions = items;
+  state.disruptionsAt = Date.now();
+  renderDisruptionStrip();
+  if (state.jOptions) {
+    state.jOptions.forEach(o => { o._disruption = null; });
+    if (state.tab === 'journey') renderJourneyResults();
+  }
+  return items;
+}
+function renderDisruptionStrip() {
+  const strip = $('#disruption-strip');
+  if (!strip) return;
+  const items = state.disruptions.filter(d =>
+    !d.id.startsWith('td-notice-'));
+  if (!items.length) {
+    strip.classList.add('hidden');
+    return;
+  }
+  const severe = items.some(d => d.severity >= 2);
+  strip.classList.remove('hidden');
+  strip.classList.toggle('amber', !severe);
+  const open = strip.dataset.open === '1';
+  strip.innerHTML = (severe ? '⛔' : '⚠️') + ' 現時有 ' + items.length +
+    ' 則服務／交通提示' +
+    (open
+      ? items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
+          (d.detail ? '：' + esc(d.detail) : '') +
+          '（' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('')
+      : '：' + items.slice(0, 2).map(d => esc(d.title)).join('；') +
+        '（㩒嚟睇全部）');
+}
+
+/* --- 資料自動更新：載入已更新數據／狀態／還原 --- */
+function loadUpdatedDatasets() {
+  const out = {};
+  if (!bridge || !bridge.fileRead) return out;
+  try {
+    const raw = bridge.fileRead('dataset.json');
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (validateDataset(data, window.DATA).ok) out.data = data;
+    }
+  } catch (e) { /* fall back to bundled */ }
+  try {
+    const rawF = bridge.fileRead('freq.json');
+    if (rawF && out.data) {
+      const freq = JSON.parse(rawF);
+      if (validateFreq(freq, out.data.routes.length).ok) out.freq = freq;
+    }
+  } catch (e) { /* bundled freq */ }
+  try {
+    const rawFare = bridge.fileRead('fares.json');
+    if (rawFare) {
+      const fares = JSON.parse(rawFare);
+      if (fares && Array.isArray(fares.routes)) out.fares = fares;
+    }
+  } catch (e) { /* bundled fares */ }
+  return out;
+}
+function dataStatusText() {
+  const meta = state.dataMeta;
+  const lines = [];
+  lines.push('路線／車站資料：' + (DATA.date || '內置版') +
+    (meta && meta.datasetDate && meta.datasetDate === DATA.date
+      ? '（已更新版）' : '（內置版）'));
+  lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
+  lines.push('車費資料：' +
+    ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
+  lines.push('路面交通路段幾何：' +
+    ((window.TRAFFIC_SEGMENTS && window.TRAFFIC_SEGMENTS.date) || '內置版') +
+    '（唔可以自動更新，要新版 app）');
+  lines.push('公眾假期清單：跟網站版本更新');
+  lines.push('綠色小巴路線：運輸署雙週版（可能比營辦商遲一至三星期）；' +
+    '班次頻率按路線對應保留，新路線用一般估計並會標明');
+  if (meta && meta.updatedAt)
+    lines.push('上次成功更新：' +
+      new Date(meta.updatedAt).toLocaleString('zh-HK', { hour12: false }));
+  return lines.join('\n');
+}
+function renderDataStatus() {
+  const el = $('#data-status');
+  if (el) el.innerText = dataStatusText();
+  const foot = $('#foot-note');
+  if (foot) {
+    foot.textContent = '香港交通網站版 v2.2-web.2' +
+      ' · 路線／車站資料：' + (DATA.date || '') +
+      ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
+      ' 版（指定時間搭法按頻率估計）· 車費：' +
+      ((FARE_DATA && FARE_DATA.date) || '暫缺') +
+      ' 版 · 即時班次、天氣、路面交通同服務消息係即時攞。' +
+      '網站版會自動更新，唔使自己下載。';
+  }
+  const dd = $('#data-date');
+  if (dd) dd.textContent = '九巴 · 城巴 · 港鐵 · 綠色小巴 · 路線資料 ' +
+    (DATA.date || '');
+}
+function resetDataUpdate() {
+  if (!bridge || !bridge.fileWrite) return;
+  bridge.fileWrite('dataset.json', '');
+  bridge.fileWrite('freq.json', '');
+  bridge.fileWrite('fares.json', '');
+  state.dataMeta = null;
+  store.set('dataMeta', '');
+  $('#data-status').textContent =
+    '已還原內置資料，重新開 app 就會生效。';
+}
+
+/* --- 資料自動更新流程 ---
+   Downloads fresh route/stop data directly from official operator APIs,
+   rebuilds the dataset on-device, validates it, and only then swaps it
+   in (atomic file replace in native bridge). Frequency + fare arrays are
+   carried across by route identity; their source dates stay labelled.
+   Failure at any step keeps the previous data. */
+let dataUpdateCancel = false;
+function dataProgress(pct, text) {
+  const box = $('#data-progress');
+  if (!box) return;
+  box.classList.remove('hidden');
+  $('#data-progress-fill').style.width = Math.round(pct) + '%';
+  $('#data-progress-text').textContent = text;
+}
+async function fetchFreshJson(url) {
+  return httpGetJson(url, 1);
+}
+async function runDataUpdate(manual) {
+  if (!bridge || !bridge.fileWrite) {
+    $('#data-status').textContent = '資料更新只喺 Android app 入面用到。';
+    return;
+  }
+  dataUpdateCancel = false;
+  const btn = $('#btn-data-update');
+  btn.disabled = true;
+  const cancelBtn = $('#btn-data-cancel');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+  const check = () => { if (dataUpdateCancel) throw new Error('CANCELLED'); };
+  try {
+    const net = bridge.networkType ? bridge.networkType() : 'other';
+    if (net === 'none') throw new Error('而家冇網絡，更新唔到。舊資料會保留。');
+    dataProgress(2, '下載九巴路線／車站資料…（官方 data.etabus.gov.hk）');
+    const [kmbRoute, kmbStop, kmbRouteStop, mtrCsv, ctbRoutes,
+           tdGmbRouteXml, tdGmbRstopXml, holidaysJson] =
+      await Promise.all([
+        fetchFreshJson('https://data.etabus.gov.hk/v1/transport/kmb/route/'),
+        fetchFreshJson('https://data.etabus.gov.hk/v1/transport/kmb/stop/'),
+        fetchFreshJson('https://data.etabus.gov.hk/v1/transport/kmb/route-stop/'),
+        httpGetText('https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv', 1),
+        fetchFreshJson('https://rt.data.gov.hk/v2/transport/citybus/route/CTB'),
+        httpGetText('https://static.data.gov.hk/td/routes-fares-xml/ROUTE_GMB.xml', 1),
+        httpGetText('https://static.data.gov.hk/td/routes-fares-xml/RSTOP_GMB.xml', 1),
+        fetchFreshJson('https://www.1823.gov.hk/common/ical/tc.json')
+      ]);
+    check();
+    if (!kmbRoute || !kmbStop || !kmbRouteStop || !mtrCsv ||
+        !ctbRoutes || !tdGmbRouteXml || !tdGmbRstopXml)
+      throw new Error('有官方資料下載唔到，更新取消，舊資料保留。');
+    // Citybus route-stops (~800 requests, queued 6 at a time)
+    const ctbCodes = (ctbRoutes.data || []).map(r => r.route);
+    const ctbRouteStops = {};
+    let done = 0;
+    const ctbJobs = [];
+    ctbCodes.forEach(code => ['outbound', 'inbound'].forEach(dir =>
+      ctbJobs.push([code, dir])));
+    await Promise.all(ctbJobs.map(async ([code, dir]) => {
+      check();
+      const json = await fetchFreshJson(
+        'https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/' +
+        encodeURIComponent(code) + '/' + dir);
+      ctbRouteStops[code + '-' + dir] = (json && json.data) || [];
+      if (++done % 80 === 0)
+        dataProgress(5 + 25 * done / ctbJobs.length,
+          '下載城巴路線車站… ' + done + '/' + ctbJobs.length);
+    }));
+    check();
+    // GMB from TD bulk XML (3 files total; biweekly edition)
+    dataProgress(35, '解析運輸署綠色小巴資料…');
+    const tdGmb = parseTdGmb(tdGmbRouteXml, tdGmbRstopXml);
+    const gmbVariants = tdGmb.variants;
+    const gmbRouteStops = tdGmb.routeStops;
+    if (gmbVariants.length < 500)
+      throw new Error('運輸署小巴資料唔完整，更新取消，舊資料保留。');
+    check();
+    // Fetch coords only for stops not in the current dataset
+    const knownStop = new Set(DATA.stops.map(s => s[0] + '|' + s[1]));
+    const ctbNewStops = new Set(), gmbNewStops = new Set();
+    Object.values(ctbRouteStops).flat().forEach(r => {
+      if (!knownStop.has('1|' + r.stop)) ctbNewStops.add(r.stop);
+    });
+    Object.values(gmbRouteStops).flat().forEach(r => {
+      if (!knownStop.has('2|' + r.stop_id)) gmbNewStops.add(r.stop_id);
+    });
+    dataProgress(72, '下載新車站座標…（城巴 ' + ctbNewStops.size +
+      ' 個、小巴 ' + gmbNewStops.size + ' 個）');
+    const ctbStops = {}, gmbStopCoords = {};
+    await Promise.all([...ctbNewStops].map(async sid => {
+      const json = await fetchFreshJson(
+        'https://rt.data.gov.hk/v2/transport/citybus/stop/' +
+        encodeURIComponent(sid));
+      if (json && json.data) ctbStops[sid] = json.data;
+    }));
+    await Promise.all([...gmbNewStops].map(async sid => {
+      const json = await fetchFreshJson(
+        'https://data.etagmb.gov.hk/stop/' + sid);
+      const w = json && json.data && json.data.coordinates &&
+        json.data.coordinates.wgs84;
+      if (w) gmbStopCoords[String(sid)] = [w.latitude, w.longitude];
+    }));
+    check();
+    dataProgress(80, '重建路線資料同驗證…');
+    const today = new Date();
+    const dateStr = today.getFullYear() + '-' + pad2(today.getMonth() + 1) +
+      '-' + pad2(today.getDate());
+    const built = buildDatasetFromSources({
+      date: dateStr, bundled: DATA,
+      kmbRoute, kmbStop, kmbRouteStop, ctbRoutes, ctbRouteStops, ctbStops,
+      gmbVariants, gmbRouteStops, gmbStopCoords, mtrCsv
+    });
+    const validation = validateDataset(built, DATA);
+    if (!validation.ok)
+      throw new Error('新資料驗證唔合格（' + validation.errs.join('；') +
+        '），舊資料保留。');
+    // Carry frequency + fares across by route identity; GMB headways are
+    // refreshed from the freshly downloaded variants where available.
+    const newFreqRoutes = remapByRouteIdentity(DATA, built,
+      FREQ ? FREQ.routes : null);
+    // TD GMB XML has no headways: frequency windows are carried across
+    // by route identity (new routes use the labelled fallback).
+    const freshHolidays = holidaysJson
+      ? parseHolidays1823(holidaysJson, Date.now()) : [];
+    const newFreq = {
+      date: FREQ ? FREQ.date : dateStr,
+      holidays: freshHolidays.length >= 10
+        ? freshHolidays : (FREQ ? FREQ.holidays : []),
+      routes: newFreqRoutes
+    };
+    const freqCheck = validateFreq(newFreq, built.routes.length);
+    dataProgress(90, '寫入新資料…');
+    const okData = bridge.fileWrite('dataset.json', JSON.stringify(built));
+    if (!okData) throw new Error('寫入新資料失敗，舊資料保留。');
+    if (freqCheck.ok)
+      bridge.fileWrite('freq.json', JSON.stringify(newFreq));
+    if (FARE_DATA) {
+      const newFares = { ...FARE_DATA,
+        routes: remapByRouteIdentity(DATA, built, FARE_DATA.routes),
+        childRoutes: FARE_DATA.childRoutes
+          ? remapByRouteIdentity(DATA, built, FARE_DATA.childRoutes) : null };
+      bridge.fileWrite('fares.json', JSON.stringify(newFares));
+    }
+    state.dataMeta = {
+      updatedAt: Date.now(), datasetDate: dateStr,
+      stops: built.stops.length, routes: built.routes.length
+    };
+    store.set('dataMeta', JSON.stringify(state.dataMeta));
+    store.set('dataLastCheck', String(Date.now()));
+    dataProgress(100, '更新完成：' + built.routes.length + ' 條路線方向、' +
+      built.stops.length + ' 個車站（' + dateStr + ' 版）。重新載入緊…');
+    setTimeout(() => window.location.reload(), 1200);
+  } catch (e) {
+    dataProgress(0, e.message === 'CANCELLED'
+      ? '已取消更新，舊資料保留。'
+      : '更新失敗：' + e.message);
+  } finally {
+    btn.disabled = false;
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+  }
+}
+/* GMB direction headways -> freq windows (same encoding as freq.js).
+   headways shape from data.etagmb.gov.hk: [{weekdays:[bool x7],
+   public_holiday:bool, headway: minutes | {min,max}, start_time,
+   end_time}] — parsed defensively; unknown shapes return null. */
+function gmbHeadwayToWindows(headways) {
+  try {
+    const wins = [];
+    (headways || []).forEach(h => {
+      let mask = 0;
+      (h.weekdays || []).forEach((on, i) => { if (on) mask |= (1 << i); });
+      if (!mask) return;
+      const toMin = t => {
+        const p = String(t || '').split(':');
+        return p.length >= 2 ? Number(p[0]) * 60 + Number(p[1]) : null;
+      };
+      const start = toMin(h.start_time);
+      let end = toMin(h.end_time);
+      if (start == null || end == null) return;
+      if (end <= start) end += 1440;
+      const low = Math.max(1, Math.round((h.frequency || 15) * 10));
+      const high = Math.max(low,
+        Math.round((h.frequency_upper || h.frequency || 15) * 10));
+      wins.push([mask, start, end, low, high,
+        h.public_holiday ? 1 : 2]);
+    });
+    return wins.length ? wins : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function maybeAutoCheckData() {
+  if (store.get('dataAutoCheck') === '0') return;
+  const last = Number(store.get('dataLastCheck')) || 0;
+  if (Date.now() - last < 7 * 86400000) return;
+  if (!bridge || !bridge.networkType || bridge.networkType() !== 'wifi')
+    return;
+  try {
+    const [gtfsDate, kmbRoute] = await Promise.all([
+      httpGetText(
+        'https://static.data.gov.hk/td/pt-headway-en/DATA_LAST_UPDATED_DATE.csv', 1),
+      fetchFreshJson('https://data.etabus.gov.hk/v1/transport/kmb/route/')
+    ]);
+    store.set('dataLastCheck', String(Date.now()));
+    const routeCount = kmbRoute && kmbRoute.data ? kmbRoute.data.length : null;
+    const prevCount = Number(store.get('dataKmbRouteCount')) || null;
+    if (routeCount) store.set('dataKmbRouteCount', String(routeCount));
+    const gtfs = gtfsDate ? gtfsDate.trim().split(/\r?\n/).pop() : null;
+    const prevGtfs = store.get('dataGtfsDate');
+    if (gtfs) store.set('dataGtfsDate', gtfs);
+    const changed = (prevCount && routeCount && prevCount !== routeCount) ||
+      (prevGtfs && gtfs && prevGtfs !== gtfs);
+    if (changed) {
+      const strip = $('#disruption-strip');
+      if (strip) {
+        strip.classList.remove('hidden');
+        strip.classList.add('amber');
+        strip.innerHTML = '🆕 官方交通資料有更新，去「設定」㩒「檢查同更新資料」' +
+          '就可以更新路線／車站資料（建議用 Wi-Fi）。';
+      }
+    }
+  } catch (e) { /* silent: auto-check is best-effort */ }
+}
+
+
+/* --- init / wiring --- */
+function switchTab(tab) {
+  state.tab = tab;
+  $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['nearby', 'journey', 'routes', 'favs', 'settings'].forEach(t =>
+    $('#tab-' + t).classList.toggle('hidden', t !== tab));
+  if (tab === 'favs') { renderFavJourneys(); renderFavs(); }
+  if (tab === 'settings') {
+    renderNotifStatus(); renderReminderList();
+    renderSavedPlacesSettings(); renderDataStatus();
+  }
+  if (tab === 'nearby' && state.centre) renderNearby(true);
+  window.scrollTo(0, 0);
+}
+window.__back = () => {
+  if (!$('#support-overlay').classList.contains('hidden')) {
+    $('#support-overlay').classList.add('hidden'); return 'handled';
+  }
+  if (!$('#map-overlay').classList.contains('hidden')) {
+    closeMap(); return 'handled';
+  }
+  if (state.detailRoute != null) { closeDetail(); return 'handled'; }
+  return 'exit';
+};
+window.__openTab = tab => {
+  if (['nearby', 'journey', 'routes', 'favs', 'settings'].includes(tab))
+    switchTab(tab);
+};
+
+function init() {
+  // Prefer in-app-updated datasets when present + valid; bundled fallback.
+  const updated = loadUpdatedDatasets();
+  initData(updated.data || window.DATA);
+  initFreq(updated.freq || window.FREQ);
+  initFares(updated.fares || window.FARES);
+  initAccess(window.ACCESS);
+  initTrafficSegments(window.TRAFFIC_SEGMENTS);
+  renderDataStatus();
+  renderModeChips();
+  renderSavedBox();
+  loadDisruptions();
+  setInterval(loadDisruptions, 300000);
+  armAllWebReminders();
+
+  $$('#tabbar button').forEach(b =>
+    b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  // weather toggle
+  $('#weather-strip').addEventListener('click', () => {
+    const d = $('#weather-detail');
+    const open = d.classList.toggle('hidden') === false;
+    $('#weather-strip').setAttribute('aria-expanded', open);
+    $('.wx-more').textContent = open ? '收起 ▴' : '詳情 ▾';
+    if (open && !state.weather) loadWeather();
+  });
+  loadWeather();
+  setInterval(loadWeather, 600000);
+
+  // nearby
+  const districts = ['旺角', '尖沙咀', '中環', '銅鑼灣', '沙田', '荃灣',
+    '屯門', '元朗', '觀塘', '將軍澳', '大埔', '東涌'];
+  $('#district-chips').innerHTML = districts.map(name => {
+    const p = PLACES.find(x => x.name === name);
+    return '<button class="chip" data-district="' + name + '">' + name + '</button>';
+  }).join('');
+  $$('#district-chips .chip').forEach(chip =>
+    chip.addEventListener('click', () => {
+      const p = PLACES.find(x => x.name === chip.dataset.district);
+      if (p) setCentre({ lat: p.lat, lng: p.lng, label: p.name },
+        '以「' + p.name + '」做中心（已記住，下次開 app 會用返）', true);
+    }));
+  let nearbyPicked = null;
+  attachSuggest($('#nearby-place'), $('#nearby-suggest'), h => { nearbyPicked = h; });
+  const applyNearbyPlace = p => setCentre(
+    { lat: p.lat, lng: p.lng, label: p.name },
+    '以「' + p.name + (p.sub ? '（' + p.sub + '）' : '') +
+    '」做中心（已記住，下次開 app 會用返）', true);
+  const doNearbyPlace = async () => {
+    $('#locate-status').textContent = '搵緊地點…';
+    const res = await resolveField($('#nearby-place'), nearbyPicked);
+    if (res.choices) {
+      $('#locate-status').textContent =
+        '「' + res.query + '」有幾個相似地點，請㩒一個：';
+      renderSuggestBox($('#nearby-place'), $('#nearby-suggest'), res.choices, h => {
+        nearbyPicked = h; applyNearbyPlace(h);
+      });
+      return;
+    }
+    if (!res.place) {
+      $('#locate-status').textContent = notFoundText(res, '');
+      return;
+    }
+    nearbyPicked = res.place;
+    $('#nearby-place').value = res.place.name;
+    applyNearbyPlace(res.place);
+  };
+  $('#btn-nearby-place').addEventListener('click', doNearbyPlace);
+  $('#nearby-place').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doNearbyPlace();
+  });
+  $('#btn-locate').addEventListener('click', async () => {
+    $('#locate-status').textContent = '偵測緊位置…';
+    const res = await requestLocation();
+    if (res && res.lat != null) {
+      setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置' },
+        '已偵測到你嘅位置' +
+        (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
+        '，位置唔會儲存。', false);
+    } else {
+      $('#locate-status').textContent =
+        LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
+    }
+  });
+  $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
+    $$('#radius-seg button').forEach(x => x.classList.toggle('on', x === b));
+    state.radius = Number(b.dataset.r);
+    state.nearbyEta.clear();
+    renderNearby(true);
+  }));
+  $$('#nearby-sort button').forEach(b => b.addEventListener('click', () => {
+    $$('#nearby-sort button').forEach(x => x.classList.toggle('on', x === b));
+    state.nearbySort = b.dataset.s;
+    renderNearby(false);
+  }));
+  if (state.centre) {
+    $('#locate-status').textContent =
+      '以「' + (state.centre.label || '已記住嘅地點') + '」做中心，㩒上面可以偵測而家位置。';
+    renderNearby(true);
+  } else renderNearby(false);
+  setInterval(() => {
+    if (state.tab === 'nearby' && state.centre) renderNearby(true);
+    if (state.tab === 'favs') renderFavs();
+  }, 30000);
+
+  // journey
+  attachSuggest($('#j-from'), $('#j-from-suggest'), h => { state.jFrom = h; });
+  attachSuggest($('#j-to'), $('#j-to-suggest'), h => { state.jTo = h; });
+  $('#btn-j-locate').addEventListener('click', async () => {
+    $('#j-status').textContent = '偵測緊位置…';
+    const res = await requestLocation();
+    if (res && res.lat != null) {
+      state.jFrom = { name: '我嘅位置', lat: res.lat, lng: res.lng };
+      $('#j-from').value = '我嘅位置';
+      $('#j-status').textContent = '起點已設做你嘅位置。';
+    } else {
+      $('#j-status').textContent = LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
+    }
+  });
+  $('#btn-j-swap').addEventListener('click', () => {
+    const a = $('#j-from').value, b = $('#j-to').value;
+    $('#j-from').value = b; $('#j-to').value = a;
+    const tmp = state.jFrom; state.jFrom = state.jTo; state.jTo = tmp;
+  });
+  $('#btn-j-search').addEventListener('click', renderJourney);
+  $('#j-to').addEventListener('keydown', e => {
+    if (e.key === 'Enter') renderJourney();
+  });
+  // departure-time picker: default +1 hour (rounded to 5 min), next 7 days
+  const dateInput = $('#j-date'), timeInput = $('#j-time');
+  const fmtDate = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) +
+    '-' + pad2(d.getDate());
+  const now = new Date();
+  const def = new Date(now.getTime() + 3600000);
+  def.setMinutes(Math.ceil(def.getMinutes() / 5) * 5, 0, 0);
+  dateInput.min = fmtDate(now);
+  dateInput.max = fmtDate(new Date(now.getTime() + 7 * 86400000));
+  dateInput.value = fmtDate(def);
+  timeInput.value = pad2(def.getHours()) + ':' + pad2(def.getMinutes());
+  const applyTimeMode = () => {
+    const t = journeyTimedOpts();
+    renderFestivalStrip(t ? t.atMs : Date.now());
+    $$('#j-time-seg button').forEach(b =>
+      b.classList.toggle('on', b.dataset.t === state.jTimeMode));
+    const timed = state.jTimeMode !== 'now';
+    $('#j-time-picker').classList.toggle('hidden', !timed);
+    $('#j-time-hint').classList.toggle('hidden', !timed);
+  };
+  $$('#j-time-seg button').forEach(b => b.addEventListener('click', () => {
+    state.jTimeMode = b.dataset.t;
+    applyTimeMode();
+    if (state.jSearched) renderJourney();
+  }));
+  [dateInput, timeInput].forEach(input =>
+    input.addEventListener('change', () => {
+      const t = journeyTimedOpts();
+      renderFestivalStrip(t ? t.atMs : Date.now());
+      if (state.jSearched && state.jTimeMode !== 'now') renderJourney();
+    }));
+  applyTimeMode();
+
+  // routes
+  let searchTimer = null;
+  $('#route-q').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderRouteSearch, 180);
+  });
+  renderRouteSearch();
+
+  // v2.0: sort / fare type / lead time / settings / map
+  const segWire = (sel, attr, get, set) => {
+    const apply = () => $$(sel + ' button').forEach(b =>
+      b.classList.toggle('on', b.dataset[attr] === String(get())));
+    $$(sel + ' button').forEach(b => b.addEventListener('click', () => {
+      set(b.dataset[attr]);
+      saveSettings();
+      apply();
+    }));
+    apply();
+  };
+  segWire('#j-sort-seg', 's', () => state.sortMode, v => {
+    state.sortMode = v;
+    if (state.jOptions) renderJourneyResults();
+  });
+  segWire('#fare-type-seg', 'f', () => state.fareType, v => {
+    state.fareType = v;
+    if (state.jOptions) renderJourneyResults();
+  });
+  segWire('#lead-seg', 'l', () => state.leadMin, v => {
+    state.leadMin = Number(v);
+    if (state.tab === 'favs') renderFavs();
+  });
+  $('#btn-nearby-map').addEventListener('click', openNearbyMap);
+  $('#btn-map-back').addEventListener('click', closeMap);
+  $('#btn-notif-perm').addEventListener('click', async () => {
+    await ensureNotifPermission();
+    renderNotifStatus();
+  });
+  const exactBtn = $('#btn-exact-alarm');
+  if (exactBtn) exactBtn.addEventListener('click', () => {
+    if (bridge && bridge.openExactAlarmSettings)
+      bridge.openExactAlarmSettings();
+    setTimeout(renderNotifStatus, 1500);
+  });
+  const duBtn = $('#btn-data-update');
+  if (duBtn) duBtn.addEventListener('click', () => runDataUpdate(true));
+  const dcBtn = $('#btn-data-cancel');
+  if (dcBtn) dcBtn.addEventListener('click', () => {
+    dataUpdateCancel = true;
+  });
+  const drBtn = $('#btn-data-reset');
+  if (drBtn) drBtn.addEventListener('click', resetDataUpdate);
+  const autoChk = $('#data-auto');
+  if (autoChk) {
+    autoChk.checked = store.get('dataAutoCheck') !== '0';
+    autoChk.addEventListener('change', () =>
+      store.set('dataAutoCheck', autoChk.checked ? '1' : '0'));
+  }
+  $('#disruption-strip').addEventListener('click', () => {
+    const strip = $('#disruption-strip');
+    const open = strip.dataset.open === '1';
+    strip.dataset.open = open ? '0' : '1';
+    renderDisruptionStrip();
+  });
+
+  // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
+  const supportVer = $('#support-version');
+  if (supportVer) {
+    supportVer.textContent = '香港交通網站版 v2.2-web.2';
+  }
+  $('#btn-support').addEventListener('click', () => {
+    const ov = $('#support-overlay');
+    ov.classList.remove('hidden');
+    ov.scrollTop = 0;
+  });
+  $('#btn-support-back').addEventListener('click', () =>
+    $('#support-overlay').classList.add('hidden'));
+
+  // detail
+  $('#btn-detail-back').addEventListener('click', closeDetail);
+  $('#btn-detail-refresh').addEventListener('click', () => {
+    if (state.detailRoute != null) loadDetailEtas(state.detailRoute);
+  });
+}
+document.addEventListener('DOMContentLoaded', init);
+}

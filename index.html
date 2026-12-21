@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>香港交通 — 一個網站查齊全港車</title>
+<meta name="description" content="九巴／龍運、城巴、港鐵、綠色小巴一次過查：附近路線、即時等候時間、去邊度行程規劃、車費比較、路面交通、天氣。由一個普通香港人自己研發，方便大眾嘅交通網站，完全免費、唔使登入、冇廣告。">
+<meta name="theme-color" content="#047857">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="香港交通">
+<meta property="og:type" content="website">
+<meta property="og:title" content="香港交通 — 一個網站查齊全港車">
+<meta property="og:description" content="九巴、城巴、港鐵、綠色小巴即時等候時間＋行程規劃＋車費＋塞車情況，一個網站搞掂。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。">
+<meta property="og:image" content="icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="appbar">
+  <div class="appbar-row">
+    <div class="logo" aria-hidden="true">🚌</div>
+    <div class="appbar-text">
+      <h1>香港交通</h1>
+      <p id="data-date">九巴 · 城巴 · 港鐵 · 綠色小巴</p>
+    </div>
+  </div>
+  <div id="weather-strip" class="weather-strip" role="button" tabindex="0" aria-expanded="false">
+    <span class="wx-main">🌤 天氣載入中…</span>
+    <span class="wx-more">詳情 ▾</span>
+  </div>
+  <div id="weather-detail" class="weather-detail hidden"></div>
+  <div id="disruption-strip" class="disruption-strip hidden" role="button" tabindex="0"></div>
+  <div id="festival-strip" class="festival-strip hidden"></div>
+</header>
+
+<div id="install-banner" class="web-banner hidden"></div>
+<div id="offline-banner" class="web-banner warn hidden">📴 而家冇網絡：路線／車站資料照睇到，即時班次、天氣同路面交通暫時攞唔到，唔好當係即時資料。</div>
+<div id="update-banner" class="web-banner hidden">🆕 有新版本 <button id="btn-update-now" class="btn small primary">即刻更新</button></div>
+<div id="web-alert" class="web-banner warn hidden"></div>
+<main id="main">
+  <!-- 附近 -->
+  <section id="tab-nearby" class="tab-page">
+    <div class="card">
+      <button id="btn-locate" class="btn primary big">📍 偵測我嘅位置</button>
+      <p id="locate-status" class="hint">㩒掣先會攞位置，唔會儲存你嘅 GPS 位置。</p>
+      <div class="manual-row">
+        <div class="suggest-wrap grow">
+          <input id="nearby-place" type="text" placeholder="或者入地點／大廈／屋邨／站名" autocomplete="off">
+          <div id="nearby-suggest" class="suggest hidden"></div>
+        </div>
+        <button id="btn-nearby-place" class="btn">搜尋</button>
+      </div>
+      <div id="district-chips" class="chips"></div>
+      <div class="seg-row">
+        <div class="seg" id="radius-seg">
+          <button data-r="300">300米</button>
+          <button data-r="500" class="on">500米</button>
+          <button data-r="800">800米</button>
+        </div>
+        <div class="seg" id="nearby-sort">
+          <button data-s="dist" class="on">最近</button>
+          <button data-s="eta">最快有車</button>
+        </div>
+      </div>
+      <div class="chips mode-chips" data-modes="nearby"></div>
+      <button id="btn-nearby-map" class="btn small" style="margin-top:10px">🗺 地圖睇附近車站</button>
+    </div>
+    <div id="nearby-results"></div>
+  </section>
+
+  <!-- 去邊度 -->
+  <section id="tab-journey" class="tab-page hidden">
+    <div id="j-saved" class="saved-box"></div>
+    <div class="card">
+      <label class="field-label">起點</label>
+      <div class="manual-row">
+        <div class="suggest-wrap grow">
+          <input id="j-from" type="text" placeholder="入起點：大廈／屋邨／街道／站名" autocomplete="off">
+          <div id="j-from-suggest" class="suggest hidden"></div>
+        </div>
+        <button id="btn-j-locate" class="btn" title="用我嘅位置">📍</button>
+      </div>
+      <div class="swap-row"><button id="btn-j-swap" class="btn small">⇅ 調轉起點／目的地</button></div>
+      <label class="field-label">目的地</label>
+      <div class="suggest-wrap">
+        <input id="j-to" type="text" placeholder="入目的地：大廈／屋邨／街道／站名" autocomplete="off">
+        <div id="j-to-suggest" class="suggest hidden"></div>
+      </div>
+      <div class="chips mode-chips" data-modes="journey"></div>
+      <label class="field-label">出發時間</label>
+      <div class="seg seg-wide" id="j-time-seg">
+        <button data-t="now" class="on">而家出發</button>
+        <button data-t="depart">指定出發時間</button>
+        <button data-t="arrive">指定到達時間</button>
+      </div>
+      <div id="j-time-picker" class="time-picker hidden">
+        <input id="j-date" type="date" aria-label="日期">
+        <input id="j-time" type="time" aria-label="時間">
+      </div>
+      <p id="j-time-hint" class="hint hidden">指定時間嘅搭法按班次頻率估計，唔係確實開車時間，亦唔係即時班次；冇行嗰個時間嘅路線唔會顯示。</p>
+      <label class="field-label">排序</label>
+      <div class="seg seg-wide seg-scroll" id="j-sort-seg">
+        <button data-s="fast" class="on">最快</button>
+        <button data-s="cheap">最平</button>
+        <button data-s="walk">最少步行</button>
+        <button data-s="transfer">最少轉車</button>
+        <button data-s="access">無障礙優先</button>
+      </div>
+      <button id="btn-j-search" class="btn primary big">搜尋搭法</button>
+      <p id="j-status" class="hint"></p>
+    </div>
+    <div id="j-results"></div>
+  </section>
+
+  <!-- 查路線 -->
+  <section id="tab-routes" class="tab-page hidden">
+    <div class="card">
+      <input id="route-q" type="search" placeholder="入路線編號／站名／總站名，例：1A、旺角、沙田" autocomplete="off">
+      <div class="chips mode-chips" data-modes="routes"></div>
+      <p class="hint">㩒入路線睇沿途每個站嘅即時等候時間。</p>
+    </div>
+    <div id="route-results"></div>
+  </section>
+
+  <!-- 收藏 -->
+  <section id="tab-favs" class="tab-page hidden">
+    <div id="fav-journeys"></div>
+    <div id="fav-results"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="tab-settings" class="tab-page hidden">
+    <div class="card">
+      <h2 class="set-h">車費類型</h2>
+      <div class="seg seg-wide seg-scroll" id="fare-type-seg">
+        <button data-f="adult" class="on">成人八達通</button>
+        <button data-f="child">小童</button>
+        <button data-f="concession">長者／合資格 $2</button>
+      </div>
+      <p class="hint" id="fare-note">車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。</p>
+    </div>
+    <div class="card">
+      <h2 class="set-h">提醒</h2>
+      <label class="field-label">預設提早幾耐提醒出門</label>
+      <div class="seg seg-wide" id="lead-seg">
+        <button data-l="5">5 分鐘</button>
+        <button data-l="10" class="on">10 分鐘</button>
+        <button data-l="15">15 分鐘</button>
+        <button data-l="20">20 分鐘</button>
+      </div>
+      <p class="hint" id="notif-status">通知狀態載入中…</p>
+      <div class="btn-row">
+        <button id="btn-notif-perm" class="btn small">開啟通知權限</button>
+      </div>
+      <div id="reminder-list"></div>
+      <p class="hint">網站版提醒只會喺呢個頁面開住（或者加到主畫面開住）嗰陣有效，閂咗頁面就唔會響；落車提醒期間會用 GPS，位置唔會儲存或者傳送。想要閂咗都響嘅提醒同桌面小工具，可以用 Android app 版。</p>
+    </div>
+    <div class="card">
+      <h2 class="set-h">常用地點</h2>
+      <div id="saved-places-settings"></div>
+      <p class="hint">喺「去邊度」入好起點／目的地之後，可以儲存做屋企或者公司，一㩒就填。</p>
+    </div>
+    <div class="card">
+      <h2 class="set-h">資料同版本更新</h2>
+      <p class="hint" id="data-status">資料版本載入中…</p>
+      <p class="hint">網站版會自動更新：有新版本嗰陣頁面頂會提示㩒「即刻更新」，唔使自己下載安裝。路線／車站資料跟網站版本一齊更新；即時班次、天氣同路面交通就每次即時向官方公開數據攞。</p>
+    </div>
+    <div class="card">
+      <h2 class="set-h">加到主畫面</h2>
+      <p class="hint">iPhone（Safari）：㩒下面「分享」掣 →「加入主畫面」。Android（Chrome）：㩒右上「⋮」→「加到主畫面／安裝應用程式」。加完桌面會有「香港交通」圖示，開出嚟同 app 一樣，仲可以離線開到。</p>
+    </div>
+    <div class="card">
+      <h2 class="set-h">☕ 支持小弟（官方收款碼）</h2>
+      <p class="hint">個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。</p>
+      <div class="btn-row">
+        <button id="btn-support" class="btn primary">睇官方收款碼</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p id="foot-note"></p>
+    <p>即時班次：九巴／龍運、城巴、港鐵、綠色小巴公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。</p>
+  </footer>
+</main>
+
+<!-- 路線詳情 -->
+<div id="route-detail" class="overlay hidden">
+  <div class="overlay-bar">
+    <button id="btn-detail-back" class="btn small">← 返回</button>
+    <div id="detail-title" class="detail-title"></div>
+    <button id="btn-detail-refresh" class="btn small">↻</button>
+  </div>
+  <div id="detail-body"></div>
+</div>
+
+<!-- 官方支持頁 -->
+<div id="support-overlay" class="overlay hidden">
+  <div class="overlay-bar">
+    <button id="btn-support-back" class="btn small">← 返回</button>
+    <div class="detail-title">☕ 支持小弟（官方收款碼）</div>
+  </div>
+  <div id="support-body">
+    <div class="card support-card">
+      <p class="support-lead">如果大家覺得個 App 好用，歡迎隨心支持小弟繼續研發更多方便香港人嘅 App，請我飲杯茶、食個包 ☕</p>
+      <p class="support-free">唔支持都完全冇問題，個 App 照樣免費任用！</p>
+      <div class="support-warn">
+        <p>⚠️ 官方收款人：<b>Lee Rice</b>。掃碼後請核對收款人名稱，唔啱名唔好俾錢。</p>
+        <p>本 App 完全免費，冇收費版／解鎖費；如有人向你收費，即屬假冒。</p>
+        <p>呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以呢個官方網站呢頁為準，唔好俾錢俾其他人。</p>
+      </div>
+      <div class="qr-block">
+        <div class="qr-label payme">PayMe・Lee Rice</div>
+        <img class="qr-img" src="qr-payme.jpg" alt="PayMe 官方收款碼（Lee Rice）">
+      </div>
+      <div class="qr-block">
+        <div class="qr-label fps">轉數快 FPS</div>
+        <img class="qr-img" src="qr-fps.jpg" alt="轉數快 FPS 官方收款碼">
+      </div>
+      <p class="hint support-ver" id="support-version">香港交通網站版 v2.2-web.2</p>
+      <p class="hint">♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP</p>
+    </div>
+  </div>
+</div>
+
+<!-- 地圖 -->
+<div id="map-overlay" class="overlay hidden">
+  <div class="overlay-bar">
+    <button id="btn-map-back" class="btn small">← 返回</button>
+    <div id="map-title" class="detail-title">地圖</div>
+  </div>
+  <div id="map" class="map-box"></div>
+  <p class="hint map-note" id="map-note"></p>
+</div>
+
+<nav id="tabbar">
+  <button data-tab="nearby" class="on"><span>📍</span>附近</button>
+  <button data-tab="journey"><span>🧭</span>去邊度</button>
+  <button data-tab="routes"><span>🔍</span>查路線</button>
+  <button data-tab="favs"><span>⭐</span>收藏</button>
+  <button data-tab="settings"><span>⚙️</span>設定</button>
+</nav>
+
+<link rel="stylesheet" href="leaflet.css">
+<script src="data.js"></script>
+<script src="fares.js"></script>
+<script src="access.js"></script>
+<script src="leaflet.js"></script>
+<script src="freq.js"></script>
+<script src="traffic-segments.js"></script>
+<script src="app.js"></script>
+<script src="web.js"></script>
+</body>
+</html>
