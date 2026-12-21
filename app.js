@@ -2822,6 +2822,55 @@ function updateReturnLocationBtn() {
   // location. GPS centre (or none) -> hidden; 偵測掣 acts as refresh.
   const manual = state.centre && state.centre.kind !== 'gps';
   b.classList.toggle('hidden', !manual);
+  // v2.8: the searched place is the DESTINATION (Google-Maps style):
+  // 米 in 長沙灣 searched 黃大仙 and wanted 由邊度上車去到目的地，
+  // not just routes boarding at 黃大仙. One tap plans the journey
+  // from the user's current location to the searched place.
+  const go = $('#btn-go-to-centre');
+  if (go) {
+    go.classList.toggle('hidden', !manual);
+    if (manual)
+      go.textContent = '🧭 由我而家位置去「' +
+        (state.centre.label || '呢度') + '」';
+  }
+}
+/* v2.8: plan 我而家位置 -> searched place in 去邊度. Origin is the
+   in-session GPS fix when we have one; otherwise detect fresh on
+   this tap (tap-only location rule). Destination keeps the searched
+   place's resolved coords. GPS denied -> destination retained,
+   origin left for manual entry with a clear message. */
+async function planJourneyToPlace(place) {
+  if (!place || place.lat == null) return;
+  if (state.detailRoute != null) closeDetail();
+  switchTab('journey');
+  state.jTimeMode = 'now';
+  $$('#j-time-seg button').forEach(b =>
+    b.classList.toggle('on', b.dataset.t === 'now'));
+  $('#j-time-picker').classList.add('hidden');
+  $('#j-time-hint').classList.add('hidden');
+  renderFestivalStrip(Date.now());
+  state.jTo = { name: place.name, lat: place.lat, lng: place.lng };
+  $('#j-to').value = place.name;
+  $('#j-to-suggest').classList.add('hidden');
+  let fix = state.lastGps;
+  if (!fix) {
+    $('#j-status').textContent = '偵測緊你嘅位置…';
+    const res = await requestLocation();
+    if (res && res.lat != null) fix = res;
+    else {
+      state.jFrom = null;
+      $('#j-from').value = '';
+      $('#j-status').textContent =
+        (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
+        '目的地已填好「' + place.name + '」，入埋起點再㩒「搜尋搭法」就得。';
+      $('#j-from').focus();
+      return;
+    }
+  }
+  state.jFrom = { name: '我嘅位置', lat: fix.lat, lng: fix.lng };
+  $('#j-from').value = '我嘅位置';
+  $('#j-from-suggest').classList.add('hidden');
+  renderJourney();
 }
 function setCentre(centre, label, save) {
   centreReq++;
@@ -3782,13 +3831,25 @@ function openDetail(routeIdx, opts) {
       '<button class="btn small" id="btn-detail-gps">' +
       '📍 用我位置搵上車站</button></div>'
     : '';
+  // v2.8: detail opened from a manual searched centre -> the searched
+  // place is the destination; offer the Google-Maps-style journey
+  // from the user's current location to it (where to board, where to
+  // alight), not just this route's stops at the destination.
+  const goDest = (!isJourney && centre && centre.kind !== 'gps' &&
+                  centre.label)
+    ? { name: centre.label, lat: centre.lat, lng: centre.lng } : null;
+  const goBtn = goDest
+    ? '<button class="btn primary big" id="btn-detail-go" ' +
+      'style="margin-bottom:12px">🧭 由我位置去「' + esc(goDest.name) +
+      '」（邊度上車、邊度落車）</button>'
+    : '';
   $('#detail-body').innerHTML =
     '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
     '<span class="rc-sub" style="margin:0">' + MODE_NAMES[routeMode(routeIdx)] +
     (routeExtra(routeIdx) ? ' · ' + esc(routeExtra(routeIdx)) : '') +
     ' · 每個站下面係即時等候時間，30 秒自動更新' + headNote + '</span>' +
     (reverse >= 0 ? '<button class="btn small" id="btn-reverse">⇅ 回程</button>' : '') +
-    '</div>' + gpsBtn +
+    '</div>' + gpsBtn + goBtn +
     detailFareHtml(routeIdx, primaryPos) +
     detailDisruptionHtml(routeIdx) +
     '<div class="card traffic-detail-card" id="detail-traffic">' +
@@ -3834,6 +3895,9 @@ function openDetail(routeIdx, opts) {
   if (revBtn) revBtn.addEventListener('click', () =>
     openDetail(reverse, isJourney ? {} :
       { source: opts.source, centre }));
+  const goBtnEl = $('#btn-detail-go');
+  if (goBtnEl && goDest)
+    goBtnEl.addEventListener('click', () => planJourneyToPlace(goDest));
   const gpsBtnEl = $('#btn-detail-gps');
   if (gpsBtnEl) gpsBtnEl.addEventListener('click', async () => {
     gpsBtnEl.disabled = true;
@@ -4226,7 +4290,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.7-web.1' +
+    foot.textContent = '香港交通網站版 v2.8-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4627,6 +4691,12 @@ function init() {
   $('#btn-locate').addEventListener('click', doLocate);
   // One tap back from a manual place to current location (fresh GPS).
   $('#btn-return-location').addEventListener('click', doLocate);
+  // v2.8: searched place = destination; plan from my location to it.
+  $('#btn-go-to-centre').addEventListener('click', () => {
+    if (state.centre && state.centre.kind !== 'gps')
+      planJourneyToPlace({ name: state.centre.label || '目的地',
+                           lat: state.centre.lat, lng: state.centre.lng });
+  });
   $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
     $$('#radius-seg button').forEach(x => x.classList.toggle('on', x === b));
     state.radius = Number(b.dataset.r);
@@ -4790,7 +4860,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.7-web.1';
+    supportVer.textContent = '香港交通網站版 v2.8-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
