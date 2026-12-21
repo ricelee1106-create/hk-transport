@@ -130,6 +130,13 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .seg-scroll{overflow-x:auto}
 .seg-scroll button{white-space:nowrap}
 .set-h{margin:0 0 10px;font-size:17px;color:var(--green-dark)}
+/* v2.15: 設定摺疊卡 — header 一行（標題＋現況摘要＋展開/收起） */
+.set-card{padding:0;overflow:hidden}
+.set-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;padding:15px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.set-title{font-size:17px;font-weight:700;color:var(--green-dark);white-space:nowrap}
+.set-summary{flex:1;min-width:0;color:var(--muted);font-size:13px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-chevron{flex:none;color:var(--blue-dark);font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--surface-2)}
+.set-body{padding:2px 14px 14px;border-top:1px solid var(--line)}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .check-row{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-top:12px;line-height:1.5}
 .check-row input{width:20px;height:20px;flex:none;margin-top:1px}

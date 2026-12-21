@@ -2294,6 +2294,8 @@ function applyTheme(id) {
     const chk = b.querySelector('.tcheck');
     if (chk) chk.textContent = on ? '✓ 使用中' : '';
   });
+  if (typeof updateSettingsSummaries === 'function')
+    updateSettingsSummaries();
 }
 function renderThemePicker() {
   const box = $('#theme-picker');
@@ -2306,6 +2308,104 @@ function renderThemePicker() {
   box.querySelectorAll('.theme-opt').forEach(b =>
     b.addEventListener('click', () => applyTheme(b.dataset.theme)));
   applyTheme(currentTheme());
+}
+
+/* --- v2.15: 設定 sections collapsible （米想設定版面企理啲） ---
+   Every settings card becomes a header row (title + current summary
+   + 展開/收起） with the controls in a body below. Default all
+   collapsed; expanded state remembered per section on this device.
+   Runtime wrap only — index.html structure unchanged, so the web
+   build transforms keep working; web-only cards （加到主畫面 /
+   Android App 下載 / 資料同版本更新） get the same treatment. */
+const SET_SECTION_KEYS = [
+  ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
+  ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
+  ['Android App', 'apk'], ['支持小弟', 'support'],
+  ['使用條款', 'terms']
+];
+function settingsSummary(key) {
+  try {
+    if (key === 'theme') {
+      const t = THEMES.find(x => x.id === currentTheme());
+      return t ? t.name : '';
+    }
+    if (key === 'fare') {
+      const f = FARE_TYPES.find(x => x.key === state.fareType);
+      return f ? f.name : '';
+    }
+    if (key === 'reminder')
+      return '提早 ' + state.leadMin + ' 分鐘';
+    if (key === 'places') {
+      const sp = state.savedPlaces || {};
+      const parts = [];
+      if (sp.home) parts.push('🏠 ' + sp.home.name);
+      if (sp.work) parts.push('💼 ' + sp.work.name);
+      return parts.length ? parts.join(' · ') : '未設定';
+    }
+    if (key === 'data') {
+      const el = $('#data-status');
+      const txt = el ? el.textContent.trim() : '';
+      return txt && !/載入中/.test(txt) ? txt.split('。')[0] : '自動更新';
+    }
+    if (key === 'apk') {
+      const btn = $('#apk-link');
+      const m = btn && btn.textContent.match(/v[\d.]+/);
+      return m ? m[0] + ' · 免費' : '免費下載';
+    }
+    if (key === 'home') return '桌面圖示';
+    if (key === 'support') return '完全免費 · 隨心';
+    if (key === 'terms') return '資料來源 · 私隱';
+  } catch (e) { /* summary is decorative; never break settings */ }
+  return '';
+}
+function updateSettingsSummaries() {
+  $$('#tab-settings .set-card').forEach(card => {
+    const sum = card.querySelector('.set-summary');
+    if (sum) sum.textContent = settingsSummary(card.dataset.setKey);
+  });
+}
+function initSettingsCollapse() {
+  const page = $('#tab-settings');
+  if (!page || page.dataset.collapseReady) return;
+  page.dataset.collapseReady = '1';
+  $$('#tab-settings > .card').forEach((card, i) => {
+    const h = card.querySelector('.set-h');
+    if (!h) return;
+    const title = h.textContent.trim();
+    const found = SET_SECTION_KEYS.find(([frag]) => title.includes(frag));
+    const key = found ? found[1] : 'sec' + i;
+    card.classList.add('set-card');
+    card.dataset.setKey = key;
+    const body = document.createElement('div');
+    body.className = 'set-body';
+    while (card.firstChild) body.appendChild(card.firstChild);
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'set-head';
+    head.innerHTML = '<span class="set-title"></span>' +
+      '<span class="set-summary"></span>' +
+      '<span class="set-chevron"></span>';
+    head.querySelector('.set-title').textContent = title;
+    h.remove();
+    card.appendChild(head);
+    card.appendChild(body);
+    const expanded = store.get('setOpen_' + key) === '1';
+    const apply = open => {
+      body.classList.toggle('hidden', !open);
+      card.classList.toggle('set-open', open);
+      head.setAttribute('aria-expanded', String(open));
+      head.querySelector('.set-chevron').textContent =
+        open ? '收起 ▴' : '展開 ▸';
+    };
+    apply(expanded);
+    head.addEventListener('click', () => {
+      const open = body.classList.contains('hidden');
+      apply(open);
+      store.set('setOpen_' + key, open ? '1' : '0');
+      if (open) updateSettingsSummaries();
+    });
+  });
+  updateSettingsSummaries();
 }
 
 /* --- HTTP via native bridge (avoids WebView CORS), queue + cache --- */
@@ -4860,7 +4960,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.14-web.1' +
+    foot.textContent = '香港交通網站版 v2.15-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5115,6 +5215,7 @@ function switchTab(tab) {
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderSavedPlacesSettings(); renderDataStatus();
+    updateSettingsSummaries();
   }
   if (tab === 'nearby' && state.centre) renderNearby(true);
   window.scrollTo(0, 0);
@@ -5149,6 +5250,7 @@ function init() {
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
   renderThemePicker();
   renderDataStatus();
+  initSettingsCollapse();
   renderModeChips();
   renderSavedBox();
   loadDisruptions();
@@ -5414,6 +5516,7 @@ function init() {
       set(b.dataset[attr]);
       saveSettings();
       apply();
+      updateSettingsSummaries();
     }));
     apply();
   };
@@ -5463,7 +5566,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.14-web.1';
+    supportVer.textContent = '香港交通網站版 v2.15-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
