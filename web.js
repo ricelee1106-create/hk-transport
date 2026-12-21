@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 4;
-  const APK_SHA256 = '944dfcb54d6cc7bc9ecf4ff207656407e5d671d1af466701d917d763beb5a772';
-  const APK_WEB_VERSION = '2.31-web.1';
+  const APK_SHA256 = '8d1394d20b9d14c66308d49c71f573fa8be875bfa98b814b7c6be780f4cb647b';
+  const APK_WEB_VERSION = '2.32-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -75,7 +75,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.31-web.1';
+  const RUNNING_VERSION = '2.32-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
@@ -274,7 +274,7 @@
   if (isAndroid && apkBar && !standalone &&
       Date.now() - apkDismissed >= 30 * 86400000) {
     apkBar.innerHTML = '📱 Android 用戶：可以下載 App 版，多咗桌面小工具' +
-      '同閂頁都響嘅提醒，唔夠 1MB、免費。' +
+      '同閂頁都響嘅提醒，免費。' +
       '<button type="button" class="btn small primary" id="apk-banner-btn">' +
       '下載 App 版</button>' +
       '<button class="dismiss" aria-label="唔使喇">✕</button>';

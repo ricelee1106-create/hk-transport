@@ -2403,7 +2403,7 @@ const I18N_PHRASES = [
 ['指定時間嘅搭法按班次頻率估計，唔係確實開車時間，亦唔係即時班次；冇行嗰個時間嘅路線唔會顯示。','指定时间的路线按班次频率估计，不是确切开车时间，也不是实时班次；那个时间没有服务的路线不会显示。','Timed journeys are estimated from service frequencies, not exact departure times or live data; routes not running then are hidden.'],
 ['入路線編號／站名／總站名，例：1A、旺角、沙田','输入路线编号／站名／总站名，例：1A、旺角、沙田','Enter route no. / stop / terminus, e.g. 1A'],
 ['㩒入路線睇沿途每個站嘅即時等候時間。','点击路线看沿途每个站的实时等候时间。','Tap a route to see live waiting times at every stop.'],
-['介面文字切換；站名、路線名同地點名保持原名。','界面文字切换；站名、路线名和地点名保持原名。','Interface language; station, route and place names stay original. '],
+['介面文字切換；站名用官方譯名，冇官方譯名嘅地點保持原名。','界面文字切换；站名用官方译名，没有官方译名的地点保持原名。','Interface language; station names use official translations, places without one stay original.'],
 ['顯示每日通勤小結（附近頁頂部）','显示每日通勤小结（附近页顶部）','Show daily commute summary (top of Nearby)'],
 ['落雨嗰陣推介少步行／港鐵搭法','下雨时推荐少步行／港铁路线','Recommend less-walking / MTR options when raining'],
 ['揀你鍾意嘅顏色，即刻生效，選擇會記喺呢部機。港鐵線路顏色同巴士公司徽章唔受主題影響，照跟官方顏色。','选你喜欢的颜色，即时生效，选择会记在这部手机。港铁线路颜色和巴士公司徽章不受主题影响，照跟官方颜色。','Pick a colour — it applies instantly and is remembered on this device. MTR line colours and operator badges always stay official.'],
@@ -3052,11 +3052,100 @@ const I18N_PHRASES = [
 ['上車 · 步行約 ','上车 · 步行约 ',' board · walk about '],
 ['建議用','建议用',' suggested exit'],
 ['車費（成人八達通）： =','车费（成人八达通）： =','Fare (Adult Octopus): ='],
+
+/* v2.32: web-only settings cards + long paragraphs as WHOLE
+   sentences (partial phrase replacement made mixed text), plus
+   district names. Station/stop names come from names.js. */
+['加到主畫面','加到主画面','Add to Home Screen'],
+['iPhone（Safari）：㩒下面「分享」掣 →「加入主畫面」。Android（Chrome）：㩒右上「⋮」→「加到主畫面／安裝應用程式」。加完桌面會有「香港交通」圖示，開出嚟同 app 一樣，仲可以離線開到。','iPhone（Safari）：点击下面「分享」按钮 →「加入主画面」。Android（Chrome）：点击右上「⋮」→「加到主画面／安装应用程序」。加完桌面会有「香港交通」图标，打开和 app 一样，还可以离线打开。','iPhone (Safari): tap Share below → Add to Home Screen. Android (Chrome): tap ⋮ top-right → Add to Home screen / Install app. You get an HK Transport icon that opens like an app and works offline.'],
+['📱 Android App 版下載','📱 Android App 版下载','📱 Android app download'],
+['Android App 版下載','Android App 版下载','Android app download'],
+['下載 Android 版','下载 Android 版','Download Android app'],
+['安裝嗰陣 Android 會問允唔允許安裝呢個檔案，要揀允許；Play Protect 可能彈警告，揀「仍然安裝」就得。呢個係因為唔係經 Play Store 上架，唔係個 app 有問題。覆蓋更新唔會唔見收藏。','安装时 Android 会问允不允许安装这个档案，要选允许；Play Protect 可能弹警告，选「仍然安装」即可。这是因为不是经 Play Store 上架，不是 app 有问题。覆盖更新不会不见收藏。','Android will ask whether to allow installing this file — choose Allow. Play Protect may warn; tap “Install anyway”. That is because it is not on the Play Store, not because the app is faulty. Updating over the old version keeps your favourites.'],
+['官方檔案指紋（SHA-256，核對係原裝正版）：','官方档案指纹（SHA-256，核对是原装正版）：','Official file fingerprint (SHA-256, verify it is genuine):'],
+['iPhone 裝唔到 Android 版，唔緊要：用上面「加到主畫面」將網站版加去桌面，功能一樣齊，仲自動更新，唔使自己裝新版。','iPhone 装不到 Android 版，不要紧：用上面「加到主画面」将网站版加到桌面，功能一样齐，还自动更新，不用自己装新版。','iPhone cannot install the Android app — no problem: use Add to Home Screen above to put the website on your home screen. Same features, auto-updates, nothing to install.'],
+['資料同版本更新','资料和版本更新','Data & version updates'],
+['網站版會自動更新：有新版本嗰陣會自己更新同重新載入，唔使㩒任何掣，亦唔使自己下載安裝。更新完頁面頂會顯示「已自動更新到新版本」。路線／車站資料跟網站版本一齊更新；即時班次、天氣同路面交通就每次即時向官方公開數據攞。','网站版会自动更新：有新版本时会自动更新和重新载入，不用点击任何按钮，也不用自己下载安装。更新完页面顶部会显示「已自动更新到新版本」。路线／车站资料跟网站版本一起更新；实时班次、天气和路面交通就每次实时向官方公开数据取。','The website updates itself: when a new version arrives it reloads automatically — no buttons to tap, nothing to download. Route/stop data updates with the site version; live times, weather and traffic are fetched live from official open data.'],
+['而家用緊網站版','现在使用网站版','You are using the website version'],
+['🔄 檢查更新','🔄 检查更新','🔄 Check for updates'],
+['檢查更新','检查更新','Check for updates'],
+['公眾假期清單：跟網站版本更新','公众假期清单：跟网站版本更新','Public holidays: updated with the website version'],
+['網站版提醒只會喺呢個頁面開住（或者加到主畫面開住）嗰陣有效，閂咗頁面就唔會響；落車提醒期間會用 GPS，位置唔會儲存或者傳送。想要閂咗都響嘅提醒同桌面小工具，可以用 Android app 版。','网站版提醒只会在这个页面开着（或者加到主画面开着）时有效，关了页面就不会响；下车提醒期间会用 GPS，位置不会储存或传送。想要关了也响的提醒和桌面小工具，可以用 Android app 版。','Website reminders only work while this page stays open (or open from your home screen); closing it stops them. Get-off reminders use GPS during the ride; location is never stored or sent. For reminders that ring when closed, plus the home-screen widget, use the Android app.'],
+['網站版提醒：保持頁面開住先會響。通知權限：','网站版提醒：保持页面开着才会响。通知权限：','Website reminders: keep this page open for them to ring. Notification permission: '],
+['未開啟（未開都照有頁面提示同震機）','未开启（未开也有页面提示和震机）','Off (on-page alerts and vibration still work)'],
+['。iPhone 要先「加入主畫面」先有機會收到通知。','。iPhone 要先「加入主画面」才有机会收到通知。','. On iPhone, add to Home Screen first to receive notifications.'],
+['📴 而家冇網絡：路線／車站資料照睇到，即時班次、天氣同路面交通暫時攞唔到，唔好當係即時資料。','📴 现在没有网络：路线／车站资料照样看到，实时班次、天气和路面交通暂时取不到，不要当作实时资料。','📴 Offline: route/stop data still works, but live times, weather and traffic are unavailable — do not treat them as live.'],
+['🆕 有新版本，自動更新緊…唔使㩒任何掣','🆕 有新版本，自动更新中…不用点击任何按钮','🆕 New version — updating automatically, no need to tap anything'],
+['🆕 有新版本 v','🆕 有新版本 v','🆕 New version v'],
+['，自動更新緊… ','，自动更新中… ',', updating automatically… '],
+['㩒更新','点击更新','Update now'],
+['✅ 已自動更新到新版本，唔使㩒任何掣，照用就得。','✅ 已自动更新到新版本，不用点击任何按钮，照用即可。','✅ Updated to the new version automatically — just keep using it.'],
+['🆕 更新緊…唔使㩒任何掣','🆕 更新中…不用点击任何按钮','🆕 Updating… no need to tap anything'],
+['📴 而家冇網絡，檢查唔到更新，連返網再試。','📴 现在没有网络，检查不到更新，连回网络再试。','📴 Offline — cannot check for updates. Reconnect and try again.'],
+['，更新緊…','，更新中…',', updating…'],
+['✅ 已經係最新版（v','✅ 已经是最新版（v','✅ Already on the latest version (v'],
+['⚠️ 檢查唔到更新（網絡問題），稍後再試。','⚠️ 检查不到更新（网络问题），稍后再试。','⚠️ Could not check for updates (network problem) — try later.'],
+['檢查緊有冇新版本…','检查中有没有新版本…','Checking for a new version…'],
+['準備緊下載…（','准备下载中…（','Preparing download… ('],
+['準備緊下載…核對檔案中','准备下载中…核对档案中','Preparing download… verifying file'],
+['檔案指紋唔啱，可能未更新完成','档案指纹不对，可能未更新完成','File fingerprint mismatch — update may be incomplete'],
+['✅ 已準備好下載，㩒安裝就得。','✅ 已准备好下载，点击安装即可。','✅ Download ready — tap to install.'],
+['⚠️ 下載唔到：','⚠️ 下载不到：','⚠️ Download failed: '],
+['網絡問題','网络问题','network problem'],
+['。請檢查網絡，稍後再㩒一次下載掣重試。','。请检查网络，稍后再点击一次下载按钮重试。','. Check your network and tap download again later.'],
+['📱 Android 用戶：可以下載 App 版，多咗桌面小工具同閂頁都響嘅提醒，唔夠 1MB、免費。','📱 Android 用户：可以下载 App 版，多了桌面小工具和关页也响的提醒，不到 1MB、免费。','📱 Android users: download the app for the home-screen widget and reminders that ring when closed. Under 1 MB, free.'],
+['下載 App 版','下载 App 版','Download the app'],
+['唔使喇','不用了','No thanks'],
+['📲 加「香港交通」去主畫面，開出嚟同 app 一樣，仲可以離線開。','📲 加「香港交通」到主画面，打开和 app 一样，还可以离线开。','📲 Add HK Transport to your home screen — opens like an app, works offline.'],
+['📲 iPhone 加去主畫面：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示，開出嚟同 app 一樣。','📲 iPhone 加到主画面：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「香港交通」图标，打开和 app 一样。','📲 iPhone: tap Share in Safari → Add to Home Screen for an HK Transport icon that opens like an app.'],
+['（網站版要保持呢個頁面開住先會響，閂咗頁面就唔會提醒）','（网站版要保持这个页面开着才会响，关了页面就不会提醒）',' (website version: keep this page open, or the reminder will not ring)'],
+['未俾通知權限，落車提醒唔會響。去「設定」開啟通知權限再試。','未给通知权限，下车提醒不会响。去「设置」开启通知权限再试。','Notification permission not granted — get-off reminders will not ring. Enable it in Settings and retry.'],
+['呢個瀏覽器唔支援定位，開唔到落車提醒。','这个浏览器不支持定位，开不到下车提醒。','This browser does not support location, so get-off reminders cannot start.'],
+['🔔 就到喇，準備落車：','🔔 快到了，准备下车：','🔔 Almost there — get ready to alight: '],
+['，距離落車站約 ','，距离下车站约 ',', about '],
+['落車提醒已開啟（網站版）：保持呢個頁面開住，就到「','下车提醒已开启（网站版）：保持这个页面开着，快到「','Get-off reminder on (website): keep this page open; within about 700 m of “'],
+['」約 700 米內會震機提示你。閂咗頁面或者鎖屏太耐可能會停，唔好完全依賴；位置只會喺提醒期間使用，唔會儲存。','」约 700 米内会震机提示你。关了页面或者锁屏太久可能会停，不要完全依赖；位置只会在提醒期间使用，不会储存。','” your phone will vibrate. Closing the page or long screen-off may stop it — do not rely on it fully. Location is only used during the reminder and never stored.'],
+['官方網站：','官方网站：','Official website: '],
+['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','Unauthorised copying, adaptation, impersonation, commercial use or paid resale is prohibited.'],
+['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在这个官方网站里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live on this official website so they cannot be swapped in shared images.'],
+['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以呢個官方網站呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以这个官方网站这一页为准，不要给钱给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this official website page and do not pay anyone else.'],
+['香港交通網站版 v','香港交通网站版 v','HK Transport website v'],
+['網站版','网站版','website version'],
+['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或者搜索目的地，即刻列出从你位置到那里的不同交通。','Tap “Locate me” for buses near you, or search a destination to see transport options from your location.'],
+['入路線編號（例：1A、720、44、港島綫站名）或者總站名搜尋。','输入路线编号（例：1A、720、44、港岛线站名）或总站名搜索。','Enter a route number (e.g. 1A, 720, 44), station or terminus.'],
+['旺角','旺角','Mong Kok'],['尖沙咀','尖沙咀','Tsim Sha Tsui'],
+['中環','中环','Central'],['銅鑼灣','铜锣湾','Causeway Bay'],
+['沙田','沙田','Sha Tin'],['荃灣','荃湾','Tsuen Wan'],
+['屯門','屯门','Tuen Mun'],['元朗','元朗','Yuen Long'],
+['觀塘','观塘','Kwun Tong'],['將軍澳','将军澳','Tseung Kwan O'],
+['大埔','大埔','Tai Po'],['東涌','东涌','Tung Chung'],
+['黃大仙','黄大仙','Wong Tai Sin'],['長沙灣','长沙湾','Cheung Sha Wan'],
+['深水埗','深水埗','Sham Shui Po'],['九龍灣','九龙湾','Kowloon Bay'],
+['牛頭角','牛头角','Ngau Tau Kok'],['太子','太子','Prince Edward'],
+['佐敦','佐敦','Jordan'],['油麻地','油麻地','Yau Ma Tei'],
+['灣仔','湾仔','Wan Chai'],['北角','北角','North Point'],
+['柴灣','柴湾','Chai Wan'],['香港仔','香港仔','Aberdeen'],
+['赤柱','赤柱','Stanley'],['大澳','大澳','Tai O'],
+['梅窩','梅窝','Mui Wo'],['愉景灣','愉景湾','Discovery Bay'],
+['馬鞍山','马鞍山','Ma On Shan'],['粉嶺','粉岭','Fanling'],
+['上水','上水','Sheung Shui'],['大圍','大围','Tai Wai'],
+['火炭','火炭','Fo Tan'],['葵芳','葵芳','Kwai Fong'],
+['青衣','青衣','Tsing Yi'],['天水圍','天水围','Tin Shui Wai'],
+['元州街','元州街','Un Chau Street'],
+['㩒「偵測位置」睇你附近嘅車，','点击「定位」看你附近的车，','Tap “Locate me” for buses near you,'],
+['或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','或者搜索目的地，即刻列出从你位置到那里的不同交通。','or search a destination to see transport options from your location.'],
+['入路線編號（例：1A、720、44、港島綫站名）','输入路线编号（例：1A、720、44、港岛线站名）','Enter a route number (e.g. 1A, 720, 44, Island Line station)'],
+['或者總站名搜尋。','或总站名搜索。','or search by terminus.'],
+['），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。','），完全免费。比网站版多了桌面小工具，和关了页面也响的出门／下车提醒。','), completely free. Adds the home-screen widget and leave-home/get-off reminders that ring even when the page is closed.'],
+['網站版會自動更新，唔使自己下載。','网站版会自动更新，不用自己下载。','The website updates itself — nothing to download.'],
+['📱 Android 用戶：可以下載 App 版，多咗桌面小工具同閂頁都響嘅提醒，免費。','📱 Android 用户：可以下载 App 版，多了桌面小工具和关页也响的提醒，免费。','📱 Android users: download the app for the home-screen widget and reminders that ring when closed. Free.'],
+['Android 版 v','Android 版 v','Android app v'],
+['（約 ','（约 ',' (about '],
 ];
 function i18nPhraseIndex() {
   if (i18nPhraseIndex._m) return i18nPhraseIndex._m;
   const m = new Map();
-  for (const row of I18N_PHRASES) {
+  for (const row of I18N_PHRASES.concat(i18nNameRows())) {
     const k = row[0][0];
     if (!m.has(k)) m.set(k, []);
     m.get(k).push(row);
@@ -3069,6 +3158,18 @@ function i18nPhraseIndex() {
 /* Translate one UI string by longest phrase match. Proper names
    (stations/routes/places) are absent from the table and pass
    through unchanged. */
+/* Official stop/station names (names.js, window.NAMES):
+   繁體 -> [简体， English]; merged into the phrase index so
+   longest-match still wins. Absent file = names stay original. */
+function i18nNameRows() {
+  const names = (typeof window !== 'undefined' && window.NAMES) ||
+    (typeof NAMES !== 'undefined' ? NAMES : null);
+  if (!names) return [];
+  return Object.keys(names).map(tc => {
+    const v = names[tc];
+    return [tc, v[0] || tc, v[1] || tc];
+  });
+}
 function translateUiText(s, lang) {
   if (!s || lang === 'tc' || !/[\u4e00-\u9fff]/.test(s)) return s;
   const idx = lang === 'sc' ? 1 : 2;
@@ -3103,7 +3204,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.31';
+const APP_VERSION = '2.32';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -6208,7 +6309,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.31-web.1' +
+    foot.textContent = '香港交通網站版 v2.32-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7283,7 +7384,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.31-web.1';
+    supportVer.textContent = '香港交通網站版 v2.32-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
