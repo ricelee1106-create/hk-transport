@@ -3141,9 +3141,12 @@ function optionChipLabel(o) {
     ['🚌', '🚌', '🚐', '🚇'][routeMode(l.route)] + routeCode(l.route))
     .join(' → ');
 }
-/* v2.13: 米 wants the journey method cards first （第一時間睇到
-   方法會實用好多）, map after. So chips and map are separate
-   blocks: mode pref + time chips + detail cards, then map panel. */
+/* v2.13/v2.14: 米 wants the journey method cards first （第一時間
+   睇到方法會實用好多）, map after — including its 顯示地圖／
+   收起地圖 toggle. Order in both 附近 inline and 去邊度:
+   mode pref chips -> option time chips -> detail cards ->
+   map toggle + map panel. Chips and map are separate blocks so
+   the toggle can never sit above the cards. */
 const J_MAP_NOTE =
   '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。';
 function journeyChipsHtml(panelId, options, sel) {
@@ -3285,7 +3288,7 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
                              getSel, setSel, cardAttr) {
   const panel = box.querySelector('[data-jmap-panel="' + panelId + '"]');
   if (!panel) return;
-  // v2.13: chips live above the cards, map below; wire both in box.
+  // v2.14: chips above cards, map toggle+panel below cards; wire both.
   const chipsBox = box.querySelector('[data-jmap-chips="' + panelId + '"]');
   const select = idx => {
     if (idx < 0 || idx >= options.length) return;
@@ -4857,7 +4860,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.13-web.1' +
+    foot.textContent = '香港交通網站版 v2.14-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5460,7 +5463,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.13-web.1';
+    supportVer.textContent = '香港交通網站版 v2.14-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
