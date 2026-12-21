@@ -52,11 +52,11 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
     <div class="card nearby-card">
       <div class="centre-row">
         <span id="centre-pill" class="centre-pill hidden">📍</span>
-        <button id="btn-locate" class="btn locate-btn">📍 偵測位置</button>
+        <button id="btn-locate" class="btn locate-btn" data-i18n="detect">📍 偵測位置</button>
       </div>
       <p id="locate-status" class="hint centre-status">㩒「偵測位置」睇身邊嘅車，或者入地點搜尋；㩒掣先會攞位置，唔會儲存你嘅 GPS 位置。</p>
       <div class="centre-actions">
-        <button id="btn-return-location" class="btn outline hidden">📍 返去我而家位置</button>
+        <button id="btn-return-location" class="btn outline hidden" data-i18n="returnLoc">📍 返去我而家位置</button>
         <button id="btn-go-to-centre" class="btn primary hidden">🧭 去呢度</button>
       </div>
       <div class="manual-row">
@@ -64,7 +64,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
           <input id="nearby-place" type="text" placeholder="入地點／大廈／屋邨／站名" autocomplete="off">
           <div id="nearby-suggest" class="suggest hidden"></div>
         </div>
-        <button id="btn-nearby-place" class="btn primary">搜尋</button>
+        <button id="btn-nearby-place" class="btn primary" data-i18n="search">搜尋</button>
       </div>
       <details class="nearby-help">
         <summary>點用？</summary>
@@ -85,6 +85,11 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
       <div class="chips mode-chips" data-modes="nearby"></div>
       <button id="btn-nearby-map" class="btn small" style="margin-top:10px">🗺 地圖睇附近車站</button>
     </div>
+    <div id="commute-card"></div>
+    <div class="home-work-row">
+      <button id="btn-go-home" class="btn primary" data-i18n="goHome">🏠 返屋企</button>
+      <button id="btn-go-work" class="btn primary" data-i18n="goWork">💼 返工</button>
+    </div>
     <div id="nearby-journey"></div>
     <div id="nearby-results"></div>
   </section>
@@ -93,7 +98,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
   <section id="tab-journey" class="tab-page hidden">
     <div id="j-saved" class="saved-box"></div>
     <div class="card">
-      <label class="field-label">起點</label>
+      <label class="field-label" data-i18n="origin">起點</label>
       <div class="manual-row">
         <div class="suggest-wrap grow">
           <input id="j-from" type="text" placeholder="入起點：大廈／屋邨／街道／站名" autocomplete="off">
@@ -101,33 +106,33 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
         </div>
         <button id="btn-j-locate" class="btn" title="用我嘅位置">📍</button>
       </div>
-      <div class="swap-row"><button id="btn-j-swap" class="btn small">⇅ 調轉起點／目的地</button></div>
-      <label class="field-label">目的地</label>
+      <div class="swap-row"><button id="btn-j-swap" class="btn small" data-i18n="swap">⇅ 調轉起點／目的地</button></div>
+      <label class="field-label" data-i18n="destination">目的地</label>
       <div class="suggest-wrap">
         <input id="j-to" type="text" placeholder="入目的地：大廈／屋邨／街道／站名" autocomplete="off">
         <div id="j-to-suggest" class="suggest hidden"></div>
       </div>
       <div class="chips mode-chips" data-modes="journey"></div>
-      <label class="field-label">出發時間</label>
+      <label class="field-label" data-i18n="departTime">出發時間</label>
       <div class="seg seg-wide" id="j-time-seg">
-        <button data-t="now" class="on">而家出發</button>
-        <button data-t="depart">指定出發時間</button>
-        <button data-t="arrive">指定到達時間</button>
+        <button data-t="now" class="on" data-i18n="nowDepart">而家出發</button>
+        <button data-t="depart" data-i18n="departAt">指定出發時間</button>
+        <button data-t="arrive" data-i18n="arriveBy">指定到達時間</button>
       </div>
       <div id="j-time-picker" class="time-picker hidden">
         <input id="j-date" type="date" aria-label="日期">
         <input id="j-time" type="time" aria-label="時間">
       </div>
       <p id="j-time-hint" class="hint hidden">指定時間嘅搭法按班次頻率估計，唔係確實開車時間，亦唔係即時班次；冇行嗰個時間嘅路線唔會顯示。</p>
-      <label class="field-label">排序</label>
+      <label class="field-label" data-i18n="sort">排序</label>
       <div class="seg seg-wide seg-scroll" id="j-sort-seg">
-        <button data-s="fast" class="on">最快</button>
-        <button data-s="cheap">最平</button>
-        <button data-s="walk">最少步行</button>
-        <button data-s="transfer">最少轉車</button>
-        <button data-s="access">無障礙優先</button>
+        <button data-s="fast" class="on" data-i18n="fastest">最快</button>
+        <button data-s="cheap" data-i18n="cheapest">最平</button>
+        <button data-s="walk" data-i18n="leastWalk">最少步行</button>
+        <button data-s="transfer" data-i18n="leastTransfer">最少轉車</button>
+        <button data-s="access" data-i18n="accessFirst">無障礙優先</button>
       </div>
-      <button id="btn-j-search" class="btn primary big">搜尋搭法</button>
+      <button id="btn-j-search" class="btn primary big" data-i18n="searchJourney">搜尋搭法</button>
       <p id="j-status" class="hint"></p>
     </div>
     <div id="j-results"></div>
@@ -152,12 +157,23 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
   <!-- 設定 -->
   <section id="tab-settings" class="tab-page hidden">
     <div class="card">
-      <h2 class="set-h">🎨 介面主題</h2>
+      <h2 class="set-h">🌐 語言 / Language</h2>
+      <div class="seg seg-wide" id="lang-seg">
+        <button data-lang="tc" class="on">繁體中文</button>
+        <button data-lang="sc">简体中文</button>
+        <button data-lang="en">English</button>
+      </div>
+      <p class="hint">介面文字切換；站名、路線名同地點名保持原名。Language applies to interface text; station and route names stay original.</p>
+      <label class="check-row"><input type="checkbox" id="commute-toggle" checked> 顯示每日通勤小結（附近頁頂部）</label>
+      <label class="check-row"><input type="checkbox" id="rain-toggle" checked> 落雨嗰陣推介少步行／港鐵搭法</label>
+    </div>
+    <div class="card">
+      <h2 class="set-h" data-i18n="theme">🎨 介面主題</h2>
       <div id="theme-picker" class="theme-picker"></div>
       <p class="hint">揀你鍾意嘅顏色，即刻生效，選擇會記喺呢部機。港鐵線路顏色同巴士公司徽章唔受主題影響，照跟官方顏色。</p>
     </div>
     <div class="card">
-      <h2 class="set-h">車費類型</h2>
+      <h2 class="set-h" data-i18n="fareType">車費類型</h2>
       <div class="seg seg-wide seg-scroll" id="fare-type-seg">
         <button data-f="adult" class="on">成人八達通</button>
         <button data-f="child">小童</button>
@@ -166,7 +182,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
       <p class="hint" id="fare-note">車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。</p>
     </div>
     <div class="card">
-      <h2 class="set-h">提醒</h2>
+      <h2 class="set-h" data-i18n="reminder">提醒</h2>
       <label class="field-label">預設提早幾耐提醒出門</label>
       <div class="seg seg-wide" id="lead-seg">
         <button data-l="5">5 分鐘</button>
@@ -182,7 +198,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
       <p class="hint">網站版提醒只會喺呢個頁面開住（或者加到主畫面開住）嗰陣有效，閂咗頁面就唔會響；落車提醒期間會用 GPS，位置唔會儲存或者傳送。想要閂咗都響嘅提醒同桌面小工具，可以用 Android app 版。</p>
     </div>
     <div class="card">
-      <h2 class="set-h">常用地點</h2>
+      <h2 class="set-h" data-i18n="savedPlaces">常用地點</h2>
       <div id="saved-places-settings"></div>
       <p class="hint">喺「去邊度」入好起點／目的地之後，可以儲存做屋企或者公司，一㩒就填。</p>
     </div>
@@ -190,7 +206,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
       <h2 class="set-h">資料同版本更新</h2>
       <p class="hint" id="data-status">資料版本載入中…</p>
       <p class="hint">網站版會自動更新：有新版本嗰陣會自己更新同重新載入，唔使㩒任何掣，亦唔使自己下載安裝。更新完頁面頂會顯示「已自動更新到新版本」。路線／車站資料跟網站版本一齊更新；即時班次、天氣同路面交通就每次即時向官方公開數據攞。</p>
-      <p class="hint" id="web-version-current">而家用緊網站版 v2.16-web.1</p>
+      <p class="hint" id="web-version-current">而家用緊網站版 v2.17-web.1</p>
       <div class="btn-row">
         <button type="button" class="btn small primary" id="btn-check-update">🔄 檢查更新</button>
       </div>
@@ -203,13 +219,13 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
     <div class="card" id="apk-card">
       <h2 class="set-h">📱 Android App 版下載</h2>
       <div id="apk-download">
-        <p class="hint">Android 版 v2.16（約 0.95 MB，唔夠 1MB），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。</p>
+        <p class="hint">Android 版 v2.17（約 0.97 MB，唔夠 1MB），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。</p>
         <div class="btn-row">
-          <button type="button" class="btn small primary" id="apk-link">⬇️ 下載 Android 版 v2.16</button>
+          <button type="button" class="btn small primary" id="apk-link">⬇️ 下載 Android 版 v2.17</button>
         <p class="hint hidden" id="apk-dl-status" role="status"></p>
         </div>
         <p class="hint">安裝嗰陣 Android 會問允唔允許安裝呢個檔案，要揀允許；Play Protect 可能彈警告，揀「仍然安裝」就得。呢個係因為唔係經 Play Store 上架，唔係個 app 有問題。覆蓋更新唔會唔見收藏。</p>
-        <p class="hint">官方檔案指紋（SHA-256，核對係原裝正版）：<br><span class="apk-hash">3c1684132ff2e8bdf73c136be1034ac817bb0715a0d68a70f0c14cb9ff181e2c</span></p>
+        <p class="hint">官方檔案指紋（SHA-256，核對係原裝正版）：<br><span class="apk-hash">fb7e2e8128973e19526a87993bd4b2c506dd733379627ae1ded6b0f40f5f686b</span></p>
       </div>
       <p class="hint hidden" id="apk-ios-note">iPhone 裝唔到 Android 版，唔緊要：用上面「加到主畫面」將網站版加去桌面，功能一樣齊，仲自動更新，唔使自己裝新版。</p>
     </div>
@@ -268,7 +284,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
         <div class="qr-label fps">轉數快 FPS</div>
         <img class="qr-img" src="qr-fps.jpg" alt="轉數快 FPS 官方收款碼">
       </div>
-      <p class="hint support-ver" id="support-version">香港交通網站版 v2.16-web.1</p>
+      <p class="hint support-ver" id="support-version">香港交通網站版 v2.17-web.1</p>
       <p class="hint">♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP</p>
       <p class="hint"><button id="btn-terms-from-support" class="link-btn">📜 使用條款及免責聲明</button></p>
     </div>
@@ -339,6 +355,7 @@ if(/^[a-z]+$/.test(_t))document.documentElement.dataset.theme=_t;}catch(e){}
 <script src="data.js"></script>
 <script src="fares.js"></script>
 <script src="access.js"></script>
+<script src="exits.js"></script>
 <script src="leaflet.js"></script>
 <script src="freq.js"></script>
 <script src="traffic-segments.js"></script>
