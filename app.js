@@ -2367,6 +2367,26 @@ function t(key, lang) {
   return row[i] || row[0];
 }
 
+
+/* --- v2.21 意見收集箱 (feedback box) --- */
+const FEEDBACK_EMAIL = 'hk.city.transport@gmail.com';
+const FEEDBACK_TYPES = ['功能建議', '報問題', '路線資料有錯', '其他'];
+const APP_VERSION = '2.21';
+function feedbackText(type, content, contact, platform) {
+  const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
+  return '【香港交通意見】' + t + '\n\n' +
+    '意見內容：\n' + String(content || '').trim() + '\n\n' +
+    '聯絡方法：' + (String(contact || '').trim() || '（冇留）') + '\n' +
+    'App 版本：v' + APP_VERSION + '\n' +
+    '平台：' + (platform || '未知') + '\n';
+}
+function feedbackMailto(type, content, contact, platform) {
+  const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
+  return 'mailto:' + FEEDBACK_EMAIL +
+    '?subject=' + encodeURIComponent('【香港交通意見】' + t) +
+    '&body=' + encodeURIComponent(feedbackText(t, content, contact, platform));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
@@ -2392,6 +2412,7 @@ if (typeof module !== 'undefined' && module.exports) {
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
     parseTdGmb, parseHolidays1823,
+    FEEDBACK_EMAIL, FEEDBACK_TYPES, feedbackText, feedbackMailto,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -2486,7 +2507,7 @@ const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
   ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
   ['Android App', 'apk'], ['支持小弟', 'support'],
-  ['使用條款', 'terms'], ['語言', 'lang']
+  ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback']
 ];
 function settingsSummary(key) {
   try {
@@ -2520,6 +2541,7 @@ function settingsSummary(key) {
     if (key === 'home') return '桌面圖示';
     if (key === 'support') return '完全免費 · 隨心';
     if (key === 'terms') return '資料來源 · 私隱';
+    if (key === 'feedback') return '話俾開發者知';
     if (key === 'lang') return (LANGS.find(x => x.key === curLang()) || {}).name || '';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
@@ -5270,7 +5292,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.20-web.1' +
+    foot.textContent = '香港交通網站版 v2.21-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6207,7 +6229,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.20-web.1';
+    supportVer.textContent = '香港交通網站版 v2.21-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
@@ -6231,6 +6253,51 @@ function init() {
   const termsBack = $('#btn-terms-back');
   if (termsBack) termsBack.addEventListener('click', () =>
     $('#terms-overlay').classList.add('hidden'));
+
+
+  // v2.21: 意見收集箱 — submit opens the user's mail app (mailto);
+  // copy button is the fallback when no mail app is set up.
+  let fbType = '功能建議';
+  $$('#fb-type-seg button').forEach(b => b.addEventListener('click', () => {
+    fbType = b.dataset.fbType;
+    $$('#fb-type-seg button').forEach(x =>
+      x.classList.toggle('on', x === b));
+  }));
+  const fbPlatform = () => bridge ? 'Android App' :
+    (/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad 網站' :
+     /Android/.test(navigator.userAgent) ? 'Android 網站' : '網站');
+  const fbRead = () => {
+    const content = ($('#fb-content') || {}).value || '';
+    const contact = ($('#fb-contact') || {}).value || '';
+    const status = $('#fb-status');
+    if (!content.trim()) {
+      if (status) status.textContent = '⚠️ 請先寫低意見內容，先提交到。';
+      const ta = $('#fb-content'); if (ta) ta.focus();
+      return null;
+    }
+    if (status) status.textContent = '';
+    return { content: content.trim(), contact: contact.trim() };
+  };
+  const fbSend = $('#btn-feedback-send');
+  if (fbSend) fbSend.addEventListener('click', () => {
+    const v = fbRead(); if (!v) return;
+    const status = $('#fb-status');
+    if (status) status.textContent =
+      '開緊你嘅電郵 app…㩒傳送就交到俾開發者，多謝你嘅意見！' +
+      '如果冇反應，可以㩒「複製意見文字」再貼去電郵寄去 ' + FEEDBACK_EMAIL + '。';
+    window.location.href =
+      feedbackMailto(fbType, v.content, v.contact, fbPlatform());
+  });
+  const fbCopy = $('#btn-feedback-copy');
+  if (fbCopy) fbCopy.addEventListener('click', async () => {
+    const v = fbRead(); if (!v) return;
+    const text = feedbackText(fbType, v.content, v.contact, fbPlatform()) +
+      '\n（請電郵去 ' + FEEDBACK_EMAIL + '）';
+    try {
+      await navigator.clipboard.writeText(text);
+      toastMsg('已複製，貼去電郵寄俾開發者就得。');
+    } catch (e) { toastMsg(text); }
+  });
 
   // detail
   $('#btn-detail-back').addEventListener('click', closeDetail);

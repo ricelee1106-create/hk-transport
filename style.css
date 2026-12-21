@@ -286,6 +286,10 @@ html[data-theme="dark"] input[type=date],html[data-theme="dark"] input[type=time
 .saved-place-edit .manual-row{margin-top:8px}
 .saved-place-edit .sub{color:var(--muted);font-size:12px}
 
+/* v2.21 意見收集箱 */
+.fb-textarea,.fb-input{width:100%;box-sizing:border-box;padding:10px 12px;margin:4px 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--input-bg);color:var(--ink);font:inherit}
+.fb-textarea{resize:vertical;min-height:96px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
