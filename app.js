@@ -2263,6 +2263,50 @@ const storeJson = (k, dflt) => {
   try { const v = store.get(k); return v ? JSON.parse(v) : dflt; }
   catch (e) { return dflt; }
 };
+/* --- v2.12 interface themes （設定揀顏色；港鐵官方綫色／營辦商徽章不變） --- */
+const THEMES = [
+  { id: 'greenblue', name: '綠藍', swatch: 'linear-gradient(120deg,#047857,#0369a1)', bar: '#047857' },
+  { id: 'ocean', name: '深海藍', swatch: 'linear-gradient(120deg,#075985,#0e7490)', bar: '#075985' },
+  { id: 'sakura', name: '櫻花粉', swatch: 'linear-gradient(120deg,#db2777,#9333ea)', bar: '#db2777' },
+  { id: 'orange', name: '活力橙', swatch: 'linear-gradient(120deg,#ea580c,#d97706)', bar: '#ea580c' },
+  { id: 'purple', name: '葡萄紫', swatch: 'linear-gradient(120deg,#7c3aed,#4f46e5)', bar: '#7c3aed' },
+  { id: 'mint', name: '薄荷綠', swatch: 'linear-gradient(120deg,#059669,#0d9488)', bar: '#059669' },
+  { id: 'dark', name: '深色模式', swatch: 'linear-gradient(120deg,#052e22,#075985)', bar: '#0f1714' }
+];
+function currentTheme() {
+  const t = store.get('theme');
+  return THEMES.some(x => x.id === t) ? t : 'greenblue';
+}
+function applyTheme(id) {
+  const theme = THEMES.find(x => x.id === id) || THEMES[0];
+  document.documentElement.dataset.theme = theme.id;
+  store.set('theme', theme.id);
+  let meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.appendChild(meta);
+  }
+  meta.content = theme.bar;
+  $$('#theme-picker .theme-opt').forEach(b => {
+    const on = b.dataset.theme === theme.id;
+    b.classList.toggle('on', on);
+    const chk = b.querySelector('.tcheck');
+    if (chk) chk.textContent = on ? '✓ 使用中' : '';
+  });
+}
+function renderThemePicker() {
+  const box = $('#theme-picker');
+  if (!box) return;
+  box.innerHTML = THEMES.map(t =>
+    '<button type="button" class="theme-opt" data-theme="' + t.id + '">' +
+    '<span class="swatch" style="background:' + t.swatch + '"></span>' +
+    '<span class="tname">' + t.name + '</span>' +
+    '<span class="tcheck"></span></button>').join('');
+  box.querySelectorAll('.theme-opt').forEach(b =>
+    b.addEventListener('click', () => applyTheme(b.dataset.theme)));
+  applyTheme(currentTheme());
+}
 
 /* --- HTTP via native bridge (avoids WebView CORS), queue + cache --- */
 let cbSeq = 0;
@@ -2994,9 +3038,20 @@ function updateReturnLocationBtn() {
     // only needed to trigger detection when there is no fix yet.
     go.classList.toggle('hidden', !manual || !!state.lastGps);
     if (manual)
-      go.textContent = '🧭 由我而家位置去「' +
-        (state.centre.label || '呢度') + '」';
+      go.textContent = '🧭 去「' + (state.centre.label || '呢度') + '」';
   }
+  // v2.12: compact centre pill + hide the action row when empty
+  const pill = $('#centre-pill');
+  if (pill) {
+    pill.classList.toggle('hidden', !state.centre);
+    if (state.centre)
+      pill.textContent = '📍 以「' + (state.centre.label || '呢度') + '」做中心';
+  }
+  const actions = document.querySelector('.centre-actions');
+  if (actions)
+    actions.classList.toggle('hidden',
+      b.classList.contains('hidden') &&
+      (!go || go.classList.contains('hidden')));
 }
 /* v2.8: plan 我而家位置 -> searched place in 去邊度. Origin is the
    in-session GPS fix when we have one; otherwise detect fresh on
@@ -4791,7 +4846,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.11-web.1' +
+    foot.textContent = '香港交通網站版 v2.12-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5078,6 +5133,7 @@ function init() {
   initFares(updated.fares || window.FARES);
   initAccess(window.ACCESS);
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
+  renderThemePicker();
   renderDataStatus();
   renderModeChips();
   renderSavedBox();
@@ -5393,7 +5449,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.11-web.1';
+    supportVer.textContent = '香港交通網站版 v2.12-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
