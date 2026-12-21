@@ -2847,8 +2847,8 @@ const I18N_PHRASES = [
 ['🚌 巴士／小巴優先','🚌 巴士／小巴优先','🚌 Bus/minibus first'],
 ['🚌 香港交通搭法：','🚌 香港交通路线：','🚌 HK Transport journey: '],
 ['🚗 而家路面交通：','🚗 现在路面交通：','🚗 Road traffic now: '],
-['🚗 路面交通：⚪ 暫時冇呢段路嘅即時車速資料','🚗 路面交通：⚪ 暂时没有这段路的实时车速资料','🚗 Road traffic: ⚪ no live speed data for this leg'],
-['🚗 路面交通：全程港鐵，不受路面交通影響','🚗 路面交通：全程港铁，不受路面交通影响','🚗 Road traffic: all MTR, unaffected'],
+['🚗 路面交通（參考）：⚪ 暫時冇呢段路嘅即時車速資料','🚗 路面交通：⚪ 暂时没有这段路的实时车速资料','🚗 Road traffic: ⚪ no live speed data for this leg'],
+['🚗 路面交通（參考）：全程港鐵，不受路面交通影響','🚗 路面交通：全程港铁，不受路面交通影响','🚗 Road traffic: all MTR, unaffected'],
 ['🚗 路面交通：暫時攞唔到資料','🚗 路面交通：暂时取不到资料','🚗 Road traffic: unavailable'],
 ['🚗 路面交通：港鐵不受路面交通影響','🚗 路面交通：港铁不受路面交通影响','🚗 Road traffic: MTR unaffected'],
 ['🚗 路面交通：','🚗 路面交通：','🚗 Road traffic: '],
@@ -2863,6 +2863,17 @@ const I18N_PHRASES = [
 ['將起點存做屋企','将起点存做家里','Save origin as Home'],
 ['將目的地存做公司','将目的地存做公司','Save destination as Work'],
 ['查搭法','查路线','Plan'],
+['第 ','第 ','Step '],[' 步',' 步',''],
+['🚶 步行','🚶 步行','🚶 Walk'],['乘車','乘车','Ride'],
+['🔁 轉車','🔁 转车','🔁 Transfer'],['🏁 到達','🏁 到达','🏁 Arrive'],
+['ℹ️ 參考資料（唔係步驟）','ℹ️ 参考资料（不是步骤）','ℹ️ Reference (not a step)'],
+['🚗 路面交通（參考）：','🚗 路面交通（参考）：','🚗 Road traffic (reference): '],
+['🚗 攞緊路面交通…','🚗 正在取路面交通…','🚗 Loading road traffic…'],
+['🚗 暫時攞唔到路面交通資料','🚗 暂时取不到路面交通资料','🚗 Road traffic unavailable'],
+['⚠️ 服務提示（參考）','⚠️ 服务提示（参考）','⚠️ Service alerts (reference)'],
+['⛔ 受事故影響（參考）','⛔ 受事故影响（参考）','⛔ Affected by incident (reference)'],
+['喺 Google 地圖開呢程 ›','在 Google 地图打开这程 ›','Open this journey in Google Maps ›'],
+['Google 地圖路線由 Google 決定，可能同上面搭法唔同。','Google 地图路线由 Google 决定，可能与上面路线不同。','Google Maps chooses its own route, which may differ from the option above.'],
 ['Google 地圖睇成程 ›','Google 地图看全程 ›','Whole journey in Google Maps ›'],
 ['用 Google 地圖睇路線','用 Google 地图看路线','View route in Google Maps'],
 ['Google 地圖點行 ›','Google 地图点行 ›','Walking in Google Maps ›'],
@@ -3760,7 +3771,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.33';
+const APP_VERSION = '2.34';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3776,6 +3787,31 @@ function feedbackMailto(type, content, contact, platform) {
     '&body=' + encodeURIComponent(feedbackText(t, content, contact, platform));
 }
 
+/* v2.34: Google Maps directions steered through our chosen stops.
+   Friend feedback: plain origin/destination made Google show its
+   own best route, not the option tapped. Waypoints = boarding and
+   alighting (and transfer) stop coords. Google may still choose
+   differently in transit mode, so UI labels say so honestly. */
+function googleTransitUrl(from, to, option) {
+  let url = 'https://www.google.com/maps/dir/?api=1&origin=' +
+    from.lat + ',' + from.lng +
+    '&destination=' + to.lat + ',' + to.lng + '&travelmode=transit';
+  const pts = [];
+  if (option && option.legs) {
+    option.legs.forEach(leg => {
+      [leg.boardStop, leg.alightStop].forEach(stopIdx => {
+        if (stopIdx == null) return;
+        const la = stopLat(stopIdx), ln = stopLng(stopIdx);
+        if (la == null || ln == null) return;
+        const pt = la + ',' + ln;
+        if (pts[pts.length - 1] !== pt) pts.push(pt);
+      });
+    });
+  }
+  if (pts.length)
+    url += '&waypoints=' + encodeURIComponent(pts.join('|'));
+  return url;
+}
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
@@ -3801,7 +3837,7 @@ if (typeof module !== 'undefined' && module.exports) {
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
-    registerPlaceNames, placeDisplayName,
+    registerPlaceNames, placeDisplayName, googleTransitUrl,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -4092,9 +4128,7 @@ const mapsStopUrl = stopIdx =>
 const mapsWalkUrl = (from, stopIdx) =>
   'https://www.google.com/maps/dir/?api=1&origin=' + from.lat + ',' + from.lng +
   '&destination=' + stopLat(stopIdx) + ',' + stopLng(stopIdx) + '&travelmode=walking';
-const mapsTransitUrl = (a, b) =>
-  'https://www.google.com/maps/dir/?api=1&origin=' + a.lat + ',' + a.lng +
-  '&destination=' + b.lat + ',' + b.lng + '&travelmode=transit';
+const mapsTransitUrl = (a, b, option) => googleTransitUrl(a, b, option);
 
 /* --- state --- */
 const state = {
@@ -5232,18 +5266,11 @@ function inlineJourneyCardHtml(o, to, idx) {
   return '<div class="result-card static inline-journey-card" ' +
     'data-inline-card="' + idx + '">' +
     journeyHeadHtml(o) +
-    fareLineHtml(o) + disruptionHtml(o) +
-    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">' +
-    nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' + esc(stopName(o.legs[0].boardStop)) +
-    ' 上車</div></div>' +
-    legHtml(o.legs[0], true, null, o._fare.legs[0]) +
-    (o.legs.length > 1
-      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">' +
-        nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' + esc(stopName(o.legs[1].boardStop)) +
-        ' 轉車</div></div>' + legHtml(o.legs[1], false, null, o._fare.legs[1])
+    fareLineHtml(o) + journeyStepsHtml(o, to, null) +
+    (disruptionHtml(o)
+      ? '<div class="j-ref"><div class="j-ref-label">' +
+        'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) + '</div>'
       : '') +
-    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">' +
-    nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' + esc(to.name) + '</div></div>' +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
     idx + '">' + T('share') + '</button></div></div>';
 }
@@ -5501,7 +5528,7 @@ function freqText(leg) {
   const lo = Math.round(leg.headwayLow), hi = Math.round(leg.headwayHigh);
   return '每' + (hi > lo ? lo + '–' + hi : '約 ' + lo) + ' 分鐘一班';
 }
-function legHtml(leg, isFirst, timed, fareObj) {
+function legBodyHtml(leg, isFirst, timed, fareObj) {
   const r = leg.route;
   const clock = timed
     ? '<br><span class="leg-clock">約 ' + clockText(leg.boardMs) + ' 上車 → 約 ' +
@@ -5519,9 +5546,7 @@ function legHtml(leg, isFirst, timed, fareObj) {
     : '<div class="eta-row" data-j-eta="' + r + ':' + leg.boardStop + ':' +
       leg.boardPos + '"><span class="eta-chip none">等車約 ' + leg.waitMin +
       ' 分鐘（估計）</span></div>';
-  return '<div class="leg"><div class="leg-icon">' +
-    ['🚌', '🚌', '🚐', '🚇'][routeMode(r)] + '</div><div class="leg-body">' +
-    '<button type="button" class="leg-route" data-open-route="' + r +
+  return '<button type="button" class="leg-route" data-open-route="' + r +
     '" data-detail-source="journey" data-board-pos="' + leg.boardPos +
     '" data-alight-pos="' + leg.alightPos + '"' +
     (timed ? ' data-timed="1"' : '') +
@@ -5538,8 +5563,35 @@ function legHtml(leg, isFirst, timed, fareObj) {
       : ' <span class="fare-unknown">車費資料暫缺</span>') +
     clock + etaRow + lastBusHtml(r, leg.boardPos) +
     mtrHintHtml(leg, state.jToPlace ||
-      (state.inlineJourney && state.inlineJourney.to) || null) +
-    '</div></div>';
+      (state.inlineJourney && state.inlineJourney.to) || null);
+}
+/* v2.34: numbered step timeline. Friend feedback: at first glance
+   the route box and the traffic box looked like the steps, and the
+   traffic box is not a step. Steps are now 1 walk / 2 ride /
+   3 walk (transfer adds steps) on a vertical line; traffic and
+   alerts sit outside the sequence as reference material. */
+function journeyStepsHtml(o, to, timed) {
+  const steps = [];
+  steps.push({ label: '🚶 步行', body:
+    nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' +
+    esc(stopName(o.legs[0].boardStop)) + ' 上車' });
+  o.legs.forEach((leg, li) => {
+    if (li > 0) steps.push({ label: '🔁 轉車', body:
+      nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' +
+      esc(stopName(leg.boardStop)) + ' 轉車' });
+    steps.push({
+      label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
+      body: legBodyHtml(leg, li === 0, timed,
+        o._fare && o._fare.legs[li]) });
+  });
+  steps.push({ label: '🏁 到達', body:
+    nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' +
+    esc(to.name) });
+  return '<div class="j-steps">' + steps.map((st, i) =>
+    '<div class="j-step"><div class="j-step-num" aria-hidden="true">' +
+    (i + 1) + '</div><div class="j-step-body">' +
+    '<div class="j-step-label">第 ' + (i + 1) + ' 步 · ' + st.label +
+    '</div>' + st.body + '</div></div>').join('') + '</div>';
 }
 /* --- v2.11: collapsible top banners （天氣／服務提示／節日） ---
    米: top notifications took too much room, especially the
@@ -5709,7 +5761,7 @@ function disruptionHtml(option) {
   if (!d.items.length) return '';
   const severe = d.severity >= 2;
   return '<details class="disruption-box' + (severe ? '' : ' amber') + '">' +
-    '<summary>' + (severe ? '⛔ 受事故影響' : '⚠️ 服務提示') +
+    '<summary>' + (severe ? '⛔ 受事故影響（參考）' : '⚠️ 服務提示（參考）') +
     '（' + d.items.length + ' 則，㩒嚟睇）</summary>' +
     d.items.map(x =>
       '<p><b>' + esc(x.title) + '</b>' +
@@ -5764,19 +5816,11 @@ function renderJourneyResults() {
     (state.sortMode === 'access'
       ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
       : '') +
-    disruptionHtml(o) +
-    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">' +
-    nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' + esc(stopName(o.legs[0].boardStop)) + '</div></div>' +
-    legHtml(o.legs[0], true, timed, o._fare.legs[0]) +
-    (o.legs.length > 1
-      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">' +
-        nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' + esc(stopName(o.legs[1].boardStop)) +
-        ' 轉車</div></div>' + legHtml(o.legs[1], false, timed, o._fare.legs[1])
-      : '') +
-    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">' +
-    nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' + esc(to.name) + '</div></div>' +
+    journeyStepsHtml(o, to, timed) +
+    '<div class="j-ref"><div class="j-ref-label">' +
+    'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) +
     '<div class="traffic-box" data-traffic="' + idx + '">' +
-    '<span class="traffic-loading">🚗 攞緊路面交通…</span></div>' +
+    '<span class="traffic-loading">🚗 攞緊路面交通…</span></div></div>' +
     '<div class="action-row">' +
     '<button class="btn small" data-opt-map="' + idx + '">🗺 地圖睇路線</button>' +
     '<button class="btn small" data-opt-leave="' + idx + '">🔔 出門提醒</button>' +
@@ -5787,7 +5831,8 @@ function renderJourneyResults() {
     '<button class="btn small" data-opt-share="' + idx + '">' + T('share') +
     '</button>' +
     '<a class="map-link" href="#" data-j-map="' + idx +
-    '" style="align-self:center">Google 地圖睇成程 ›</a></div>' +
+    '" style="align-self:center">喺 Google 地圖開呢程 ›</a></div>' +
+    '<p class="hint">Google 地圖路線由 Google 決定，可能同上面搭法唔同。</p>' +
     '<p class="hint" data-opt-note="' + idx + '"></p></div>'
   ).join('') +
     journeyMapPanelHtml('journey', sorted, state.jMapSel);
@@ -5800,7 +5845,9 @@ function renderJourneyResults() {
   };
   box.querySelectorAll('[data-j-map]').forEach(a =>
     a.addEventListener('click', e => {
-      e.preventDefault(); openUrl(mapsTransitUrl(from, to));
+      e.preventDefault();
+      openUrl(mapsTransitUrl(from, to,
+        sorted[Number(a.dataset.jMap)]));
     }));
   box.querySelectorAll('[data-opt-share]').forEach(b =>
     b.addEventListener('click', () =>
@@ -5991,13 +6038,13 @@ function trafficOptionHtml(option, traffic, timed) {
   const roadLegs = sum.legs.filter(l => l.status !== 'mtr');
   let compact;
   if (!roadLegs.length) {
-    compact = '🚗 路面交通：全程港鐵，不受路面交通影響';
+    compact = '🚗 路面交通（參考）：全程港鐵，不受路面交通影響';
   } else if (sum.status === 'nodata') {
-    compact = '🚗 路面交通：⚪ 暫時冇呢段路嘅即時車速資料';
+    compact = '🚗 路面交通（參考）：⚪ 暫時冇呢段路嘅即時車速資料';
   } else {
     const slowest = roadLegs.flatMap(l => l.slowest || [])
       .sort((a, b) => a.speed - b.speed)[0];
-    compact = '🚗 路面交通：' + TRAFFIC_LABEL[sum.status] +
+    compact = '🚗 路面交通（參考）：' + TRAFFIC_LABEL[sum.status] +
       (slowest && sum.status !== 'smooth'
         ? '，最慢 ' + esc(slowest.name) + ' 約 ' +
           Math.round(slowest.speed) + ' 公里／小時'
@@ -6882,7 +6929,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.33-web.1' +
+    foot.textContent = '香港交通網站版 v2.34-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7959,7 +8006,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.33-web.1';
+    supportVer.textContent = '香港交通網站版 v2.34-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

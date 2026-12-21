@@ -310,6 +310,20 @@ html[data-theme="dark"] input[type=date],html[data-theme="dark"] input[type=time
 /* v2.26 nearby search feedback: loading/not-found note row */
 .suggest .suggest-note{color:var(--muted);font-size:13.5px;cursor:default}
 .suggest .suggest-note:active{background:transparent}
+/* v2.34 numbered journey steps + reference zone */
+.j-steps{margin-top:12px}
+.j-step{display:flex;gap:10px;position:relative;padding-bottom:16px}
+.j-step:last-child{padding-bottom:2px}
+.j-step::before{content:"";position:absolute;left:13px;top:30px;bottom:-2px;width:2px;background:var(--line)}
+.j-step:last-child::before{display:none}
+.j-step-num{width:28px;height:28px;border-radius:50%;background:var(--green);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none;z-index:1;margin-top:1px}
+.j-step-body{flex:1;min-width:0;font-size:14px;line-height:1.55}
+.j-step-label{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.04em;margin:5px 0 3px}
+.j-step-body .leg-route{margin-left:0}
+.j-ref{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.j-ref-label{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.j-ref .traffic-box{background:var(--surface-2);color:var(--muted)}
+.j-ref .traffic-compact{color:var(--ink)}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
