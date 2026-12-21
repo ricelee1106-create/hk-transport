@@ -3794,7 +3794,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.47';
+const APP_VERSION = '2.48';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3899,28 +3899,12 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.48', '最近更新只顯示 v2.47 起嘅版本，版面更簡潔。',
+    '最近更新只显示 v2.47 起的版本，版面更简洁。',
+    'Recent updates now start from v2.47 for a tidier page.'],
   ['v2.47', '分享俾朋友嘅文字修正，網站連結只會出現一次，唔再重複。',
     '分享给朋友的文字修正，网站链接只会出现一次，不再重复。',
-    'Share text fixed — the website link now appears only once.'],
-  ['v2.46', '官方收款人名稱統一顯示為 RICE LEE，掃碼後請核對收款人 RICE LEE。',
-    '官方收款人名称统一显示为 RICE LEE，扫码后请核对收款人 RICE LEE。',
-    'Official recipient name now shown as RICE LEE — check the recipient is RICE LEE after scanning.'],
-  ['v2.45', '官方支持頁新增支付寶HK收款碼，連同 PayMe、轉數快共三個官方收款碼，掃碼後請核對收款人 RICE LEE。',
-    '官方支持页新增支付宝HK收款码，连同 PayMe、转数快共三个官方收款码，扫码后请核对收款人 RICE LEE。',
-    'Alipay HK added to the official support page alongside PayMe and FPS — check the recipient is RICE LEE after scanning.'],
-  ['v2.44', '首頁「我嘅常用」一開即見收藏車下一班；一㩒分享俾朋友；事故／打風醒目提示加替代搭法；車站頁睇晒一個站所有車；開站速度優化；新增最近更新頁。',
-    '首页「我的常用」一开即见收藏车下一班；一键分享给朋友；事故／台风醒目提示加替代路线；车站页看齐一个站所有车；开站速度优化；新增最近更新页。',
-    'Home “My usual” next departures, one-tap sharing, major incident/typhoon alerts with alternatives, station pages, faster loading, and this changelog.'],
-  ['v2.43', '查路線提示排版整齊兩行。', '查路线提示排版整齐两行。', 'Tidier route-search hint layout.'],
-  ['v2.42', '查路線例子改為 1、6、40、68X，港九新界各站名或總站名搜尋。', '查路线例子改为 1、6、40、68X，港九新界各站名或总站名搜索。', 'Route-search examples updated.'],
-  ['v2.41', '去邊度版面簡潔化，最近搜尋最多 4 個。', '去哪里版面简洁化，最近搜索最多 4 个。', 'Simpler Journey page; recent searches capped at 4.'],
-  ['v2.40', '九巴／城巴／小巴／港鐵掣搬到「搜尋搭法」上面。', '九巴／城巴／小巴／港铁按钮搬到「搜索路线」上面。', 'Mode toggles moved above the search button.'],
-  ['v2.39', '起點／目的地／出發時間／優先標籤放大突出。', '起点／目的地／出发时间／优先标签放大突出。', 'Bigger, clearer form labels.'],
-  ['v2.38', '介面主題三組各 6 款，共 18 款，新增動物同場景主題。', '界面主题三组各 6 款，共 18 款，新增动物和场景主题。', '18 themes in three groups of six.'],
-  ['v2.36', '新增貓咪日常、狗狗散步動物主題。', '新增猫咪日常、狗狗散步动物主题。', 'Cat and dog animal themes.'],
-  ['v2.34', '行程編號步驟時間線，路面交通改為參考資料，Google 地圖連結加上下車站。', '行程编号步骤时间线，路面交通改为参考资料，Google 地图链接加上下车站。', 'Numbered journey steps and better Google Maps links.'],
-  ['v2.31–2.33', '繁體／簡體／英文全介面統一，站名同地址用官方譯名。', '繁体／简体／英文全界面统一，站名和地址用官方译名。', 'Full Traditional / Simplified / English interface with official names.'],
-  ['v2.28–2.30', '附近偵測位置後搜尋目的地，即刻列出唔同交通搭法。', '附近定位后搜索目的地，即刻列出不同交通路线。', 'Nearby: locate, search a destination, see transport options.']
+    'Share text fixed — the website link now appears only once.']
 ];
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -7059,7 +7043,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.47-web.1' +
+    foot.textContent = '香港交通網站版 v2.48-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8417,7 +8401,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.47-web.1';
+    supportVer.textContent = '香港交通網站版 v2.48-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
