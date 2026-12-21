@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.23';
+const APP_VERSION = '2.24';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3841,13 +3841,21 @@ function renderInlineJourneyBox() {
   if (options.length) refreshInlineJourneyEtas(box, options);
 }
 
+/* v2.24: centre pill is the single centre line; status line only
+   shows transient/error notes, hidden when empty. */
+function setLocateStatus(text) {
+  const el = $('#locate-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+}
 function setCentre(centre, label, save) {
   centreReq++;
   if (!centre.kind) centre.kind = save ? 'manual' : 'gps';
   state.centre = centre;
   state.nearbyEta.clear();
   if (save) store.set('manualCentre', JSON.stringify(centre));
-  $('#locate-status').textContent = label;
+  setLocateStatus(label);
   updateReturnLocationBtn();
   renderNearby(true);
 }
@@ -4628,7 +4636,7 @@ async function openJourneyMap(option, from, to) {
 }
 function openNearbyMap() {
   if (!state.centre) {
-    $('#locate-status').textContent = '請先偵測位置或者入地點，先可以開地圖。';
+    setLocateStatus('請先偵測位置或者入地點，先可以開地圖。');
     return;
   }
   const map = openMapOverlay('附近車站',
@@ -5308,7 +5316,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.23-web.1' +
+    foot.textContent = '香港交通網站版 v2.24-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5964,6 +5972,13 @@ function init() {
   setInterval(loadWeather, 600000);
 
   // nearby
+  // v2.24: filters/districts collapsed by default, choice remembered
+  const filtersBox = $('#nearby-filters');
+  if (filtersBox) {
+    filtersBox.open = store.get('nearbyFiltersOpen') === '1';
+    filtersBox.addEventListener('toggle', () =>
+      store.set('nearbyFiltersOpen', filtersBox.open ? '1' : '0'));
+  }
   const districts = ['旺角', '尖沙咀', '中環', '銅鑼灣', '沙田', '荃灣',
     '屯門', '元朗', '觀塘', '將軍澳', '大埔', '東涌'];
   $('#district-chips').innerHTML = districts.map(name => {
@@ -5976,8 +5991,7 @@ function init() {
       if (p) {
         savePlaceHistory({ name: p.name, lat: p.lat, lng: p.lng,
                            kind: '地區' });
-        setCentre({ lat: p.lat, lng: p.lng, label: p.name },
-          '以「' + p.name + '」做中心（已記住，下次開 app 會用返）', true);
+        setCentre({ lat: p.lat, lng: p.lng, label: p.name }, '', true);
       }
     }));
   let nearbyPicked = null;
@@ -5986,8 +6000,7 @@ function init() {
     const sub = (p.sub || '').replace(/^🕘 最近入過( · )?/, '');
     setCentre(
       { lat: p.lat, lng: p.lng, label: p.name },
-      '以「' + p.name + (sub ? '（' + sub + '）' : '') +
-      '」做中心（已記住，下次開 app 會用返）', true);
+      '', true);
   };
   // Tapping a suggestion/history entry applies it straight away
   // (previously it only filled the input, so the list stayed on the
@@ -6000,28 +6013,26 @@ function init() {
   const doNearbyPlace = async () => {
     const req = ++centreReq;
     const q0 = $('#nearby-place').value.trim();
-    $('#locate-status').textContent = '搵緊地點…';
+    setLocateStatus('搵緊地點…');
     const res = await resolveField($('#nearby-place'), nearbyPicked);
     if (req !== centreReq) return; // user switched centre meanwhile
     if ($('#nearby-place').value.trim() !== q0) {
       // User already typed a second place while this lookup was in
       // flight （即時再輸入第二個地方）: the late result must not
       // clobber the new text or move the centre back to place A.
-      $('#locate-status').textContent = state.centre
-        ? '以「' + (state.centre.label || '') + '」做中心。入好新地點㩒「搜尋」就會轉過去。'
-        : '入好地點㩒「搜尋」就會顯示嗰度附近嘅車。';
+      setLocateStatus('入好新地點㩒「搜尋」就會轉過去。');
       return;
     }
     if (res.choices) {
-      $('#locate-status').textContent =
-        '「' + res.query + '」有幾個相似地點，請㩒一個：';
+      setLocateStatus(
+        '「' + res.query + '」有幾個相似地點，請㩒一個：');
       renderSuggestBox($('#nearby-place'), $('#nearby-suggest'), res.choices, h => {
         nearbyPicked = h; applyNearbyPlace(h);
       });
       return;
     }
     if (!res.place) {
-      $('#locate-status').textContent = notFoundText(res, '');
+      setLocateStatus(notFoundText(res, ''));
       return;
     }
     nearbyPicked = res.place;
@@ -6038,7 +6049,7 @@ function init() {
   });
   const doLocate = async () => {
     const req = ++centreReq;
-    $('#locate-status').textContent = '偵測緊位置…';
+    setLocateStatus('偵測緊位置…');
     const res = await requestLocation();
     if (req !== centreReq) return; // manual place chosen while waiting
     if (res && res.lat != null) {
@@ -6046,12 +6057,12 @@ function init() {
       $('#nearby-place').value = '';
       $('#nearby-suggest').classList.add('hidden');
       setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置', kind: 'gps' },
-        '以「我嘅位置」做中心：已偵測到你嘅位置' +
-        (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
-        '，GPS 位置唔會儲存。想睇其他地方，入地點㩒「搜尋」就得。', false);
+        res.accuracy > 0
+          ? '已偵測到你嘅位置（誤差約 ' + Math.round(res.accuracy) + ' 米）'
+          : '', false);
     } else {
-      $('#locate-status').textContent =
-        LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
+      setLocateStatus(
+        LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT);
       updateReturnLocationBtn();
     }
   };
@@ -6065,22 +6076,21 @@ function init() {
     // No fix yet: detect on this tap, then show the journey inline
     // right here (v2.9) instead of jumping away.
     const req = centreReq;
-    $('#locate-status').textContent = '偵測緊你嘅位置…';
+    setLocateStatus('偵測緊你嘅位置…');
     const res = await requestLocation();
     if (req !== centreReq) return; // centre changed meanwhile
     if (res && res.lat != null) {
-      $('#locate-status').textContent =
-        '以「' + (state.centre.label || '') + '」做中心，已偵測到你嘅位置' +
+      setLocateStatus('已偵測到你嘅位置' +
         (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
-        '，下面即刻顯示由你位置去嗰度嘅搭法。GPS 位置唔會儲存。';
+        '，下面即刻顯示去嗰度嘅搭法。');
       updateReturnLocationBtn();
       updateInlineJourney();
     } else {
-      $('#locate-status').textContent =
+      setLocateStatus(
         (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
         '目的地「' + (state.centre.label || '') +
         '」已記住；俾返位置權限再㩒，就會即刻顯示由你位置出發嘅搭法，' +
-        '或者去「去邊度」手動入起點。';
+        '或者去「去邊度」手動入起點。');
     }
   });
   $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
@@ -6099,8 +6109,7 @@ function init() {
     // keep it, but show the one-tap return button straight away.
     // No auto-locate on load.
     if (!state.centre.kind) state.centre.kind = 'manual';
-    $('#locate-status').textContent =
-      '以「' + (state.centre.label || '已記住嘅地點') + '」做中心，㩒「返去我而家位置」可以偵測而家位置。';
+    setLocateStatus('');
     updateReturnLocationBtn();
     renderNearby(true);
   } else { updateReturnLocationBtn(); renderNearby(false); }
@@ -6245,7 +6254,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.23-web.1';
+    supportVer.textContent = '香港交通網站版 v2.24-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
