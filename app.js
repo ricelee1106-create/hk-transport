@@ -2431,6 +2431,11 @@ const THEMES = [
   { id: 'orange', name: '活力橙', swatch: 'linear-gradient(120deg,#ea580c,#d97706)', bar: '#ea580c' },
   { id: 'purple', name: '葡萄紫', swatch: 'linear-gradient(120deg,#7c3aed,#4f46e5)', bar: '#7c3aed' },
   { id: 'mint', name: '薄荷綠', swatch: 'linear-gradient(120deg,#059669,#0d9488)', bar: '#059669' },
+  { id: 'adventure', name: '海洋冒險', motif: '⚓', swatch: 'linear-gradient(120deg,#b91c1c,#d97706 55%,#0369a1)', bar: '#7f1d1d' },
+  { id: 'swordsman', name: '劍士之夜', motif: '⚔️', swatch: 'repeating-conic-gradient(#166534 0% 25%,#052e16 0% 50%) 0 0/16px 16px', bar: '#052e16' },
+  { id: 'peanut', name: '花生小狗', motif: '🐾', swatch: 'linear-gradient(120deg,#facc15,#fff 60%,#292524)', bar: '#854d0e' },
+  { id: 'bow', name: '粉紅蝴蝶結', motif: '🎀', swatch: 'linear-gradient(120deg,#f9a8d4,#db2777 60%,#e11d48)', bar: '#be185d' },
+  { id: 'hunter', name: '獵人森林', motif: '🌿', swatch: 'linear-gradient(120deg,#16a34a,#84cc16 55%,#ea580c)', bar: '#14532d' },
   { id: 'dark', name: '深色模式', swatch: 'linear-gradient(120deg,#052e22,#075985)', bar: '#0f1714' }
 ];
 function currentTheme() {
@@ -2462,7 +2467,7 @@ function renderThemePicker() {
   if (!box) return;
   box.innerHTML = THEMES.map(t =>
     '<button type="button" class="theme-opt" data-theme="' + t.id + '">' +
-    '<span class="swatch" style="background:' + t.swatch + '"></span>' +
+    '<span class="swatch" style="background:' + t.swatch + '">' + (t.motif || '') + '</span>' +
     '<span class="tname">' + t.name + '</span>' +
     '<span class="tcheck"></span></button>').join('');
   box.querySelectorAll('.theme-opt').forEach(b =>
@@ -5265,7 +5270,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.19-web.1' +
+    foot.textContent = '香港交通網站版 v2.20-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6202,7 +6207,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.19-web.1';
+    supportVer.textContent = '香港交通網站版 v2.20-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

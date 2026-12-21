@@ -211,6 +211,14 @@ html[data-theme="sakura"]{--green:#db2777;--green-dark:#9d174d;--green-soft:#fce
 html[data-theme="orange"]{--green:#ea580c;--green-dark:#9a3412;--green-soft:#fdeadd;--blue:#d97706;--blue-dark:#92400e;--blue-soft:#fdf0da;--bg:#fdf5ec;--ink:#3d2110;--muted:#7a5f4b;--line:#f0dcc4;--grad:linear-gradient(120deg,#9a3412 0%,#ea580c 45%,#d97706 100%);--seg-bg:#f9e8d5;--surface-2:#fdf8f2;--input-bg:#fffdfa}
 html[data-theme="purple"]{--green:#7c3aed;--green-dark:#5b21b6;--green-soft:#efe7fd;--blue:#4f46e5;--blue-dark:#3730a3;--blue-soft:#e6e7fb;--bg:#f4f1fc;--ink:#251540;--muted:#655a80;--line:#ddd2f2;--grad:linear-gradient(120deg,#4c1d95 0%,#7c3aed 45%,#4f46e5 100%);--seg-bg:#e9e1f8;--surface-2:#f8f5fd;--input-bg:#fdfcff}
 html[data-theme="mint"]{--green:#059669;--green-dark:#047857;--green-soft:#dcf5ea;--blue:#0d9488;--blue-dark:#0f766e;--blue-soft:#dbf3f0;--bg:#ecf8f2;--ink:#0d2f26;--muted:#4b6f64;--line:#c4e8d8;--grad:linear-gradient(120deg,#065f46 0%,#059669 45%,#0d9488 100%);--seg-bg:#d9f0e4;--surface-2:#f2fbf6;--input-bg:#fbfffc}
+/* v2.20 cartoon-inspired palettes: original generic motifs only,
+   no copyrighted characters/names/artwork. */
+html[data-theme="adventure"]{--green:#b91c1c;--green-dark:#7f1d1d;--green-soft:#fdf0e0;--blue:#0369a1;--blue-dark:#075985;--blue-soft:#e3f0fa;--bg:#fdf6ec;--ink:#2b1a12;--muted:#6d5747;--line:#ecd9bd;--grad:linear-gradient(120deg,#7f1d1d 0%,#b91c1c 45%,#0369a1 100%);--seg-bg:#f7e8d2;--surface-2:#fdfaf3;--input-bg:#fffdf8}
+html[data-theme="swordsman"]{--green:#166534;--green-dark:#052e16;--green-soft:#e2efe4;--blue:#15803d;--blue-dark:#14532d;--blue-soft:#e6f2e7;--bg:#eef3ee;--ink:#0c1f12;--muted:#4a5f4e;--line:#c8d8c9;--grad:linear-gradient(120deg,#052e16 0%,#14532d 55%,#166534 100%);--seg-bg:#dce9dc;--surface-2:#f4f8f4;--input-bg:#fbfdfb}
+html[data-theme="swordsman"] #appbar{background-image:repeating-conic-gradient(rgba(255,255,255,.07) 0% 25%,transparent 0% 50%);background-size:26px 26px}
+html[data-theme="peanut"]{--green:#a16207;--green-dark:#713f12;--green-soft:#fef9c3;--blue:#292524;--blue-dark:#1c1917;--blue-soft:#f0ece6;--bg:#fdfbf0;--ink:#292524;--muted:#6b6259;--line:#e7dfc8;--grad:linear-gradient(120deg,#1c1917 0%,#854d0e 55%,#a16207 100%);--seg-bg:#f3ecd4;--surface-2:#fdfaf0;--input-bg:#fffefa}
+html[data-theme="bow"]{--green:#db2777;--green-dark:#9d174d;--green-soft:#ffe4ef;--blue:#e11d48;--blue-dark:#9f1239;--blue-soft:#ffe4e6;--bg:#fff5f8;--ink:#3d1226;--muted:#7a5566;--line:#f6cfde;--grad:linear-gradient(120deg,#9d174d 0%,#be185d 50%,#e11d48 100%);--seg-bg:#fbe0ea;--surface-2:#fff8fa;--input-bg:#fffcfd}
+html[data-theme="hunter"]{--green:#16a34a;--green-dark:#14532d;--green-soft:#dcf5e3;--blue:#c2410c;--blue-dark:#9a3412;--blue-soft:#fdeadd;--bg:#f2f8ee;--ink:#142b18;--muted:#52634f;--line:#cfe3c8;--grad:linear-gradient(120deg,#14532d 0%,#166534 50%,#c2410c 100%);--seg-bg:#e0eed6;--surface-2:#f7fbf3;--input-bg:#fcfff9}
 html[data-theme="dark"]{--green:#10b981;--green-dark:#6ee7b7;--green-soft:#123b2e;--blue:#38bdf8;--blue-dark:#7dd3fc;--blue-soft:#12303f;--bg:#0f1714;--card:#1a2621;--surface:#1a2621;--surface-2:#16211c;--seg-bg:#22332b;--input-bg:#141f1a;--ink:#e6f2ec;--muted:#9db8ab;--line:#2c4238;--grad:linear-gradient(120deg,#052e22 0%,#065f46 45%,#075985 100%);--shadow:rgba(0,0,0,.35)}
 html[data-theme="dark"] .eta-chip.soon{background:#4a3200;color:#fcd34d}
 html[data-theme="dark"] .eta-chip.none{background:#26332d}
@@ -242,7 +250,7 @@ html[data-theme="dark"] input[type=date],html[data-theme="dark"] input[type=time
 /* v2.12 theme picker */
 .theme-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:9px}
 .theme-opt{border:1.5px solid var(--line);background:var(--surface);border-radius:13px;padding:10px 6px 8px;cursor:pointer;color:var(--ink);font:inherit;text-align:center}
-.theme-opt .swatch{display:block;width:40px;height:40px;border-radius:50%;margin:0 auto 6px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.2)}
+.theme-opt .swatch{display:flex;align-items:center;justify-content:center;font-size:19px;width:40px;height:40px;border-radius:50%;margin:0 auto 6px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 1px 4px rgba(0,0,0,.2)}
 .theme-opt .tname{display:block;font-size:13.5px;font-weight:700}
 .theme-opt .tcheck{display:block;font-size:11.5px;color:var(--green-dark);font-weight:800;min-height:15px}
 .theme-opt.on{border-color:var(--green);box-shadow:inset 0 0 0 1.5px var(--green);background:var(--green-soft)}
