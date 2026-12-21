@@ -3794,7 +3794,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.46';
+const APP_VERSION = '2.47';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3837,16 +3837,20 @@ function googleTransitUrl(from, to, option) {
 }
 /* v2.44 pure helpers */
 const SHARE_APP_URL = 'https://ricelee1106-create.github.io/hk-transport/';
-function shareAppText(lang) {
+function shareAppText(lang, includeUrl) {
   lang = lang || (typeof curLang === 'function' ? curLang() : 'tc');
+  /* navigator.share appends its url field (WhatsApp etc.), so the
+     native-share text omits the URL to avoid showing it twice.
+     Clipboard fallback keeps exactly one copy in the text. */
+  const urlLine = includeUrl === false ? '' : SHARE_APP_URL + '\n';
   if (lang === 'en')
     return '🚌 HK Transport — one site for KMB, Citybus, MTR and green minibuses: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
-      SHARE_APP_URL + '\nMade by an ordinary Hong Konger for everyone.';
+      urlLine + 'Made by an ordinary Hong Konger for everyone.';
   if (lang === 'sc')
     return '🚌 香港交通 — 一个网站查齐九巴、城巴、港铁和绿色小巴：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
-      SHARE_APP_URL + '\n由一个普通香港人自己研发，方便大众的交通网站。';
+      urlLine + '由一个普通香港人自己研发，方便大众的交通网站。';
   return '🚌 香港交通 — 一個網站查齊九巴、城巴、港鐵同綠色小巴：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
-    SHARE_APP_URL + '\n由一個普通香港人自己研發，方便大眾嘅交通網站。';
+    urlLine + '由一個普通香港人自己研發，方便大眾嘅交通網站。';
 }
 function severeWeatherItems(weather) {
   const names = ((weather && weather.warnings) || []).map(w => w.name || '');
@@ -3895,6 +3899,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.47', '分享俾朋友嘅文字修正，網站連結只會出現一次，唔再重複。',
+    '分享给朋友的文字修正，网站链接只会出现一次，不再重复。',
+    'Share text fixed — the website link now appears only once.'],
   ['v2.46', '官方收款人名稱統一顯示為 RICE LEE，掃碼後請核對收款人 RICE LEE。',
     '官方收款人名称统一显示为 RICE LEE，扫码后请核对收款人 RICE LEE。',
     'Official recipient name now shown as RICE LEE — check the recipient is RICE LEE after scanning.'],
@@ -7052,7 +7059,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.46-web.1' +
+    foot.textContent = '香港交通網站版 v2.47-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7857,7 +7864,8 @@ async function shareApp() {
   const text = shareAppText();
   try {
     if (navigator.share) {
-      await navigator.share({ title: '香港交通', text, url: SHARE_APP_URL });
+      await navigator.share({ title: '香港交通',
+        text: shareAppText(null, false), url: SHARE_APP_URL });
       return;
     }
     throw new Error('no share');
@@ -8409,7 +8417,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.46-web.1';
+    supportVer.textContent = '香港交通網站版 v2.47-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
