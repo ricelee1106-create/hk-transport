@@ -34,7 +34,7 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .manual-row{display:flex;gap:8px;margin-top:10px;align-items:stretch}
 .grow{flex:1}
 .suggest-wrap{position:relative}
-.suggest{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);z-index:40;max-height:280px;overflow:auto}
+.suggest{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);z-index:60;max-height:280px;overflow:auto}
 .suggest div{padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
 .suggest div:last-child{border-bottom:none}
 .suggest div:active{background:var(--green-soft)}
@@ -306,6 +306,10 @@ html[data-theme="dark"] input[type=date],html[data-theme="dark"] input[type=time
 .nearby-filters summary::-webkit-details-marker{display:none}
 .nearby-filters summary::after{content:" ▾"}
 .nearby-filters[open] summary::after{content:" ▴"}
+
+/* v2.26 nearby search feedback: loading/not-found note row */
+.suggest .suggest-note{color:var(--muted);font-size:13.5px;cursor:default}
+.suggest .suggest-note:active{background:transparent}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}

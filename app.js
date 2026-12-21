@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.25';
+const APP_VERSION = '2.26';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2639,13 +2639,13 @@ function httpPump() {
     job().finally(() => { httpActive--; httpPump(); });
   }
 }
-function httpGetText(url, cacheMs, headers) {
+function httpGetText(url, cacheMs, headers, priority) {
   const now = Date.now();
   const cacheKey = url + '|' + JSON.stringify(headers || {});
   const hit = httpCache.get(cacheKey);
   if (hit && now - hit.at < (cacheMs || 25000)) return hit.promise;
   const promise = new Promise(resolve => {
-    httpQueue.push(async () => {
+    const job = async () => {
       let body = null;
       try {
         if (bridge) {
@@ -2662,14 +2662,17 @@ function httpGetText(url, cacheMs, headers) {
         }
       } catch (e) { body = null; }
       resolve(body);
-    });
+    };
+    // Priority jobs (ALS place lookup while typing/searching) jump
+    // ahead of queued ETA refreshes; latest typed query first.
+    if (priority) httpQueue.unshift(job); else httpQueue.push(job);
     httpPump();
   });
   httpCache.set(cacheKey, { at: now, promise });
   return promise;
 }
-async function httpGetJson(url, cacheMs, headers) {
-  const body = await httpGetText(url, cacheMs, headers);
+async function httpGetJson(url, cacheMs, headers, priority) {
+  const body = await httpGetText(url, cacheMs, headers, priority);
   if (!body) return null;
   try { return JSON.parse(body.replace(/^\uFEFF/, '')); }
   catch (e) { return null; }
@@ -2683,7 +2686,7 @@ async function alsLookup(query) {
   if (hit && Date.now() - hit.at < 600000) return { candidates: hit.candidates };
   const json = await httpGetJson(alsUrl(q), 600000, {
     'Accept': 'application/json', 'Accept-Language': 'zh-Hant'
-  });
+  }, true); // priority: never stuck behind ETA queue while typing
   if (!json) return { candidates: [], error: true };
   const candidates = parseAls(json, q);
   alsCache.set(q, { at: Date.now(), candidates });
@@ -2872,7 +2875,7 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
   // after the input blurred (e.g. ambiguous-place choices returned
   // just after tapping 搜尋） must not vanish 250ms later.
   if (box._hideTimer) { clearTimeout(box._hideTimer); box._hideTimer = null; }
-  if (!hits.length) { box.classList.add('hidden'); return; }
+  if (!hits.length && !opts.note) { box.classList.add('hidden'); return; }
   box.innerHTML =
     (opts.header
       ? '<div class="suggest-head"><span>' + esc(opts.header) + '</span>' +
@@ -2887,7 +2890,9 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
             '<span class="suggest-badge"' + badgeStyleFor(3, line) + '>' +
             esc(line) + '</span>').join('')
         : '') +
-      '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('');
+      '<span class="sub">' + esc(h.sub || h.kind || '') + '</span></div>').join('') +
+    (opts.note
+      ? '<div class="suggest-note">' + esc(opts.note) + '</div>' : '');
   box.classList.remove('hidden');
   const clearBtn = box.querySelector('.suggest-clear');
   if (clearBtn) {
@@ -2958,13 +2963,16 @@ function attachSuggest(input, box, onPick, opts) {
     }
     return out.slice(0, 10);
   };
-  const renderMerged = (q, suggestions) => {
+  const renderMerged = (q, suggestions, note) => {
     const hits = mergeWithHistory(q, suggestions);
-    renderSuggestBox(input, box, hits, onPick,
-      hits.some(h => (h.sub || '').startsWith('🕘'))
+    renderSuggestBox(input, box, hits, onPick, {
+      ...(hits.some(h => (h.sub || '').startsWith('🕘'))
         ? { header: '🕘 最近入過（只存喺呢部機）',
             onClear: clearPlaceHistory }
-        : null);
+        : {}),
+      ...(note ? { note } : {})
+    });
+    return hits;
   };
   // Tapping/focusing the input offers previous places straight away
   // （朋友一㩒輸入就有得揀返之前入過嘅資料）.
@@ -2978,29 +2986,44 @@ function attachSuggest(input, box, onPick, opts) {
     if (!opts.history) return;
     const q = input.value.trim();
     if (!q) showHistory();
-    else if (historyHits(q).length)
-      renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
+    else renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
   });
-  input.addEventListener('input', () => {
+  const onType = () => {
     onPick(null);
     const mySeq = ++seq;
     const q = input.value.trim();
     clearTimeout(localTimer); clearTimeout(remoteTimer);
     if (!q) { showHistory(); return; }
-    localTimer = setTimeout(() => {
-      if (mySeq !== seq) return;
-      renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
-    }, 100);
+    // v2.26: local 站名／地區 suggestions render synchronously on
+    // every keystroke (no debounce), and a visible 搵緊 note shows
+    // while ALS building/estate results load, so typing never
+    // looks like nothing is happening.
+    const localHits = renderMerged(q,
+      mergeSuggestions(suggestPlaces(q, 6), [], q, 10),
+      q.length >= 2 ? '🔍 搵緊「' + q + '」嘅地址…' : null);
     if (q.length >= 2) {
       remoteTimer = setTimeout(async () => {
         const res = await alsLookup(q);
         if (mySeq !== seq || input.value.trim() !== q) return;
-        if (!res.candidates.length) return; // keep local suggestions
-        renderMerged(q,
-          mergeSuggestions(suggestPlaces(q, 6), res.candidates, q, 10));
-      }, 350);
+        if (res.candidates.length) {
+          renderMerged(q,
+            mergeSuggestions(suggestPlaces(q, 6), res.candidates, q, 10));
+        } else if (!localHits.length) {
+          renderMerged(q, [],
+            res.error
+              ? '而家連唔到地址搜尋，試吓入站名／地區，例：尖沙咀、旺角站。'
+              : '搵唔到「' + q + '」，試吓加地區或者街道，例：觀塘宏利廣場。');
+        } else {
+          // ALS found nothing extra: drop the 搵緊 note, keep local.
+          renderMerged(q, mergeSuggestions(suggestPlaces(q, 6), [], q, 10));
+        }
+      }, 300);
     }
-  });
+  };
+  input.addEventListener('input', onType);
+  // Some Android IMEs commit Chinese text with compositionend
+  // without a following input event; refresh suggestions then too.
+  input.addEventListener('compositionend', onType);
   input.addEventListener('blur', () => {
     if (box._hideTimer) clearTimeout(box._hideTimer);
     box._hideTimer = setTimeout(() => box.classList.add('hidden'), 250);
@@ -3035,7 +3058,12 @@ function notFoundText(decision, label) {
 /* --- location --- */
 function requestLocation() {
   return new Promise(resolve => {
+    let settled = false;
+    const timer = setTimeout(() => done({ error: 'TIMEOUT' }), 18000);
     const done = res => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       // Remember the fix for this session only (route detail uses it
       // to highlight the user's own boarding stop). Never persisted.
       if (res && res.lat != null)
@@ -3058,7 +3086,8 @@ const LOC_ERRORS = {
   PERMISSION_DENIED: '未俾位置權限。可以去手機設定俾返，或者手動入地點。',
   LOCATION_OFF: '手機定位未開。開返定位，或者手動入地點。',
   TIMEOUT: '偵測唔到位置（可能室內訊號弱）。試吓行近窗口，或者手動入地點。',
-  NO_LOCATION_SERVICE: '呢部機偵測唔到位置，請手動入地點。'
+  NO_LOCATION_SERVICE: '呢部機偵測唔到位置，請手動入地點。',
+  SUPERSEDED: '偵測唔到位置，請再㩒多次「偵測位置」。'
 };
 
 /* --- v2.0: 設定／常用地點／提醒橋 --- */
@@ -5316,7 +5345,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.25-web.1' +
+    foot.textContent = '香港交通網站版 v2.26-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6062,7 +6091,11 @@ function init() {
           : '', false);
     } else {
       setLocateStatus(
-        LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT);
+        (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
+        (state.centre && state.centre.kind !== 'gps'
+          ? '中心仍然係「' + (state.centre.label || '搜尋地點') +
+            '」；行近窗口再㩒「偵測位置」就會轉返去你嘅位置。'
+          : ''));
       updateReturnLocationBtn();
     }
   };
@@ -6254,7 +6287,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.25-web.1';
+    supportVer.textContent = '香港交通網站版 v2.26-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
