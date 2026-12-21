@@ -8,31 +8,85 @@
   window.addEventListener('offline', syncOff);
   syncOff();
 
-  // service worker + update prompt
+  // service worker + AUTOMATIC update (v2.7): 米 missed the old
+  // 「有新版本・即刻更新」 banner and didn't know to tap it, so a new
+  // version now applies itself: wait until the page is visible and
+  // the user is not typing / reading route detail, then
+  // skipWaiting + reload exactly once. After the reload a brief
+  // 「已自動更新到新版本」 toast confirms it. No tap needed, ever.
+  const updateBar = document.getElementById('update-banner');
+  const showBar = text => {
+    if (!updateBar) return;
+    updateBar.textContent = text;
+    updateBar.classList.remove('hidden');
+  };
+  try {
+    if (sessionStorage.getItem('hkJustAutoUpdated')) {
+      sessionStorage.removeItem('hkJustAutoUpdated');
+      showBar('✅ 已自動更新到新版本，唔使㩒任何掣，照用就得。');
+      setTimeout(() => updateBar && updateBar.classList.add('hidden'), 6000);
+    }
+  } catch (e) { /* private mode: skip toast */ }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      const showUpdate = worker => {
-        const bar = document.getElementById('update-banner');
-        if (!bar || !worker) return;
-        bar.classList.remove('hidden');
-        document.getElementById('btn-update-now').onclick = () => {
+    let applying = false, reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      // Loop guard: never auto-reload twice within 30 seconds.
+      try {
+        const last = Number(sessionStorage.getItem('hkAutoReloadAt') || 0);
+        if (Date.now() - last < 30000) return;
+        sessionStorage.setItem('hkAutoReloadAt', String(Date.now()));
+        sessionStorage.setItem('hkJustAutoUpdated', '1');
+      } catch (e) { /* still reload once via flag above */ }
+      reloaded = true;
+      location.reload();
+    };
+    const userBusy = () => {
+      if (document.visibilityState === 'hidden') return true;
+      const a = document.activeElement;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' ||
+                a.tagName === 'SELECT')) return true;
+      const detail = document.getElementById('route-detail');
+      if (detail && !detail.classList.contains('hidden')) return true;
+      return false;
+    };
+    const applyUpdate = worker => {
+      if (!worker || applying) return;
+      applying = true;
+      showBar('🆕 有新版本，自動更新緊…唔使㩒任何掣');
+      let waited = 0;
+      const tick = () => {
+        if (!userBusy() || waited >= 600000) {
           worker.postMessage('SKIP_WAITING');
-        };
+          // Fallback if controllerchange never fires.
+          setTimeout(reloadOnce, 4000);
+          return;
+        }
+        waited += 1000;
+        setTimeout(tick, 1000);
       };
-      if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+      tick();
+    };
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      if (reg.waiting && navigator.serviceWorker.controller)
+        applyUpdate(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (!w) return;
         w.addEventListener('statechange', () => {
           if (w.state === 'installed' && navigator.serviceWorker.controller)
-            showUpdate(w);
+            applyUpdate(w);
         });
       });
-      setInterval(() => reg.update().catch(() => {}), 3600000);
+      const check = () => reg.update().catch(() => {});
+      check();
+      setInterval(check, 900000); // every 15 min while page stays open
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') check();
+      });
     }).catch(() => {});
-    let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!reloaded) { reloaded = true; location.reload(); }
+      if (applying) reloadOnce();
     });
   }
 

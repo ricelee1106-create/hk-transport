@@ -1,7 +1,8 @@
 /* 香港交通網站版 service worker.
-   更新流程：改下面 VERSION → 重新上載成個資料夾 → 用戶下次開頁會偵測到
-   新版，頁面頂出「即刻更新」提示；唔㩒都會喺下次開頁自動用新版。 */
-const VERSION = '2.6-web.1';
+   更新流程：改下面 VERSION → 重新上載 → 用戶開頁／返嚟頁面嗰陣
+   web.js 會偵測到新版並自動套用（等用戶唔係打字／睇詳情嗰陣先
+   skipWaiting + reload 一次），唔使用戶㩒任何掣。 */
+const VERSION = '2.7-web.1';
 const CACHE = 'hk-transport-' + VERSION;
 const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "fares.js", "access.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => {

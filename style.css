@@ -100,6 +100,9 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .stop-tag{display:inline-block;border-radius:6px;padding:1px 7px;margin-left:7px;font-size:12px;font-weight:800;vertical-align:1px}
 .stop-tag.board{background:var(--green);color:#fff}
 .stop-tag.alight{background:var(--amber);color:#4a3200}
+.stop-tag.nearby{background:#dbeafe;color:#1e40af}
+.stop-dist{margin-left:6px;font-size:12px;color:var(--muted);font-weight:700}
+.stop-row.highlight-nearby{outline:2px dashed #3b82f6;background:#eff6ff}
 .seg-wide{display:flex;width:100%;margin-bottom:10px}
 .seg-wide button{flex:1;min-height:44px;font-size:15px;padding:8px 4px}
 .time-picker{display:flex;gap:8px;margin-bottom:10px}
@@ -165,6 +168,12 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .qr-label.fps{color:var(--blue)}
 .qr-img{width:min(78vw,320px);height:auto;border:2px solid var(--line);border-radius:14px;background:#fff}
 .support-ver{font-weight:700;color:var(--green-dark)}
+
+/* 使用條款及免責聲明 */
+.terms-card{text-align:left;line-height:1.75;font-size:15px}
+.terms-card h3{margin:18px 0 6px;font-size:16px;color:var(--green-dark)}
+.terms-card p{margin:6px 0}
+.link-btn{background:none;border:none;color:var(--blue);font-size:14px;font-weight:700;cursor:pointer;padding:4px}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}

@@ -144,6 +144,24 @@ function legDetailTarget(leg) {
   };
 }
 
+/* Nearest boarding stop on one route-direction to a point (the
+   terminus is arrival-only, so it is never a boarding stop).
+   Used to highlight the user's own nearby boarding stop in route
+   detail even when the nearby centre is a searched place. */
+function nearestStopPosOnRoute(routeIdx, lat, lng) {
+  const stops = routeStops(routeIdx);
+  let best = null;
+  stops.forEach((stopIdx, pos) => {
+    if (pos >= stops.length - 1) return;
+    if (stopLat(stopIdx) == null) return;
+    const dist = haversine(lat, lng, stopLat(stopIdx), stopLng(stopIdx));
+    if (!best || dist < best.dist) best = { pos, stop: stopIdx, dist };
+  });
+  return best;
+}
+const distText = m => m < 1000 ? '約 ' + Math.round(m) + ' 米'
+  : '約 ' + (m / 1000).toFixed(1) + ' 公里';
+
 function stopsNear(lat, lng, radiusM) {
   const dLat = radiusM / 111000, dLng = radiusM / 102000;
   const x0 = Math.floor((lat - dLat) / CELL_LAT), x1 = Math.floor((lat + dLat) / CELL_LAT);
@@ -2059,6 +2077,7 @@ if (typeof module !== 'undefined' && module.exports) {
     nextDeparture, evaluateTimedOption, evaluateArriveBy, clockText,
     festivalBanner, festivalWindows,
     etaUrl, parseEta, parseWeather, haversine, favKey, legDetailTarget,
+    nearestStopPosOnRoute, distText,
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
@@ -2202,6 +2221,7 @@ const state = {
   modes: { nearby: new Set([0, 1, 2, 3]), journey: new Set([0, 1, 2, 3]),
            routes: new Set([0, 1, 2, 3]) },
   centre: storeJson('manualCentre', null),
+  lastGps: null, // in-session GPS fix only; never stored/transmitted
   radius: 500, nearbySort: 'dist', nearbyList: [], nearbyEta: new Map(),
   jFrom: null, jTo: null, jTimeMode: 'now', jSearched: false,
   detailRoute: null, detailTimer: null, detailOpts: null,
@@ -2342,6 +2362,10 @@ document.addEventListener('click', e => {
     if (opener.dataset.alightPos != null && opener.dataset.alightPos !== '')
       opts.alightPos = Number(opener.dataset.alightPos);
     if (opener.dataset.timed) opts.timedNote = true;
+    if (opener.dataset.detailSource) opts.source = opener.dataset.detailSource;
+    if (opts.source === 'nearby' && state.centre)
+      opts.centre = { lat: state.centre.lat, lng: state.centre.lng,
+                      label: state.centre.label, kind: state.centre.kind };
     openDetail(Number(opener.dataset.openRoute), opts);
   }
 });
@@ -2497,15 +2521,23 @@ function notFoundText(decision, label) {
 /* --- location --- */
 function requestLocation() {
   return new Promise(resolve => {
+    const done = res => {
+      // Remember the fix for this session only (route detail uses it
+      // to highlight the user's own boarding stop). Never persisted.
+      if (res && res.lat != null)
+        state.lastGps = { lat: res.lat, lng: res.lng,
+                          accuracy: res.accuracy, at: Date.now() };
+      resolve(res);
+    };
     if (bridge) {
-      bridgeCall(id => bridge.requestLocation(id)).then(resolve);
+      bridgeCall(id => bridge.requestLocation(id)).then(done);
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude,
-                       accuracy: p.coords.accuracy }),
-        () => resolve({ error: 'PERMISSION_DENIED' }),
+        p => done({ lat: p.coords.latitude, lng: p.coords.longitude,
+                    accuracy: p.coords.accuracy }),
+        () => done({ error: 'PERMISSION_DENIED' }),
         { timeout: 15000, maximumAge: 60000 });
-    } else resolve({ error: 'NO_LOCATION_SERVICE' });
+    } else done({ error: 'NO_LOCATION_SERVICE' });
   });
 }
 const LOC_ERRORS = {
@@ -2833,7 +2865,7 @@ async function renderNearby(fetchEtas) {
     sorted.map(item => {
       const r = item.route;
       return '<div class="result-card" data-open-route="' + r +
-        '" data-board-pos="' + item.pos + '">' +
+        '" data-board-pos="' + item.pos + '" data-detail-source="nearby">' +
         '<div class="rc-top">' + badgeHtml(r) +
         '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
@@ -2892,7 +2924,7 @@ function legHtml(leg, isFirst, timed, fareObj) {
   return '<div class="leg"><div class="leg-icon">' +
     ['🚌', '🚌', '🚐', '🚇'][routeMode(r)] + '</div><div class="leg-body">' +
     '<button type="button" class="leg-route" data-open-route="' + r +
-    '" data-board-pos="' + leg.boardPos +
+    '" data-detail-source="journey" data-board-pos="' + leg.boardPos +
     '" data-alight-pos="' + leg.alightPos + '"' +
     (timed ? ' data-timed="1"' : '') +
     ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
@@ -3613,7 +3645,8 @@ function renderRouteSearch() {
     return;
   }
   box.innerHTML = results.map(r =>
-    '<div class="result-card" data-open-route="' + r + '">' +
+    '<div class="result-card" data-open-route="' + r +
+    '" data-detail-source="routes">' +
     '<div class="rc-top">' + badgeHtml(r) +
     '<div class="rc-dest">' + esc(routeOrig(r)) + ' → ' + esc(routeDest(r)) + '</div></div>' +
     '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
@@ -3688,47 +3721,105 @@ function openDetail(routeIdx, opts) {
     ? opts.boardPos : null;
   const alightPos = (opts.alightPos != null && stops[opts.alightPos] != null)
     ? opts.alightPos : null;
+  /* v2.7: outside the journey planner, the highlighted boarding stop
+     is the one nearest the USER (in-session GPS fix), not the stop
+     nearest a searched place. 米 in 長沙灣 searched 鑽石山 and tapped
+     觀塘綫: the detail highlighted 鑽石山站 as 上車站, but his own
+     boarding stop is the KTL station nearest him. The searched
+     place's stop keeps a secondary label for context. Journey legs
+     are unchanged: boarding/alighting are the planned stops. */
+  const isJourney = opts.source === 'journey' || alightPos != null;
+  const centre = opts.centre || null;
+  let searchedPos = isJourney ? null : boardPos;
+  if (!isJourney && searchedPos == null && centre &&
+      centre.kind !== 'gps') {
+    const n = nearestStopPosOnRoute(routeIdx, centre.lat, centre.lng);
+    if (n) searchedPos = n.pos;
+  }
+  const gpsNear = (!isJourney && state.lastGps)
+    ? nearestStopPosOnRoute(routeIdx, state.lastGps.lat, state.lastGps.lng)
+    : null;
+  const primaryPos = isJourney ? boardPos
+    : gpsNear ? gpsNear.pos : searchedPos;
+  const secondaryPos = (!isJourney && gpsNear && searchedPos != null &&
+    searchedPos !== gpsNear.pos) ? searchedPos : null;
+  const searchedLabel = opts.source === 'favs' ? '收藏車站' : '搜尋地點附近站';
   // Remember where the user was (e.g. journey results) so back returns
   // there untouched; opening the reverse direction keeps that anchor.
   if (state.detailRoute == null) state.detailReturnScroll = window.scrollY || 0;
   state.detailRoute = routeIdx;
-  state.detailOpts = { boardPos, alightPos };
+  state.detailOpts = { boardPos, alightPos, source: opts.source,
+                       centre, primaryPos, secondaryPos };
   const reverse = findReverse(routeIdx);
   const bar = document.querySelector('.overlay-bar');
   if (bar) bar.style.borderBottom = routeMode(routeIdx) === 3
     ? '5px solid ' + mtrLineColour(routeCode(routeIdx)).bg : '';
   $('#detail-title').innerHTML = badgeHtml(routeIdx) + ' ' +
     esc(routeOrig(routeIdx)) + ' → ' + esc(routeDest(routeIdx));
-  const journeyNote = (boardPos != null
-    ? ' · 你喺「' + esc(stopName(stops[boardPos])) + '」上車' +
-      (alightPos != null
-        ? '，「' + esc(stopName(stops[alightPos])) + '」落車' : '')
-    : '') +
-    (opts.timedNote
-      ? ' · 下面係而家即時等車時間，唔係你揀嗰個時間嘅班次' : '');
+  let headNote = '';
+  if (isJourney) {
+    headNote = (boardPos != null
+      ? ' · 你喺「' + esc(stopName(stops[boardPos])) + '」上車' +
+        (alightPos != null
+          ? '，「' + esc(stopName(stops[alightPos])) + '」落車' : '')
+      : '') +
+      (opts.timedNote
+        ? ' · 下面係而家即時等車時間，唔係你揀嗰個時間嘅班次' : '');
+  } else if (gpsNear) {
+    headNote = ' · 📍 你附近上車站係「' + esc(stopName(stops[gpsNear.pos])) +
+      '」（距你' + distText(gpsNear.dist) + '）' +
+      (secondaryPos != null
+        ? '；「' + esc(stopName(stops[secondaryPos])) + '」係' + searchedLabel
+        : '');
+  } else if (searchedPos != null) {
+    headNote = ' · 「' + esc(stopName(stops[searchedPos])) + '」係' +
+      searchedLabel;
+  }
+  const gpsBtn = (!isJourney && !state.lastGps)
+    ? '<div class="card" style="display:flex;justify-content:space-between;' +
+      'align-items:center;gap:8px"><span class="rc-sub" style="margin:0" ' +
+      'id="detail-gps-note">想知你自己附近邊個站上車？</span>' +
+      '<button class="btn small" id="btn-detail-gps">' +
+      '📍 用我位置搵上車站</button></div>'
+    : '';
   $('#detail-body').innerHTML =
     '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
     '<span class="rc-sub" style="margin:0">' + MODE_NAMES[routeMode(routeIdx)] +
     (routeExtra(routeIdx) ? ' · ' + esc(routeExtra(routeIdx)) : '') +
-    ' · 每個站下面係即時等候時間，30 秒自動更新' + journeyNote + '</span>' +
+    ' · 每個站下面係即時等候時間，30 秒自動更新' + headNote + '</span>' +
     (reverse >= 0 ? '<button class="btn small" id="btn-reverse">⇅ 回程</button>' : '') +
-    '</div>' +
-    detailFareHtml(routeIdx, boardPos) +
+    '</div>' + gpsBtn +
+    detailFareHtml(routeIdx, primaryPos) +
     detailDisruptionHtml(routeIdx) +
     '<div class="card traffic-detail-card" id="detail-traffic">' +
     '🚗 攞緊路面交通…</div>' +
     stops.map((stopIdx, pos) => {
-      const isBoard = pos === boardPos, isAlight = pos === alightPos;
+      const isPrimary = pos === primaryPos;
+      const isSecondary = pos === secondaryPos;
+      const isAlight = pos === alightPos;
+      let tags = '';
+      if (isJourney) {
+        if (isPrimary) tags += '<span class="stop-tag board">上車站</span>';
+      } else if (isPrimary && gpsNear) {
+        tags += '<span class="stop-tag board">📍 我附近上車站</span>' +
+          '<span class="stop-dist">距你' + distText(gpsNear.dist) + '</span>';
+        if (searchedPos === pos)
+          tags += '<span class="stop-tag nearby">' + searchedLabel + '</span>';
+      } else if (isPrimary) {
+        tags += '<span class="stop-tag nearby">' + searchedLabel + '</span>';
+      }
+      if (isSecondary)
+        tags += '<span class="stop-tag nearby">' + searchedLabel + '</span>';
+      if (isAlight) tags += '<span class="stop-tag alight">落車站</span>';
       return '<div class="stop-row' +
-        (isBoard ? ' highlight-board' : '') +
+        (isPrimary ? ' highlight-board' : '') +
+        (isSecondary ? ' highlight-nearby' : '') +
         (isAlight ? ' highlight-alight' : '') +
         '" data-stop-pos="' + pos + '"><div class="stop-head">' +
         '<span class="stop-seq"' +
         badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
         (pos + 1) + '</span>' +
-        '<span class="stop-name">' + esc(stopName(stopIdx)) +
-        (isBoard ? '<span class="stop-tag board">上車站</span>' : '') +
-        (isAlight ? '<span class="stop-tag alight">落車站</span>' : '') +
+        '<span class="stop-name">' + esc(stopName(stopIdx)) + tags +
         '</span>' +
         (stopLat(stopIdx) != null
           ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">地圖 ›</a>' : '') +
@@ -3738,24 +3829,44 @@ function openDetail(routeIdx, opts) {
     }).join('');
   const overlay = $('#route-detail');
   overlay.classList.remove('hidden');
+  overlay.dataset.scrollPos = primaryPos != null ? String(primaryPos) : '';
   const revBtn = $('#btn-reverse');
-  if (revBtn) revBtn.addEventListener('click', () => openDetail(reverse));
+  if (revBtn) revBtn.addEventListener('click', () =>
+    openDetail(reverse, isJourney ? {} :
+      { source: opts.source, centre }));
+  const gpsBtnEl = $('#btn-detail-gps');
+  if (gpsBtnEl) gpsBtnEl.addEventListener('click', async () => {
+    gpsBtnEl.disabled = true;
+    gpsBtnEl.textContent = '偵測緊位置…';
+    const res = await requestLocation();
+    if (state.detailRoute !== routeIdx) return;
+    if (res && res.lat != null) {
+      // Re-open same detail: now the GPS-nearest stop is primary.
+      openDetail(routeIdx, opts);
+    } else {
+      gpsBtnEl.disabled = false;
+      gpsBtnEl.textContent = '📍 用我位置搵上車站';
+      const note = $('#detail-gps-note');
+      if (note) note.textContent =
+        LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
+    }
+  });
   $$('#detail-body [data-stop-map]').forEach(a =>
     a.addEventListener('click', e => {
       e.preventDefault(); openUrl(mapsStopUrl(Number(a.dataset.stopMap)));
     }));
-  if (boardPos != null) {
+  if (primaryPos != null) {
     // Jump straight to the boarding stop so its waiting time is visible.
     requestAnimationFrame(() => {
-      const row = overlay.querySelector('[data-stop-pos="' + boardPos + '"]');
-      if (row) row.scrollIntoView({ block: 'center' });
+      const row = overlay.querySelector('[data-stop-pos="' + primaryPos + '"]');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
       else overlay.scrollTop = 0;
     });
   } else {
     overlay.scrollTop = 0;
   }
   loadDetailEtas(routeIdx);
-  updateDetailTraffic(routeIdx, boardPos, alightPos);
+  updateDetailTraffic(routeIdx, primaryPos, alightPos);
   clearInterval(state.detailTimer);
   state.detailTimer = setInterval(() => {
     if (state.detailRoute === routeIdx) loadDetailEtas(routeIdx);
@@ -3782,7 +3893,8 @@ async function renderFavs() {
     const resolved = favKeyIndex.get(f.key);
     return '<div class="result-card"' +
       (resolved ? ' data-open-route="' + resolved[0] +
-        '" data-board-pos="' + resolved[1] + '"' : '') + '>' +
+        '" data-board-pos="' + resolved[1] +
+        '" data-detail-source="favs"' : '') + '>' +
       '<div class="rc-top"><span class="badge ' + MODE_KEYS[f.mode] + '"' +
       badgeStyleFor(f.mode, f.code) + '>' +
       esc(f.code) + '</span><div class="rc-dest">往 ' + esc(f.dest) + '</div>' +
@@ -4114,7 +4226,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.6-web.1' +
+    foot.textContent = '香港交通網站版 v2.7-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4374,6 +4486,9 @@ function switchTab(tab) {
   window.scrollTo(0, 0);
 }
 window.__back = () => {
+  if (!$('#terms-overlay').classList.contains('hidden')) {
+    $('#terms-overlay').classList.add('hidden'); return 'handled';
+  }
   if (!$('#support-overlay').classList.contains('hidden')) {
     $('#support-overlay').classList.add('hidden'); return 'handled';
   }
@@ -4675,7 +4790,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.6-web.1';
+    supportVer.textContent = '香港交通網站版 v2.7-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
@@ -4684,6 +4799,21 @@ function init() {
   });
   $('#btn-support-back').addEventListener('click', () =>
     $('#support-overlay').classList.add('hidden'));
+
+  // v2.7: 使用條款及免責聲明 (settings + support-page footer link)
+  const openTerms = () => {
+    const ov = $('#terms-overlay');
+    ov.classList.remove('hidden');
+    ov.scrollTop = 0;
+  };
+  const termsBtn = $('#btn-terms');
+  if (termsBtn) termsBtn.addEventListener('click', openTerms);
+  const termsFromSupport = $('#btn-terms-from-support');
+  if (termsFromSupport)
+    termsFromSupport.addEventListener('click', openTerms);
+  const termsBack = $('#btn-terms-back');
+  if (termsBack) termsBack.addEventListener('click', () =>
+    $('#terms-overlay').classList.add('hidden'));
 
   // detail
   $('#btn-detail-back').addEventListener('click', closeDetail);

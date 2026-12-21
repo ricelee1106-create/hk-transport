@@ -40,7 +40,7 @@
 <div id="install-banner" class="web-banner hidden"></div>
 <div id="apk-banner" class="web-banner hidden"></div>
 <div id="offline-banner" class="web-banner warn hidden">📴 而家冇網絡：路線／車站資料照睇到，即時班次、天氣同路面交通暫時攞唔到，唔好當係即時資料。</div>
-<div id="update-banner" class="web-banner hidden">🆕 有新版本 <button id="btn-update-now" class="btn small primary">即刻更新</button></div>
+<div id="update-banner" class="web-banner hidden">🆕 有新版本，自動更新緊…唔使㩒任何掣</div>
 <div id="web-alert" class="web-banner warn hidden"></div>
 <main id="main">
   <!-- 附近 -->
@@ -170,7 +170,7 @@
     <div class="card">
       <h2 class="set-h">資料同版本更新</h2>
       <p class="hint" id="data-status">資料版本載入中…</p>
-      <p class="hint">網站版會自動更新：有新版本嗰陣頁面頂會提示㩒「即刻更新」，唔使自己下載安裝。路線／車站資料跟網站版本一齊更新；即時班次、天氣同路面交通就每次即時向官方公開數據攞。</p>
+      <p class="hint">網站版會自動更新：有新版本嗰陣會自己更新同重新載入，唔使㩒任何掣，亦唔使自己下載安裝。更新完頁面頂會顯示「已自動更新到新版本」。路線／車站資料跟網站版本一齊更新；即時班次、天氣同路面交通就每次即時向官方公開數據攞。</p>
     </div>
     <div class="card">
       <h2 class="set-h">加到主畫面</h2>
@@ -179,12 +179,12 @@
     <div class="card" id="apk-card">
       <h2 class="set-h">📱 Android App 版下載</h2>
       <div id="apk-download">
-        <p class="hint">Android 版 v2.6（約 0.94 MB，唔夠 1MB），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。</p>
+        <p class="hint">Android 版 v2.7（約 0.94 MB，唔夠 1MB），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。</p>
         <div class="btn-row">
-          <a class="btn small primary" id="apk-link" href="hk-transport.apk" download>⬇️ 下載 Android 版 v2.6</a>
+          <a class="btn small primary" id="apk-link" href="hk-transport.apk" download>⬇️ 下載 Android 版 v2.7</a>
         </div>
         <p class="hint">安裝嗰陣 Android 會問允唔允許安裝呢個檔案，要揀允許；Play Protect 可能彈警告，揀「仍然安裝」就得。呢個係因為唔係經 Play Store 上架，唔係個 app 有問題。覆蓋更新唔會唔見收藏。</p>
-        <p class="hint">官方檔案指紋（SHA-256，核對係原裝正版）：<br><span class="apk-hash">568dbbd1c7117ed95063a16b62d4e3925a473b735b60dc5e9b8982a75a690d34</span></p>
+        <p class="hint">官方檔案指紋（SHA-256，核對係原裝正版）：<br><span class="apk-hash">92cfead4498a83414e268472e83b68fd0a322e7a917619913d4cdb0337c094e7</span></p>
       </div>
       <p class="hint hidden" id="apk-ios-note">iPhone 裝唔到 Android 版，唔緊要：用上面「加到主畫面」將網站版加去桌面，功能一樣齊，仲自動更新，唔使自己裝新版。</p>
     </div>
@@ -193,6 +193,13 @@
       <p class="hint">個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。</p>
       <div class="btn-row">
         <button id="btn-support" class="btn primary">睇官方收款碼</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="set-h">📜 使用條款及免責聲明</h2>
+      <p class="hint">用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。</p>
+      <div class="btn-row">
+        <button id="btn-terms" class="btn">睇使用條款及免責聲明</button>
       </div>
     </div>
   </section>
@@ -236,8 +243,51 @@
         <div class="qr-label fps">轉數快 FPS</div>
         <img class="qr-img" src="qr-fps.jpg" alt="轉數快 FPS 官方收款碼">
       </div>
-      <p class="hint support-ver" id="support-version">香港交通網站版 v2.6-web.1</p>
+      <p class="hint support-ver" id="support-version">香港交通網站版 v2.7-web.1</p>
       <p class="hint">♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP</p>
+      <p class="hint"><button id="btn-terms-from-support" class="link-btn">📜 使用條款及免責聲明</button></p>
+    </div>
+  </div>
+</div>
+
+<!-- 使用條款及免責聲明 -->
+<div id="terms-overlay" class="overlay hidden">
+  <div class="overlay-bar">
+    <button id="btn-terms-back" class="btn small">← 返回</button>
+    <div class="detail-title">📜 使用條款及免責聲明</div>
+  </div>
+  <div id="terms-body">
+    <div class="card terms-card">
+      <p>歡迎使用「香港交通」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。</p>
+
+      <h3>1. 免費個人使用</h3>
+      <p>本 App／網站供個人、非商業用途免費使用。你唔可以將本 App／網站或者入面嘅資料用作收費服務、轉售，或者冒充官方渠道向其他人收費。</p>
+
+      <h3>2. 資料來源</h3>
+      <p>路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、港鐵、九巴／龍運、城巴、綠色小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。</p>
+
+      <h3>3. 資料只供參考，唔保證準確</h3>
+      <p>公開數據可能有延誤、遺漏或者錯誤；顯示嘅等候時間、行程時間、車費、塞車情況、節日加密／通宵班次頻率等，有部分係按班次頻率同一般情況作出嘅估計，唔係營辦商嘅正式承諾。實際班次、收費同服務安排，一律以營辦商同官方最新公布為準。出門搭車前，特別係趕時間、尾班車或者節日特別安排，請再核對官方消息。</p>
+
+      <h3>4. 同營辦商／政府冇關</h3>
+      <p>本 App／網站係個人作品，同港鐵、九巴、城巴、小巴營辦商、運輸署或者香港政府冇任何從屬、合作或者背書關係。各公司名稱、路線名稱同標誌，版權屬其擁有人所有，提及只係為咗識別路線同服務。</p>
+
+      <h3>5. 免責同責任限制</h3>
+      <p>本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。</p>
+
+      <h3>6. 私隱</h3>
+      <p>位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、常用地點、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。</p>
+
+      <h3>7. 隨心支持</h3>
+      <p>如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 <b>Lee Rice</b>，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。</p>
+
+      <h3>8. 版權同唔好冒充</h3>
+      <p>「香港交通」名稱、本 App／網站嘅設計同內容（官方公開數據除外）版權屬開發者所有。請唔好將改版或者冒充嘅版本當係官方版本散播，更加唔好用嚟向其他人收費或者呃人付款。如果你見到有人咁做，歡迎通知開發者。</p>
+
+      <h3>9. 條款更新</h3>
+      <p>開發者可以按功能或者資料來源變化，更新呢份條款，更新會跟新版本一齊公布，繼續使用即表示接受更新後嘅條款。</p>
+
+      <p class="hint">♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP。多謝你使用同支持。</p>
     </div>
   </div>
 </div>
