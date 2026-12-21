@@ -382,6 +382,7 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 #station-overlay{z-index:60}
 .changelog-row{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);line-height:1.5;font-size:14px}
 .changelog-row b{flex:none;color:var(--green-dark)}
+.about-sub{margin:14px 0 4px;font-size:15px;color:var(--green-dark)}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}

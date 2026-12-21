@@ -3222,6 +3222,20 @@ const I18N_PHRASES_V244 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V244);
 
+/* v2.49 關於香港交通 */
+const I18N_PHRASES_V249 = [
+['ℹ️ 關於香港交通','ℹ️ 关于香港交通','ℹ️ About HK Transport'],
+['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵同綠色小巴，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁和绿色小巴，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR and green minibuses, no switching between apps.'],
+['資料來源：運輸署、港鐵、九巴、城巴、綠色小巴同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、港铁、九巴、城巴、绿色小巴和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Data sources: open data from the Transport Department, MTR, KMB, Citybus, green minibuses and the Hong Kong Observatory; address search uses the government Address Lookup Service. Waiting times are for reference only — operator announcements prevail.'],
+['完全免費、唔使登入、唔使俾密碼、冇廣告。定位只用嚟查附近路線，唔會儲存或者傳送。','完全免费、不用登录、不用给密码、没有广告。定位只用来查附近路线，不会储存或者传送。','Completely free, no login, no password, no ads. Location is only used to find nearby routes and is never stored or sent anywhere.'],
+['☕ 支持小弟嘅故事','☕ 支持开发者的故事','☕ The story behind supporting the developer'],
+['呢個故事遲下再補充，多謝你留意。','这个故事迟些再补充，多谢你留意。','This story will be added later — thanks for your interest.'],
+['想支持小弟，可以去下面獨立嘅「☕ 支持小弟（官方收款碼）」卡，嗰度有官方收款碼。','想支持开发者，可以去下面独立的「☕ 支持开发者（官方收款码）」卡，那里有官方收款码。','To support the developer, see the separate “☕ Support the developer (official codes)” card below for the official payment codes.'],
+['💬 去意見收集箱','💬 去意见收集箱','💬 Go to the feedback box'],
+['開發者 · 資料來源','开发者 · 资料来源','Developer · data sources'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V249);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -3794,7 +3808,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.48';
+const APP_VERSION = '2.49';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3899,6 +3913,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.49', '設定新增「關於香港交通」：開發者介紹、資料來源同私隱講法，支持小弟保持獨立一卡容易睇到。',
+    '设置新增「关于香港交通」：开发者介绍、资料来源和隐私说法，支持开发者保持独立一卡容易看到。',
+    'New “About HK Transport” in Settings: who made it, data sources and privacy — support stays on its own card.'],
   ['v2.48', '最近更新只顯示 v2.47 起嘅版本，版面更簡潔。',
     '最近更新只显示 v2.47 起的版本，版面更简洁。',
     'Recent updates now start from v2.47 for a tidier page.'],
@@ -4051,7 +4068,7 @@ function renderThemePicker() {
 const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
   ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
-  ['Android App', 'apk'], ['支持小弟', 'support'],
+  ['Android App', 'apk'], ['關於香港交通', 'about'], ['支持小弟', 'support'],
   ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog']
 ];
@@ -4085,6 +4102,7 @@ function settingsSummary(key) {
       return m ? m[0] + ' · 免費' : '免費下載';
     }
     if (key === 'home') return '桌面圖示';
+    if (key === 'about') return '開發者 · 資料來源';
     if (key === 'support') return '完全免費 · 隨心';
     if (key === 'terms') return '資料來源 · 私隱';
     if (key === 'feedback') return '話俾開發者知';
@@ -7043,7 +7061,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.48-web.1' +
+    foot.textContent = '香港交通網站版 v2.49-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7955,6 +7973,16 @@ function initV244() {
   renderHomeCommon();
   renderChangelog();
   document.addEventListener('click', e => {
+    const aboutFb = e.target.closest('[data-about-feedback]');
+    if (aboutFb) {
+      const card = document.querySelector('#tab-settings .set-card[data-set-key="feedback"]');
+      if (card) {
+        const body = card.querySelector('.set-body');
+        if (body && body.classList.contains('hidden')) card.querySelector('.set-head').click();
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      return;
+    }
     const shareBtn = e.target.closest('[data-share-app]');
     if (shareBtn) { shareApp(); return; }
     const alertBtn = e.target.closest('[data-alert-plan]');
@@ -8401,7 +8429,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.48-web.1';
+    supportVer.textContent = '香港交通網站版 v2.49-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
