@@ -2350,6 +2350,10 @@ document.addEventListener('click', e => {
    + debounced ALS 地址 --- */
 function renderSuggestBox(input, box, hits, onPick, opts) {
   opts = opts || {};
+  // Cancel any pending blur-hide: a choices/suggestion box rendered
+  // after the input blurred (e.g. ambiguous-place choices returned
+  // just after tapping 搜尋） must not vanish 250ms later.
+  if (box._hideTimer) { clearTimeout(box._hideTimer); box._hideTimer = null; }
   if (!hits.length) { box.classList.add('hidden'); return; }
   box.innerHTML =
     (opts.header
@@ -2431,6 +2435,12 @@ function attachSuggest(input, box, onPick, opts) {
   // Tapping/focusing the input offers previous places straight away
   // （朋友一㩒輸入就有得揀返之前入過嘅資料）.
   input.addEventListener('focus', () => {
+    if (box._hideTimer) { clearTimeout(box._hideTimer); box._hideTimer = null; }
+    // Select existing text so typing a second place replaces the
+    // first instead of appending to it （大埔 + 旺角 → 查唔到）.
+    if (opts.selectOnFocus && input.value) {
+      try { input.select(); } catch (e) { /* older WebView */ }
+    }
     if (!opts.history) return;
     const q = input.value.trim();
     if (!q) showHistory();
@@ -2457,8 +2467,10 @@ function attachSuggest(input, box, onPick, opts) {
       }, 350);
     }
   });
-  input.addEventListener('blur', () =>
-    setTimeout(() => box.classList.add('hidden'), 250));
+  input.addEventListener('blur', () => {
+    if (box._hideTimer) clearTimeout(box._hideTimer);
+    box._hideTimer = setTimeout(() => box.classList.add('hidden'), 250);
+  });
 }
 /* Free-typed field → place / choices / none, using ALS when needed. */
 async function resolveField(input, selected) {
@@ -2919,10 +2931,17 @@ function journeyWhenText(ms) {
 async function renderJourney() {
   const status = $('#j-status'), box = $('#j-results');
   status.textContent = '搵緊地點…';
+  const qFrom = $('#j-from').value.trim(), qTo = $('#j-to').value.trim();
   const [fromRes, toRes] = await Promise.all([
     resolveField($('#j-from'), state.jFrom),
     resolveField($('#j-to'), state.jTo)
   ]);
+  if ($('#j-from').value.trim() !== qFrom ||
+      $('#j-to').value.trim() !== qTo) {
+    // Edited while resolving: don't clobber the newer text/results.
+    status.textContent = '地點改咗，㩒「查搭法」用新地點再查。';
+    return;
+  }
   if (fromRes.choices) {
     status.textContent = '起點「' + fromRes.query + '」有幾個相似地點，請㩒一個：';
     renderSuggestBox($('#j-from'), $('#j-from-suggest'), fromRes.choices, h => {
@@ -4085,7 +4104,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.4-web.1' +
+    foot.textContent = '香港交通網站版 v2.5-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4421,12 +4440,22 @@ function init() {
   attachSuggest($('#nearby-place'), $('#nearby-suggest'), h => {
     nearbyPicked = h;
     if (h) applyNearbyPlace(h);
-  }, { history: true });
+  }, { history: true, selectOnFocus: true });
   const doNearbyPlace = async () => {
     const req = ++centreReq;
+    const q0 = $('#nearby-place').value.trim();
     $('#locate-status').textContent = '搵緊地點…';
     const res = await resolveField($('#nearby-place'), nearbyPicked);
     if (req !== centreReq) return; // user switched centre meanwhile
+    if ($('#nearby-place').value.trim() !== q0) {
+      // User already typed a second place while this lookup was in
+      // flight （即時再輸入第二個地方）: the late result must not
+      // clobber the new text or move the centre back to place A.
+      $('#locate-status').textContent = state.centre
+        ? '以「' + (state.centre.label || '') + '」做中心。入好新地點㩒「搜尋」就會轉過去。'
+        : '入好地點㩒「搜尋」就會顯示嗰度附近嘅車。';
+      return;
+    }
     if (res.choices) {
       $('#locate-status').textContent =
         '「' + res.query + '」有幾個相似地點，請㩒一個：';
@@ -4624,7 +4653,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.4-web.1';
+    supportVer.textContent = '香港交通網站版 v2.5-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
