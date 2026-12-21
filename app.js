@@ -2627,13 +2627,22 @@ function renderFavJourneys() {
 }
 
 /* --- 附近 --- */
+/* Centre-switch generation: every user centre action (GPS tap, manual
+   search, suggestion pick, district chip) bumps centreReq, so a slow
+   async result (GPS fix / ALS lookup) from an earlier action can never
+   overwrite the centre the user chose afterwards. */
+let centreReq = 0;
+let nearbyRenderGen = 0;
 function setCentre(centre, label, save) {
+  centreReq++;
   state.centre = centre;
+  state.nearbyEta.clear();
   if (save) store.set('manualCentre', JSON.stringify(centre));
   $('#locate-status').textContent = label;
   renderNearby(true);
 }
 async function renderNearby(fetchEtas) {
+  const gen = ++nearbyRenderGen;
   const box = $('#nearby-results');
   if (!state.centre) {
     box.innerHTML = '<div class="empty">㩒「偵測我嘅位置」，或者入地點／地區，<br>就會顯示附近所有路線同即時等候時間。</div>';
@@ -2687,6 +2696,7 @@ async function renderNearby(fetchEtas) {
   let pending = shown.length;
   shown.forEach(async item => {
     const etas = await fetchEta(item.route, item.stop, item.pos);
+    if (gen !== nearbyRenderGen) return; // centre/list changed meanwhile
     state.nearbyEta.set(item.route + ':' + item.stop, etas || []);
     const el = box.querySelector('[data-eta-for="' + item.route + ':' + item.stop + '"]');
     if (el) el.innerHTML = etaChipsHtml(etas || []);
@@ -3933,7 +3943,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.2-web.3' +
+    foot.textContent = '香港交通網站版 v2.3-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4250,14 +4260,21 @@ function init() {
         '以「' + p.name + '」做中心（已記住，下次開 app 會用返）', true);
     }));
   let nearbyPicked = null;
-  attachSuggest($('#nearby-place'), $('#nearby-suggest'), h => { nearbyPicked = h; });
   const applyNearbyPlace = p => setCentre(
     { lat: p.lat, lng: p.lng, label: p.name },
     '以「' + p.name + (p.sub ? '（' + p.sub + '）' : '') +
     '」做中心（已記住，下次開 app 會用返）', true);
+  // Tapping a suggestion applies it straight away (previously it only
+  // filled the input, so the list stayed on the old/GPS centre).
+  attachSuggest($('#nearby-place'), $('#nearby-suggest'), h => {
+    nearbyPicked = h;
+    if (h) applyNearbyPlace(h);
+  });
   const doNearbyPlace = async () => {
+    const req = ++centreReq;
     $('#locate-status').textContent = '搵緊地點…';
     const res = await resolveField($('#nearby-place'), nearbyPicked);
+    if (req !== centreReq) return; // user switched centre meanwhile
     if (res.choices) {
       $('#locate-status').textContent =
         '「' + res.query + '」有幾個相似地點，請㩒一個：';
@@ -4279,8 +4296,10 @@ function init() {
     if (e.key === 'Enter') doNearbyPlace();
   });
   $('#btn-locate').addEventListener('click', async () => {
+    const req = ++centreReq;
     $('#locate-status').textContent = '偵測緊位置…';
     const res = await requestLocation();
+    if (req !== centreReq) return; // manual place chosen while waiting
     if (res && res.lat != null) {
       setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置' },
         '已偵測到你嘅位置' +
@@ -4435,7 +4454,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.2-web.3';
+    supportVer.textContent = '香港交通網站版 v2.3-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
