@@ -2382,7 +2382,12 @@ const state = {
   jOptions: null, jFromPlace: null, jToPlace: null, jTimed: null,
   inlineJourney: null, // v2.9 cache {key, options, from, to, etaAt}
   dataMeta: storeJson('dataMeta', null),
-  mapObj: null
+  mapObj: null,
+  // v2.11: Google-style journey map selection + collapsible banners
+  jMapSel: 0,
+  jMapCollapsed: store.get('jMapCollapsed') === '1',
+  festivalText: '', festivalMs: null,
+  weatherMainHtml: '', weatherShortHtml: ''
 };
 /* First run with place history: seed it from what the user already
    has on this device (recent journeys, home/work, remembered manual
@@ -3067,11 +3072,197 @@ function wireModePrefChips(box, rerender) {
 }
 const mtrTagHtml = o => optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
-function inlineJourneyCardHtml(o, to) {
+
+/* --- v2.11: Google-style journey map + option time chips ---
+   米 compared our results with Google Maps (map + 30/42/44分鐘
+   option chips) and wanted the same: after searching, a map with
+   the route drawn and each option's time to tap between. Shown at
+   the top of 去邊度 results and in the 附近 inline journey block.
+   Leaflet + Lands Department tiles (same as the full map overlay);
+   lazy-init after render so searching isn't slowed; collapsible. */
+const journeyMaps = {}; // panelId -> {map, layer}
+function optionChipLabel(o) {
+  return o.legs.map(l =>
+    ['🚌', '🚌', '🚐', '🚇'][routeMode(l.route)] + routeCode(l.route))
+    .join(' → ');
+}
+function journeyMapPanelHtml(panelId, options, sel) {
+  if (!options.length) return '';
+  const collapsed = state.jMapCollapsed;
+  return '<div class="journey-map-panel" data-jmap-panel="' + panelId + '">' +
+    '<div class="j-opt-chips" role="group" aria-label="搭法選擇">' +
+    options.map((o, i) =>
+      '<button type="button" class="j-opt-chip' + (i === sel ? ' on' : '') +
+      '" data-jmap-chip="' + i + '"><b>約 ' + Math.round(o.total) +
+      ' 分鐘</b><span>' + esc(optionChipLabel(o)) + '</span></button>'
+    ).join('') + '</div>' +
+    '<button type="button" class="btn small j-map-toggle" ' +
+    'data-jmap-toggle="1">' + (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') +
+    '</button>' +
+    '<div id="' + panelId + '-map" class="journey-map' +
+    (collapsed ? ' hidden' : '') + '"></div>' +
+    '<p class="hint j-map-note" id="' + panelId + '-note">' +
+    (collapsed ? '' :
+      '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者下面卡片可以轉搭法。') +
+    '</p></div>';
+}
+function destroyJourneyMap(panelId) {
+  const entry = journeyMaps[panelId];
+  if (entry) {
+    try { entry.map.remove(); } catch (e) { /* already gone */ }
+    delete journeyMaps[panelId];
+  }
+}
+/* Draw one option (origin/destination, walking dashed, ride legs in
+   operator/MTR line colours, boarding/alighting markers) onto a
+   Leaflet layer; returns bounds points. Shared by the inline panel
+   and the full-screen map overlay. */
+function drawJourneyLayer(layer, option, from, to) {
+  const bounds = [];
+  const addPt = p => { bounds.push(p); return p; };
+  L.circleMarker(addPt([from.lat, from.lng]), {
+    radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
+    fillOpacity: 1
+  }).bindPopup('<b>起點：' + esc(from.name) + '</b>').addTo(layer);
+  L.circleMarker(addPt([to.lat, to.lng]), {
+    radius: 8, color: '#b45309', weight: 3, fillColor: '#fde68a',
+    fillOpacity: 1
+  }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
+  const firstBoard = option.legs[0].boardStop;
+  const lastLeg = option.legs[option.legs.length - 1];
+  const walkLine = (a, b) => L.polyline([a, b],
+    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
+  walkLine([from.lat, from.lng],
+    [stopLat(firstBoard), stopLng(firstBoard)]);
+  walkLine([stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
+    [to.lat, to.lng]);
+  if (option.legs.length > 1)
+    walkLine(
+      [stopLat(option.legs[0].alightStop),
+       stopLng(option.legs[0].alightStop)],
+      [stopLat(option.legs[1].boardStop),
+       stopLng(option.legs[1].boardStop)]);
+  option.legs.forEach(leg => {
+    const stops = routeStops(leg.route);
+    const pts = [];
+    for (let pos = leg.boardPos; pos <= leg.alightPos; pos++) {
+      const s = stops[pos];
+      if (stopLat(s) == null) continue;
+      pts.push(addPt([stopLat(s), stopLng(s)]));
+      const isBoard = pos === leg.boardPos;
+      const isAlight = pos === leg.alightPos;
+      stopMarker(s, {
+        route: leg.route, pos,
+        big: isBoard || isAlight,
+        colour: legColour(leg),
+        fill: isBoard ? '#a7f3d0' : isAlight ? '#fde68a' : '#ffffff',
+        label: routeCode(leg.route) + ' 往' + routeDest(leg.route) +
+          (isBoard ? '（上車站）' : isAlight ? '（落車站）' : '')
+      }).addTo(layer);
+    }
+    if (pts.length > 1)
+      L.polyline(pts, { color: legColour(leg), weight: 5, opacity: 0.85 })
+        .addTo(layer);
+  });
+  return bounds;
+}
+function initJourneyMap(panelId, option, from, to) {
+  if (state.jMapCollapsed || !option) return;
+  // Lazy: let the results paint first, then build the map.
+  setTimeout(() => {
+    const el = document.getElementById(panelId + '-map');
+    if (!el || el.classList.contains('hidden')) return;
+    if (typeof L === 'undefined') {
+      const note = document.getElementById(panelId + '-note');
+      if (note) note.textContent =
+        '地圖元件載入唔到，下面搭法照樣睇到，或者用 Google 地圖連結。';
+      return;
+    }
+    let entry = journeyMaps[panelId];
+    if (!entry || !el.contains(entry.map.getContainer())) {
+      destroyJourneyMap(panelId);
+      const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
+      const base = L.tileLayer(MAP_TILES.base, {
+        minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+      });
+      const label = L.tileLayer(MAP_TILES.label, {
+        minZoom: 10, maxZoom: 20, attribution: ''
+      });
+      let tileErrors = 0;
+      base.on('tileerror', () => {
+        if (++tileErrors === 4) {
+          const note = document.getElementById(panelId + '-note');
+          if (note) note.textContent =
+            '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示。';
+        }
+      });
+      base.addTo(map);
+      label.addTo(map);
+      const logo = L.control({ position: 'bottomleft' });
+      logo.onAdd = () => {
+        const div = L.DomUtil.create('div', 'landsd-logo');
+        div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
+          'style="height:30px;background:#fff;border-radius:4px;padding:2px">';
+        return div;
+      };
+      logo.addTo(map);
+      entry = { map, layer: L.layerGroup().addTo(map) };
+      journeyMaps[panelId] = entry;
+    }
+    entry.layer.clearLayers();
+    const bounds = drawJourneyLayer(entry.layer, option, from, to);
+    entry.map.invalidateSize();
+    if (bounds.length)
+      entry.map.fitBounds(bounds, { padding: [30, 30] });
+  }, 30);
+}
+/* Wire chips + map toggle + card selection for one panel.
+   getSel/setSel own the selected index; cardAttr marks result cards. */
+function wireJourneyMapPanel(box, panelId, options, from, to,
+                             getSel, setSel, cardAttr) {
+  const panel = box.querySelector('[data-jmap-panel="' + panelId + '"]');
+  if (!panel) return;
+  const select = idx => {
+    if (idx < 0 || idx >= options.length) return;
+    setSel(idx);
+    panel.querySelectorAll('[data-jmap-chip]').forEach((c, i) =>
+      c.classList.toggle('on', i === idx));
+    box.querySelectorAll('[' + cardAttr + ']').forEach((card, i) =>
+      card.classList.toggle('selected', i === idx));
+    initJourneyMap(panelId, options[idx], from, to);
+  };
+  panel.querySelectorAll('[data-jmap-chip]').forEach(chip =>
+    chip.addEventListener('click', () =>
+      select(Number(chip.dataset.jmapChip))));
+  const toggle = panel.querySelector('[data-jmap-toggle]');
+  if (toggle) toggle.addEventListener('click', () => {
+    state.jMapCollapsed = !state.jMapCollapsed;
+    store.set('jMapCollapsed', state.jMapCollapsed ? '1' : '0');
+    const mapEl = document.getElementById(panelId + '-map');
+    const note = document.getElementById(panelId + '-note');
+    toggle.textContent = state.jMapCollapsed ? '🗺 顯示地圖' : '收起地圖 ▴';
+    if (mapEl) mapEl.classList.toggle('hidden', state.jMapCollapsed);
+    if (note) note.textContent = state.jMapCollapsed ? '' :
+      '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者下面卡片可以轉搭法。';
+    if (!state.jMapCollapsed)
+      initJourneyMap(panelId, options[getSel()], from, to);
+  });
+  box.querySelectorAll('[' + cardAttr + ']').forEach((card, i) => {
+    card.classList.toggle('selected', i === getSel());
+    card.addEventListener('click', e => {
+      // Buttons/links inside the card keep their own actions.
+      if (e.target.closest('button, a, details, summary')) return;
+      select(i);
+    });
+  });
+  initJourneyMap(panelId, options[getSel()], from, to);
+}
+function inlineJourneyCardHtml(o, to, idx) {
   o._fare = optionFare(o, state.fareType);
   o._disruption = optionDisruption(o, state.disruptions);
   o.disruptionSeverity = o._disruption.severity;
-  return '<div class="result-card static inline-journey-card">' +
+  return '<div class="result-card static inline-journey-card" ' +
+    'data-inline-card="' + idx + '">' +
     '<div class="j-total"><span>' +
     (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米</span>' +
@@ -3110,6 +3301,7 @@ function updateInlineJourney() {
   if (!box) return;
   const key = inlineJourneyKey();
   if (!key) {
+    destroyJourneyMap('inline');
     if (box.innerHTML) box.innerHTML = '';
     state.inlineJourney = null;
     return;
@@ -3147,18 +3339,23 @@ function renderInlineJourneyBox() {
     ? ensureMtrOption(sorted, 3) : sorted.slice(0, 3);
   cached.options = options;
   cached.etaAt = Date.now();
+  if (cached.sel == null || cached.sel >= options.length) cached.sel = 0;
+  destroyJourneyMap('inline');
   box.innerHTML =
     '<h2 class="inline-journey-head">🧭 由我而家位置去「' + esc(to.name) +
     '」</h2>' +
     '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
     '時間係估計，等車時間係即時。</p>' +
     modePrefChipsHtml() +
+    journeyMapPanelHtml('inline', options, cached.sel) +
     (options.length
-      ? options.map(o => inlineJourneyCardHtml(o, to)).join('')
+      ? options.map((o, i) => inlineJourneyCardHtml(o, to, i)).join('')
       : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
     '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
     '<h2 class="inline-journey-head">📍 「' + esc(to.name) + '」附近嘅車</h2>';
   wireModePrefChips(box, renderInlineJourneyBox);
+  wireJourneyMapPanel(box, 'inline', options, cached.from, to,
+    () => cached.sel, i => { cached.sel = i; }, 'data-inline-card');
   const all = box.querySelector('#btn-inline-all');
   if (all) all.addEventListener('click', () => planJourneyToPlace(to));
   if (options.length) refreshInlineJourneyEtas(box, options);
@@ -3283,15 +3480,38 @@ function legHtml(leg, isFirst, timed, fareObj) {
     clock + etaRow +
     '</div></div>';
 }
+/* --- v2.11: collapsible top banners （天氣／服務提示／節日） ---
+   米: top notifications took too much room, especially the
+   Christmas/New Year one. Each banner can collapse to a one-line
+   summary; the choice is remembered on this device. Collapsed
+   summaries still show warnings/counts so nothing important hides.
+   Default is expanded the first time. */
+const bannerCollapsed = key => store.get('banner_' + key) === '1';
+function setBannerCollapsed(key, v) {
+  store.set('banner_' + key, v ? '1' : '0');
+}
+const bannerToggleHtml = collapsed =>
+  '<span class="banner-toggle">' + (collapsed ? '展開 ▸' : '收起 ▴') +
+  '</span>';
+
 /* Festival strip: shows the notice for now, or for the chosen
    planning time when in 指定出發/到達 mode. Hidden outside the
    festival period (festivalBanner returns null). */
 function renderFestivalStrip(ms) {
   const el = $('#festival-strip');
   if (!el) return;
-  const text = festivalBanner(ms == null ? Date.now() : ms);
-  el.textContent = text || '';
+  if (ms != null) state.festivalMs = ms;
+  const text = festivalBanner(state.festivalMs == null ? Date.now() : state.festivalMs);
+  state.festivalText = text || '';
   el.classList.toggle('hidden', !text);
+  if (!text) { el.innerHTML = ''; return; }
+  const collapsed = bannerCollapsed('festival');
+  el.setAttribute('aria-expanded', String(!collapsed));
+  el.innerHTML = collapsed
+    ? '<span class="banner-summary">🎄 聖誕新年港鐵安排</span>' +
+      bannerToggleHtml(true)
+    : '<span class="banner-full">' + esc(text) + '</span>' +
+      bannerToggleHtml(false);
 }
 function journeyTimedOpts() {
   if (state.jTimeMode === 'now') return null;
@@ -3390,6 +3610,7 @@ async function renderJourney() {
   }
   state.jOptions = options;
   state.jFromPlace = from; state.jToPlace = to; state.jTimed = timed;
+  state.jMapSel = 0;
   state.recents = addRecent(state.recents,
     { from: { name: from.name, lat: from.lat, lng: from.lng },
       to: { name: to.name, lat: to.lat, lng: to.lng } });
@@ -3448,7 +3669,9 @@ function renderJourneyResults() {
   const sorted = state.jModePref === 'all'
     ? ensureMtrOption(ranked, 12) : ranked.slice(0, 12);
   state.jShown = sorted;
+  if (state.jMapSel >= sorted.length) state.jMapSel = 0;
   const sortName = (SORT_MODES.find(m => m.key === state.sortMode) || {}).name;
+  destroyJourneyMap('journey');
   box.innerHTML =
     modePrefChipsHtml() +
     '<p class="hint" style="margin:2px 2px 10px">按「' + esc(sortName) +
@@ -3458,8 +3681,9 @@ function renderJourneyResults() {
     (state.sortMode === 'access'
       ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
     '</p>' +
+    journeyMapPanelHtml('journey', sorted, state.jMapSel) +
     sorted.map((o, idx) =>
-    '<div class="result-card static">' +
+    '<div class="result-card static" data-j-card="' + idx + '">' +
     '<div class="j-total"><span>' +
     (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
@@ -3500,6 +3724,8 @@ function renderJourneyResults() {
     '<p class="hint" data-opt-note="' + idx + '"></p></div>'
   ).join('');
   wireModePrefChips(box, renderJourneyResults);
+  wireJourneyMapPanel(box, 'journey', sorted, from, to,
+    () => state.jMapSel, i => { state.jMapSel = i; }, 'data-j-card');
   const note = (idx, text) => {
     const el = box.querySelector('[data-opt-note="' + idx + '"]');
     if (el) el.textContent = text;
@@ -3878,55 +4104,7 @@ async function openJourneyMap(option, from, to) {
     return;
   }
   const layer = state.mapLayer;
-  const bounds = [];
-  const addPt = p => { bounds.push(p); return p; };
-  // origin / destination
-  L.circleMarker(addPt([from.lat, from.lng]), {
-    radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
-    fillOpacity: 1
-  }).bindPopup('<b>起點：' + esc(from.name) + '</b>').addTo(layer);
-  L.circleMarker(addPt([to.lat, to.lng]), {
-    radius: 8, color: '#b45309', weight: 3, fillColor: '#fde68a',
-    fillOpacity: 1
-  }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
-  // walking legs (dashed)
-  const firstBoard = option.legs[0].boardStop;
-  const lastLeg = option.legs[option.legs.length - 1];
-  L.polyline([[from.lat, from.lng],
-    [stopLat(firstBoard), stopLng(firstBoard)]],
-    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
-  L.polyline([[stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
-    [to.lat, to.lng]],
-    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
-  if (option.legs.length > 1) {
-    L.polyline([
-      [stopLat(option.legs[0].alightStop), stopLng(option.legs[0].alightStop)],
-      [stopLat(option.legs[1].boardStop), stopLng(option.legs[1].boardStop)]
-    ], { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
-  }
-  // ride legs
-  option.legs.forEach(leg => {
-    const stops = routeStops(leg.route);
-    const pts = [];
-    for (let pos = leg.boardPos; pos <= leg.alightPos; pos++) {
-      const s = stops[pos];
-      if (stopLat(s) == null) continue;
-      pts.push(addPt([stopLat(s), stopLng(s)]));
-      const isBoard = pos === leg.boardPos;
-      const isAlight = pos === leg.alightPos;
-      stopMarker(s, {
-        route: leg.route, pos,
-        big: isBoard || isAlight,
-        colour: legColour(leg),
-        fill: isBoard ? '#a7f3d0' : isAlight ? '#fde68a' : '#ffffff',
-        label: routeCode(leg.route) + ' 往' + routeDest(leg.route) +
-          (isBoard ? '（上車站）' : isAlight ? '（落車站）' : '')
-      }).addTo(layer);
-    }
-    if (pts.length > 1)
-      L.polyline(pts, { color: legColour(leg), weight: 5, opacity: 0.85 })
-        .addTo(layer);
-  });
+  const bounds = drawJourneyLayer(layer, option, from, to);
   if (bounds.length)
     map.fitBounds(bounds, { padding: [36, 36] });
   // live traffic segments overlay
@@ -4353,6 +4531,26 @@ async function renderFavs() {
 /* --- 天氣 --- */
 const HKO = t => 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=' +
   t + '&lang=tc';
+function renderWeatherStrip() {
+  const strip = $('#weather-strip');
+  if (!strip) return;
+  const collapsed = bannerCollapsed('weather');
+  const main = $('.wx-main'), more = $('.wx-more');
+  if (main) main.innerHTML = collapsed
+    ? (state.weatherShortHtml || '🌤 天氣')
+    : (state.weatherMainHtml || '🌤 天氣載入中…');
+  if (more) more.classList.toggle('hidden', collapsed);
+  let toggle = strip.querySelector('.banner-toggle');
+  if (!toggle) {
+    toggle = document.createElement('span');
+    toggle.className = 'banner-toggle';
+    toggle.dataset.bannerToggle = 'weather';
+    strip.appendChild(toggle);
+  }
+  toggle.textContent = collapsed ? '展開 ▸' : '收起 ▴';
+  strip.setAttribute('aria-expanded', String(!collapsed));
+  if (collapsed) $('#weather-detail').classList.add('hidden');
+}
 async function loadWeather() {
   const [rhr, warnsum, warnInfo, flw, fnd] = await Promise.all([
     httpGetJson(HKO('rhrread'), 600000), httpGetJson(HKO('warnsum'), 600000),
@@ -4360,14 +4558,16 @@ async function loadWeather() {
     httpGetJson(HKO('fnd'), 600000)
   ]);
   if (!rhr && !warnsum) {
-    $('.wx-main').textContent = '🌤 天氣資料暫時攞唔到，㩒詳情再試';
+    state.weatherMainHtml = '🌤 天氣資料暫時攞唔到，㩒詳情再試';
+    state.weatherShortHtml = state.weatherMainHtml;
+    renderWeatherStrip();
     return;
   }
   const w = parseWeather(rhr, warnsum, warnInfo, flw, fnd);
   state.weather = w;
   const warnHtml = w.warnings.map(x =>
     '<span class="wx-warn">' + esc(x.name) + '</span>').join('');
-  $('.wx-main').innerHTML =
+  state.weatherMainHtml =
     esc(w.conditions || '🌤️') + ' ' +
     (w.temp != null ? '<b>' + w.temp + '°C</b>' : '') +
     (w.tempMin != null ? '（全港 ' + w.tempMin + '–' + w.tempMax + '°C）' : '') +
@@ -4375,6 +4575,10 @@ async function loadWeather() {
     (w.uv != null ? ' · 紫外線 ' + w.uv : '') +
     (w.rainMax > 0 ? ' · 過去一小時雨量最高 ' + w.rainMax + ' 毫米' : '') +
     warnHtml;
+  // One-line collapsed summary: temperature + warnings stay visible.
+  state.weatherShortHtml = '🌤 ' +
+    (w.temp != null ? '<b>' + w.temp + '°C</b>' : '天氣') + warnHtml;
+  renderWeatherStrip();
   const detail = $('#weather-detail');
   detail.innerHTML =
     (w.warnings.length
@@ -4524,15 +4728,15 @@ function renderDisruptionStrip() {
   const severe = items.some(d => d.severity >= 2);
   strip.classList.remove('hidden');
   strip.classList.toggle('amber', !severe);
-  const open = strip.dataset.open === '1';
-  strip.innerHTML = (severe ? '⛔' : '⚠️') + ' 現時有 ' + items.length +
-    ' 則服務／交通提示' +
-    (open
-      ? items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
+  const collapsed = bannerCollapsed('disruption');
+  strip.setAttribute('aria-expanded', String(!collapsed));
+  strip.innerHTML = '<span class="banner-summary">' +
+    (severe ? '⛔' : '⚠️') + ' 現時有 ' + items.length +
+    ' 則服務／交通提示</span>' + bannerToggleHtml(collapsed) +
+    (collapsed ? ''
+      : items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
           (d.detail ? '：' + esc(d.detail) : '') +
-          '（' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('')
-      : '：' + items.slice(0, 2).map(d => esc(d.title)).join('；') +
-        '（㩒嚟睇全部）');
+          '（' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join(''));
 }
 
 /* --- 資料自動更新：載入已更新數據／狀態／還原 --- */
@@ -4587,7 +4791,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.10-web.1' +
+    foot.textContent = '香港交通網站版 v2.11-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4865,6 +5069,8 @@ window.__openTab = tab => {
 };
 
 function init() {
+  if (window.__hkInit) return;
+  window.__hkInit = true;
   // Prefer in-app-updated datasets when present + valid; bundled fallback.
   const updated = loadUpdatedDatasets();
   initData(updated.data || window.DATA);
@@ -4882,13 +5088,26 @@ function init() {
   $$('#tabbar button').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-  // weather toggle
-  $('#weather-strip').addEventListener('click', () => {
+  // weather: 詳情 toggles detail; 收起/展開 collapses the strip
+  // itself to a one-line summary (remembered on this device).
+  renderWeatherStrip();
+  $('#weather-strip').addEventListener('click', e => {
+    if (e.target.closest('[data-banner-toggle]') ||
+        bannerCollapsed('weather')) {
+      setBannerCollapsed('weather', !bannerCollapsed('weather'));
+      renderWeatherStrip();
+      return;
+    }
     const d = $('#weather-detail');
     const open = d.classList.toggle('hidden') === false;
-    $('#weather-strip').setAttribute('aria-expanded', open);
-    $('.wx-more').textContent = open ? '收起 ▴' : '詳情 ▾';
+    $('.wx-more').textContent = open ? '收起詳情 ▴' : '詳情 ▾';
     if (open && !state.weather) loadWeather();
+  });
+  // festival + disruption banners: tap to collapse/expand
+  const festivalStrip = $('#festival-strip');
+  if (festivalStrip) festivalStrip.addEventListener('click', () => {
+    setBannerCollapsed('festival', !bannerCollapsed('festival'));
+    renderFestivalStrip();
   });
   loadWeather();
   setInterval(loadWeather, 600000);
@@ -5167,16 +5386,14 @@ function init() {
       store.set('dataAutoCheck', autoChk.checked ? '1' : '0'));
   }
   $('#disruption-strip').addEventListener('click', () => {
-    const strip = $('#disruption-strip');
-    const open = strip.dataset.open === '1';
-    strip.dataset.open = open ? '0' : '1';
+    setBannerCollapsed('disruption', !bannerCollapsed('disruption'));
     renderDisruptionStrip();
   });
 
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.10-web.1';
+    supportVer.textContent = '香港交通網站版 v2.11-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
