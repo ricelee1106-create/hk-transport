@@ -2385,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.24';
+const APP_VERSION = '2.25';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -2704,7 +2704,7 @@ const mapsTransitUrl = (a, b) =>
 
 /* --- state --- */
 const state = {
-  tab: 'nearby',
+  tab: 'journey',
   modes: { nearby: new Set([0, 1, 2, 3]), journey: new Set([0, 1, 2, 3]),
            routes: new Set([0, 1, 2, 3]) },
   centre: storeJson('manualCentre', null),
@@ -5316,7 +5316,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.24-web.1' +
+    foot.textContent = '香港交通網站版 v2.25-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -6254,7 +6254,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.24-web.1';
+    supportVer.textContent = '香港交通網站版 v2.25-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
