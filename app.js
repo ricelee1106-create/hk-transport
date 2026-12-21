@@ -2783,12 +2783,22 @@ function renderFavJourneys() {
    overwrite the centre the user chose afterwards. */
 let centreReq = 0;
 let nearbyRenderGen = 0;
+function updateReturnLocationBtn() {
+  const b = $('#btn-return-location');
+  if (!b) return;
+  // Manual place/district centre -> one-tap way back to current
+  // location. GPS centre (or none) -> hidden; 偵測掣 acts as refresh.
+  const manual = state.centre && state.centre.kind !== 'gps';
+  b.classList.toggle('hidden', !manual);
+}
 function setCentre(centre, label, save) {
   centreReq++;
+  if (!centre.kind) centre.kind = save ? 'manual' : 'gps';
   state.centre = centre;
   state.nearbyEta.clear();
   if (save) store.set('manualCentre', JSON.stringify(centre));
   $('#locate-status').textContent = label;
+  updateReturnLocationBtn();
   renderNearby(true);
 }
 async function renderNearby(fetchEtas) {
@@ -2817,7 +2827,7 @@ async function renderNearby(fetchEtas) {
     : shown;
   box.innerHTML =
     '<p class="hint" style="margin:2px 2px 10px">' + esc(state.centre.label || '') +
-    ' · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
+    '附近上車嘅路線 · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
     (list.length > shown.length ? '（顯示最近 ' + shown.length + ' 條）' : '') +
     ' · 即時時間自動更新</p>' +
     sorted.map(item => {
@@ -4104,7 +4114,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.5-web.1' +
+    foot.textContent = '香港交通網站版 v2.6-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4480,21 +4490,28 @@ function init() {
       doNearbyPlace();
     }
   });
-  $('#btn-locate').addEventListener('click', async () => {
+  const doLocate = async () => {
     const req = ++centreReq;
     $('#locate-status').textContent = '偵測緊位置…';
     const res = await requestLocation();
     if (req !== centreReq) return; // manual place chosen while waiting
     if (res && res.lat != null) {
-      setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置' },
+      nearbyPicked = null;
+      $('#nearby-place').value = '';
+      $('#nearby-suggest').classList.add('hidden');
+      setCentre({ lat: res.lat, lng: res.lng, label: '我嘅位置', kind: 'gps' },
         '以「我嘅位置」做中心：已偵測到你嘅位置' +
         (res.accuracy > 0 ? '（誤差約 ' + Math.round(res.accuracy) + ' 米）' : '') +
         '，GPS 位置唔會儲存。想睇其他地方，入地點㩒「搜尋」就得。', false);
     } else {
       $('#locate-status').textContent =
         LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT;
+      updateReturnLocationBtn();
     }
-  });
+  };
+  $('#btn-locate').addEventListener('click', doLocate);
+  // One tap back from a manual place to current location (fresh GPS).
+  $('#btn-return-location').addEventListener('click', doLocate);
   $$('#radius-seg button').forEach(b => b.addEventListener('click', () => {
     $$('#radius-seg button').forEach(x => x.classList.toggle('on', x === b));
     state.radius = Number(b.dataset.r);
@@ -4507,10 +4524,15 @@ function init() {
     renderNearby(false);
   }));
   if (state.centre) {
+    // Remembered centre is always a manual place (GPS never stored);
+    // keep it, but show the one-tap return button straight away.
+    // No auto-locate on load.
+    if (!state.centre.kind) state.centre.kind = 'manual';
     $('#locate-status').textContent =
-      '以「' + (state.centre.label || '已記住嘅地點') + '」做中心，㩒上面可以偵測而家位置。';
+      '以「' + (state.centre.label || '已記住嘅地點') + '」做中心，㩒「返去我而家位置」可以偵測而家位置。';
+    updateReturnLocationBtn();
     renderNearby(true);
-  } else renderNearby(false);
+  } else { updateReturnLocationBtn(); renderNearby(false); }
   setInterval(() => {
     if (state.tab === 'nearby' && state.centre) renderNearby(true);
     if (state.tab === 'favs') renderFavs();
@@ -4653,7 +4675,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.5-web.1';
+    supportVer.textContent = '香港交通網站版 v2.6-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
