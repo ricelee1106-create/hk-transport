@@ -2292,9 +2292,11 @@ function mtrStationHint(stopIdx, destLat, destLng, exitsData) {
       const d = haversine(destLat, destLng, e.lat, e.lng);
       if (d < bestD) { bestD = d; best = e; }
     });
-    return '🚪 ' + stopName(stopIdx) + '建議用 ' + best.exit + ' 出口' +
-      (best.desc ? '（' + best.desc + '）' : '') +
-      (bestD !== Infinity ? '，距目的地約 ' + Math.round(bestD) + ' 米' : '') +
+    return '🚪 ' + stopName(stopIdx) + '建議用 ' +
+      '<span class="nowrap">' + esc(best.exit) + ' 出口</span>' +
+      (best.desc ? '（' + esc(best.desc) + '）' : '') +
+      (bestD !== Infinity ? '，<span class="nowrap">距目的地約 ' +
+        Math.round(bestD) + ' 米</span>' : '') +
       '（出口資料：OpenStreetMap，僅供參考，以站內指示牌為準）';
   }
   const acc = ACCESS_DATA && ACCESS_DATA.stations
@@ -2383,7 +2385,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.22';
+const APP_VERSION = '2.23';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -3719,28 +3721,34 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
   });
   initJourneyMap(panelId, options[getSel()], from, to);
 }
+/* v2.23: keep number+unit together so 米/分鐘 never orphan on wrap */
+function nw(text){ return '<span class="nowrap">' + text + '</span>'; }
+function journeyHeadHtml(o, extraHtml){
+  return '<div class="j-total"><span class="j-head-main">' +
+    nw((o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o)) +
+    nw('· 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米') +
+    (extraHtml || '') + '</span>' +
+    '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
+}
 function inlineJourneyCardHtml(o, to, idx) {
   o._fare = optionFare(o, state.fareType);
   o._disruption = optionDisruption(o, state.disruptions);
   o.disruptionSeverity = o._disruption.severity;
   return '<div class="result-card static inline-journey-card" ' +
     'data-inline-card="' + idx + '">' +
-    '<div class="j-total"><span>' +
-    (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
-    ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米</span>' +
-    '<span class="mins">約 ' + Math.round(o.total) + ' 分鐘</span></div>' +
+    journeyHeadHtml(o) +
     fareLineHtml(o) + disruptionHtml(o) +
-    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">步行約 ' +
-    Math.round(o.walk1) + ' 米去 ' + esc(stopName(o.legs[0].boardStop)) +
+    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">' +
+    nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' + esc(stopName(o.legs[0].boardStop)) +
     ' 上車</div></div>' +
     legHtml(o.legs[0], true, null, o._fare.legs[0]) +
     (o.legs.length > 1
-      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">落車步行約 ' +
-        Math.round(o.transferWalk) + ' 米去 ' + esc(stopName(o.legs[1].boardStop)) +
+      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">' +
+        nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' + esc(stopName(o.legs[1].boardStop)) +
         ' 轉車</div></div>' + legHtml(o.legs[1], false, null, o._fare.legs[1])
       : '') +
-    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">落車步行約 ' +
-    Math.round(o.walk2) + ' 米到 ' + esc(to.name) + '</div></div>' +
+    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">' +
+    nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' + esc(to.name) + '</div></div>' +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
     idx + '">' + T('share') + '</button></div></div>';
 }
@@ -4114,13 +4122,13 @@ function fareLineHtml(option) {
       (knownPart ? '（已知部分 ' + knownPart + '）' : '') +
       '</span></div>';
   }
-  const parts = f.legs.map(l => fareText(l.fare)).join(' + ');
+  const parts = f.legs.map(l => '<span class="nowrap">' + fareText(l.fare) + '</span>').join(' + ');
   return '<div class="fare-line">💰 車費（' + esc(typeName) + '）：' +
     (f.legs.length > 1 ? parts + ' ' : '') +
     (f.discount
       ? '− 轉乘優惠 ' + fareText(f.discount.discount) + '（' +
         esc(f.discount.note) + '）' : '') +
-    ' = <span class="fare-total">' + fareText(f.total) + '</span></div>';
+    ' = <span class="fare-total nowrap">' + fareText(f.total) + '</span></div>';
 }
 function disruptionHtml(option) {
   const d = option._disruption ||
@@ -4174,32 +4182,27 @@ function renderJourneyResults() {
     journeyChipsHtml('journey', sorted, state.jMapSel) +
     sorted.map((o, idx) =>
     '<div class="result-card static" data-j-card="' + idx + '">' +
-    '<div class="j-total"><span>' +
-    (o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) +
-    ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
-    (timed && timed.mode === 'arrive'
-      ? '<br>最遲約 ' + clockText(o.departMs) + ' 出發 · 約 ' +
-        clockText(o.arrivalMs) + ' 到達'
-      : timed
-        ? '<br>約 ' + clockText(o.arrivalMs) + ' 到達'
-        : '') +
-    '</span>' +
-    '<span class="mins">約 ' + Math.round(o.total) + ' 分鐘</span></div>' +
+    journeyHeadHtml(o, timed
+      ? '<span class="j-head-sub">' + (timed.mode === 'arrive'
+          ? nw('最遲約 ' + clockText(o.departMs) + ' 出發') + ' ' +
+            nw('約 ' + clockText(o.arrivalMs) + ' 到達')
+          : nw('約 ' + clockText(o.arrivalMs) + ' 到達')) + '</span>'
+      : '') +
     fareLineHtml(o) +
     (state.sortMode === 'access'
       ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
       : '') +
     disruptionHtml(o) +
-    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">步行約 ' +
-    Math.round(o.walk1) + ' 米去 ' + esc(stopName(o.legs[0].boardStop)) + '</div></div>' +
+    '<div class="leg"><div class="leg-icon">🚶</div><div class="leg-body">' +
+    nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' + esc(stopName(o.legs[0].boardStop)) + '</div></div>' +
     legHtml(o.legs[0], true, timed, o._fare.legs[0]) +
     (o.legs.length > 1
-      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">落車步行約 ' +
-        Math.round(o.transferWalk) + ' 米去 ' + esc(stopName(o.legs[1].boardStop)) +
+      ? '<div class="leg"><div class="leg-icon">🔁</div><div class="leg-body">' +
+        nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' + esc(stopName(o.legs[1].boardStop)) +
         ' 轉車</div></div>' + legHtml(o.legs[1], false, timed, o._fare.legs[1])
       : '') +
-    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">落車步行約 ' +
-    Math.round(o.walk2) + ' 米到 ' + esc(to.name) + '</div></div>' +
+    '<div class="leg"><div class="leg-icon">🏁</div><div class="leg-body">' +
+    nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' + esc(to.name) + '</div></div>' +
     '<div class="traffic-box" data-traffic="' + idx + '">' +
     '<span class="traffic-loading">🚗 攞緊路面交通…</span></div>' +
     '<div class="action-row">' +
@@ -5305,7 +5308,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.22-web.1' +
+    foot.textContent = '香港交通網站版 v2.23-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -5608,7 +5611,7 @@ function mtrHintHtml(leg, dest) {
   const hint = mtrStationHint(leg.alightStop,
     dest ? dest.lat : null, dest ? dest.lng : null,
     window.MTR_EXITS || null);
-  return hint ? '<div class="mtr-hint">' + esc(hint) + '</div>' : '';
+  return hint ? '<div class="mtr-hint">' + hint + '</div>' : ''; // hint escapes its data parts; contains nowrap spans (v2.23)
 }
 /* 1. full-screen big countdown */
 let countdownTimer = null, countdownWake = null;
@@ -6242,7 +6245,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.22-web.1';
+    supportVer.textContent = '香港交通網站版 v2.23-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
