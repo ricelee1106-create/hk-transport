@@ -36,16 +36,44 @@
     });
   }
 
-  // add-to-home-screen guidance (dismissible, shown once per 30 days)
-  const KEY = 'installBannerDismissedAt';
-  const dismissed = Number(localStorage.getItem(KEY) || 0);
+  // Android APK download card: iOS sees add-to-home guidance instead
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua);
+  const isAndroid = /Android/.test(ua);
+  if (isIOS) {
+    const dl = document.getElementById('apk-download');
+    const note = document.getElementById('apk-ios-note');
+    if (dl) dl.classList.add('hidden');
+    if (note) note.classList.remove('hidden');
+  }
   const standalone = (window.matchMedia &&
     window.matchMedia('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true;
+
+  // Android-only app download banner (dismissible, once per 30 days;
+  // takes the place of the install banner so the two never stack)
+  const apkBar = document.getElementById('apk-banner');
+  const apkDismissed = Number(localStorage.getItem('apkBannerDismissedAt') || 0);
+  if (isAndroid && apkBar && !standalone &&
+      Date.now() - apkDismissed >= 30 * 86400000) {
+    apkBar.innerHTML = '📱 Android 用戶：可以下載 App 版，多咗桌面小工具' +
+      '同閂頁都響嘅提醒，唔夠 1MB、免費。' +
+      '<a class="btn small primary" href="hk-transport.apk" download>' +
+      '下載 App 版</a>' +
+      '<button class="dismiss" aria-label="唔使喇">✕</button>';
+    apkBar.classList.remove('hidden');
+    apkBar.querySelector('.dismiss').onclick = () => {
+      localStorage.setItem('apkBannerDismissedAt', String(Date.now()));
+      apkBar.classList.add('hidden');
+    };
+    return;
+  }
+
+  // add-to-home-screen guidance (dismissible, shown once per 30 days)
+  const KEY = 'installBannerDismissedAt';
+  const dismissed = Number(localStorage.getItem(KEY) || 0);
   const bar = document.getElementById('install-banner');
   if (!bar || standalone || Date.now() - dismissed < 30 * 86400000) return;
-  const ua = navigator.userAgent;
-  const isIOS = /iPhone|iPad|iPod/.test(ua);
   let deferred = null;
   const show = html => {
     bar.innerHTML = html +

@@ -3933,7 +3933,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.2-web.2' +
+    foot.textContent = '香港交通網站版 v2.2-web.3' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -4435,7 +4435,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.2-web.2';
+    supportVer.textContent = '香港交通網站版 v2.2-web.3';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

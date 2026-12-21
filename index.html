@@ -38,6 +38,7 @@
 </header>
 
 <div id="install-banner" class="web-banner hidden"></div>
+<div id="apk-banner" class="web-banner hidden"></div>
 <div id="offline-banner" class="web-banner warn hidden">📴 而家冇網絡：路線／車站資料照睇到，即時班次、天氣同路面交通暫時攞唔到，唔好當係即時資料。</div>
 <div id="update-banner" class="web-banner hidden">🆕 有新版本 <button id="btn-update-now" class="btn small primary">即刻更新</button></div>
 <div id="web-alert" class="web-banner warn hidden"></div>
@@ -173,6 +174,18 @@
       <h2 class="set-h">加到主畫面</h2>
       <p class="hint">iPhone（Safari）：㩒下面「分享」掣 →「加入主畫面」。Android（Chrome）：㩒右上「⋮」→「加到主畫面／安裝應用程式」。加完桌面會有「香港交通」圖示，開出嚟同 app 一樣，仲可以離線開到。</p>
     </div>
+    <div class="card" id="apk-card">
+      <h2 class="set-h">📱 Android App 版下載</h2>
+      <div id="apk-download">
+        <p class="hint">Android 版 v2.2（約 0.93 MB，唔夠 1MB），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。</p>
+        <div class="btn-row">
+          <a class="btn small primary" id="apk-link" href="hk-transport.apk" download>⬇️ 下載 Android 版 v2.2</a>
+        </div>
+        <p class="hint">安裝嗰陣 Android 會問允唔允許安裝呢個檔案，要揀允許；Play Protect 可能彈警告，揀「仍然安裝」就得。呢個係因為唔係經 Play Store 上架，唔係個 app 有問題。覆蓋更新唔會唔見收藏。</p>
+        <p class="hint">官方檔案指紋（SHA-256，核對係原裝正版）：<br><span class="apk-hash">5505255fdcf4f5dd6959074a7cef036884e5132aad87d1615f7508c0d65e09b4</span></p>
+      </div>
+      <p class="hint hidden" id="apk-ios-note">iPhone 裝唔到 Android 版，唔緊要：用上面「加到主畫面」將網站版加去桌面，功能一樣齊，仲自動更新，唔使自己裝新版。</p>
+    </div>
     <div class="card">
       <h2 class="set-h">☕ 支持小弟（官方收款碼）</h2>
       <p class="hint">個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。</p>
@@ -221,7 +234,7 @@
         <div class="qr-label fps">轉數快 FPS</div>
         <img class="qr-img" src="qr-fps.jpg" alt="轉數快 FPS 官方收款碼">
       </div>
-      <p class="hint support-ver" id="support-version">香港交通網站版 v2.2-web.2</p>
+      <p class="hint support-ver" id="support-version">香港交通網站版 v2.2-web.3</p>
       <p class="hint">♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP</p>
     </div>
   </div>

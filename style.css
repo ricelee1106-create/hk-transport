@@ -168,3 +168,5 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
 .web-banner .btn{margin-left:6px}
 .web-banner .dismiss{float:right;background:none;border:none;font-size:16px;color:inherit;cursor:pointer;padding:0 2px}
+.apk-hash{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;word-break:break-all}
+a.btn{text-decoration:none;display:inline-block}

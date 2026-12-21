@@ -1,7 +1,7 @@
 /* 香港交通網站版 service worker.
    更新流程：改下面 VERSION → 重新上載成個資料夾 → 用戶下次開頁會偵測到
    新版，頁面頂出「即刻更新」提示；唔㩒都會喺下次開頁自動用新版。 */
-const VERSION = '2.2-web.2';
+const VERSION = '2.2-web.3';
 const CACHE = 'hk-transport-' + VERSION;
 const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "fares.js", "access.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => {
@@ -19,6 +19,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin)
     return; // live APIs: straight to network, never cached
+  if (url.pathname.endsWith('.apk')) return; // APK download: network only
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request)
       .then(r => { const c = r.clone();
