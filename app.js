@@ -2441,7 +2441,7 @@ const I18N_PHRASES = [
 ['入目的地：大廈／屋邨／街道／站名','输入目的地：大厦／屋邨／街道／站名','Enter destination: building / estate / street / station'],
 ['用我嘅位置','用我的位置','Use my location'],
 ['指定時間嘅搭法按班次頻率估計，唔係確實開車時間，亦唔係即時班次；冇行嗰個時間嘅路線唔會顯示。','指定时间的路线按班次频率估计，不是确切开车时间，也不是实时班次；那个时间没有服务的路线不会显示。','Timed journeys are estimated from service frequencies, not exact departure times or live data; routes not running then are hidden.'],
-['入路線編號／站名／總站名，例：1A、旺角、沙田','输入路线编号／站名／总站名，例：1A、旺角、沙田','Enter route no. / stop / terminus, e.g. 1A'],
+['入路線編號／站名／總站名，例：1、6、40、68X','输入路线编号／站名／总站名，例：1、6、40、68X','Enter route no. / stop / terminus, e.g. 1, 6, 40, 68X'],
 ['㩒入路線睇沿途每個站嘅即時等候時間。','点击路线看沿途每个站的实时等候时间。','Tap a route to see live waiting times at every stop.'],
 ['介面文字切換；站名用官方譯名，冇官方譯名嘅地點保持原名。','界面文字切换；站名用官方译名，没有官方译名的地点保持原名。','Interface language; station names use official translations, places without one stay original.'],
 ['顯示每日通勤小結（附近頁頂部）','显示每日通勤小结（附近页顶部）','Show daily commute summary (top of Nearby)'],
@@ -2536,7 +2536,7 @@ const I18N_PHRASES = [
 ['兔仔草原','兔子草原','Rabbit meadow'],['企鵝冰原','企鹅冰原','Penguin ice'],
 ['狐狸秋林','狐狸秋林','Fox autumn'],['漸變主題色','渐变主题色','Gradient themes'],['場景主題色','场景主题色','Scene themes'],['動物主題色','动物主题色','Animal themes'],
 ['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或搜索目的地，即刻列出从你位置到那里的不同交通。','Tap Locate me for nearby transport, or search a destination for options from your location.'],
-['入路線編號（例：1A、720、44、港島綫站名）或者總站名搜尋。','输入路线编号（例：1A、720、44、港岛线站名）或总站名搜索。','Enter a route number (e.g. 1A, 720, 44), station or terminus.'],
+['入路線編號（例：1、6、40、68X）、港九新界各站名或總站名搜尋。','输入路线编号（例：1、6、40、68X）、港九新界各站名或总站名搜索。','Enter a route number (e.g. 1, 6, 40, 68X), or a station/terminus name across Hong Kong Island, Kowloon and the New Territories.'],
 ['呢個範圍內冇站。試吓加大到 800 米，或者揀過第二個地點。','这个范围内没有站。试下加大到 800 米，或选过第二个地点。','No stops in this range. Try 800 m or another place.'],
 ['搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。','找不到直达或转一次车的路线，试下点击下面看所有路线或改目的地。','No direct or one-transfer journey found. Try all options below or change destination.'],
 ['搵唔到相關路線，試吓入少啲字。','找不到相关路线，试下输入少些字。','No matching routes. Try fewer characters.'],
@@ -3164,7 +3164,7 @@ const I18N_PHRASES = [
 ['香港交通網站版 v','香港交通网站版 v','HK Transport website v'],
 ['網站版','网站版','website version'],
 ['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或者搜索目的地，即刻列出从你位置到那里的不同交通。','Tap “Locate me” for buses near you, or search a destination to see transport options from your location.'],
-['入路線編號（例：1A、720、44、港島綫站名）或者總站名搜尋。','输入路线编号（例：1A、720、44、港岛线站名）或总站名搜索。','Enter a route number (e.g. 1A, 720, 44), station or terminus.'],
+['入路線編號（例：1、6、40、68X）、港九新界各站名或總站名搜尋。','输入路线编号（例：1、6、40、68X）、港九新界各站名或总站名搜索。','Enter a route number (e.g. 1, 6, 40, 68X), or a station/terminus name across Hong Kong Island, Kowloon and the New Territories.'],
 ['旺角','旺角','Mong Kok'],['尖沙咀','尖沙咀','Tsim Sha Tsui'],
 ['中環','中环','Central'],['銅鑼灣','铜锣湾','Causeway Bay'],
 ['沙田','沙田','Sha Tin'],['荃灣','荃湾','Tsuen Wan'],
@@ -3186,7 +3186,7 @@ const I18N_PHRASES = [
 ['元州街','元州街','Un Chau Street'],
 ['㩒「偵測位置」睇你附近嘅車，','点击「定位」看你附近的车，','Tap “Locate me” for buses near you,'],
 ['或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','或者搜索目的地，即刻列出从你位置到那里的不同交通。','or search a destination to see transport options from your location.'],
-['入路線編號（例：1A、720、44、港島綫站名）','输入路线编号（例：1A、720、44、港岛线站名）','Enter a route number (e.g. 1A, 720, 44, Island Line station)'],
+['入路線編號（例：1、6、40、68X）、港九新界各站名','输入路线编号（例：1、6、40、68X）、港九新界各站名','Enter a route number (e.g. 1, 6, 40, 68X), station names across HK/Kowloon/NT'],
 ['或者總站名搜尋。','或总站名搜索。','or search by terminus.'],
 ['），完全免費。比網站版多咗桌面小工具，同閂咗頁面都響嘅出門／落車提醒。','），完全免费。比网站版多了桌面小工具，和关了页面也响的出门／下车提醒。','), completely free. Adds the home-screen widget and leave-home/get-off reminders that ring even when the page is closed.'],
 ['網站版會自動更新，唔使自己下載。','网站版会自动更新，不用自己下载。','The website updates itself — nothing to download.'],
@@ -3772,7 +3772,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.41';
+const APP_VERSION = '2.42';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【香港交通意見】' + t + '\n\n' +
@@ -6274,7 +6274,7 @@ function renderRouteSearch() {
   const q = $('#route-q').value;
   const box = $('#route-results');
   if (!q.trim()) {
-    box.innerHTML = '<div class="empty">入路線編號（例：1A、720、44、港島綫站名）<br>或者總站名搜尋。</div>';
+    box.innerHTML = '<div class="empty">入路線編號（例：1、6、40、68X）、港九新界各站名<br>或總站名搜尋。</div>';
     return;
   }
   const results = searchRoutes(q, state.modes.routes, 80);
@@ -6919,7 +6919,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.41-web.1' +
+    foot.textContent = '香港交通網站版 v2.42-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7996,7 +7996,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.41-web.1';
+    supportVer.textContent = '香港交通網站版 v2.42-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
