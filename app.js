@@ -1135,6 +1135,26 @@ function minsUntil(iso, nowMs) {
   if (isNaN(t)) return null;
   return Math.round((t - (nowMs || Date.now())) / 60000);
 }
+/* v2.60 live countdown: every ETA carries its target arrival time
+   (at, epoch ms) so the display can tick down each minute without
+   refetching. Pure helpers, exported for tests. */
+function etaTargetMs(iso, mins, nowMs) {
+  const t = iso ? Date.parse(String(iso).replace(' ', 'T') +
+    (/[+Zz-]\d*:?\d*$/.test(String(iso).slice(10)) ? '' : '+08:00')) : NaN;
+  if (!isNaN(t)) return t;
+  return mins == null ? null : (nowMs || Date.now()) + mins * 60000;
+}
+function etaMinsLeft(atMs, nowMs) {
+  if (atMs == null) return null;
+  return Math.round((atMs - (nowMs || Date.now())) / 60000);
+}
+function etaCountdownText(atMs, nowMs) {
+  const left = etaMinsLeft(atMs, nowMs);
+  if (left == null) return '';
+  if (left <= -1) return '已到站';
+  if (left <= 0) return '即將到站';
+  return left + ' 分鐘';
+}
 
 /* Normalise an ETA response to [{mins, rmk, dest}] for one route-direction stop. */
 function parseEta(routeIdx, json, nowMs) {
@@ -1146,13 +1166,15 @@ function parseEta(routeIdx, json, nowMs) {
       for (const e of (json && json.data) || []) {
         if (e.dir !== dir) continue;
         const mins = minsUntil(e.eta, nowMs);
-        out.push({ mins, rmk: (e.rmk_tc || '').trim(), dest: e.dest_tc || '' });
+        out.push({ mins, at: etaTargetMs(e.eta, mins, nowMs), rmk: (e.rmk_tc || '').trim(), dest: e.dest_tc || '' });
       }
     } else if (mode === 2) {
       const list = (json && json.data && json.data.eta) || [];
       for (const e of list) {
+        const gmins = typeof e.diff === 'number' ? e.diff
+          : minsUntil(e.timestamp, nowMs);
         out.push({
-          mins: typeof e.diff === 'number' ? e.diff : minsUntil(e.timestamp, nowMs),
+          mins: gmins, at: etaTargetMs(e.timestamp, gmins, nowMs),
           rmk: (e.remarks_tc || '').trim(), dest: routeDest(routeIdx)
         });
       }
@@ -1163,8 +1185,9 @@ function parseEta(routeIdx, json, nowMs) {
       const trains = (key && json.data[key] && json.data[key][dirKey]) || [];
       for (const t of trains) {
         if (t.valid === 'N') continue;
+        const mmins = parseInt(t.ttnt, 10);
         out.push({
-          mins: parseInt(t.ttnt, 10),
+          mins: mmins, at: etaTargetMs(t.time, mmins, nowMs),
           rmk: t.plat ? t.plat + '號月台' : '',
           dest: stationName[t.dest] || t.dest || ''
         });
@@ -2470,15 +2493,20 @@ function commuteDirection(hour) {
   return 'work';
 }
 /* 1. 大字倒數 label from ETA list. */
-function countdownLabel(etas) {
+function countdownLabel(etas, nowMs) {
   const list = (etas || []).filter(e => e.mins != null);
   if (!list.length) return { big: '—', sub: '暫時冇即時班次' };
   const first = list[0];
+  const left = first.at != null ? etaMinsLeft(first.at, nowMs) : first.mins;
+  const left2 = list[1] && list[1].at != null
+    ? etaMinsLeft(list[1].at, nowMs)
+    : (list[1] ? list[1].mins : null);
   return {
-    big: first.mins <= 0 ? '即將到站' : String(first.mins),
-    unit: first.mins <= 0 ? '' : '分鐘',
-    sub: list[1] && list[1].mins != null
-      ? '再下一班 ' + list[1].mins + ' 分鐘' : '之後班次暫未有資料'
+    big: left <= -1 ? '已到站' : left <= 0 ? '即將到站' : String(left),
+    unit: left <= 0 ? '' : '分鐘',
+    sub: left2 != null
+      ? '再下一班 ' + (left2 <= 0 ? '即將到站' : left2 + ' 分鐘')
+      : '之後班次暫未有資料'
   };
 }
 /* 9. 港鐵出口/設施提示: exits only if bundled data exists
@@ -2739,7 +2767,7 @@ const I18N_PHRASES = [
 ['暫時冇車','暂时没有车','No service now'],
 ['路線資料已更新，搵唔返呢個收藏','路线资料已更新，找不到这个收藏','Route data updated; this favourite no longer exists'],
 ['載入中…','载入中…','Loading…'],
-['再下一班 ','再下一班 ','Then '],['下一班 ','下一班 ','Next '],
+['再下一班 ','再下一班 ','Then '],['已到站','已到站','Arrived'],['即將到站','即将到站','Arriving'],['下一班 ','下一班 ','Next '],
 ['呢條路線冇班次資料，用一般估計','这条路线没有班次资料，用一般估计','No timetable data for this route; general estimate'],
 ['車費資料暫缺','车费资料暂缺','Fare data unavailable'],
 ['睇全線等車時間 ›','看全线等车时间 ›','All stops & waiting times ›'],
@@ -4014,7 +4042,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.59';
+const APP_VERSION = '2.60';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4136,6 +4164,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.60', '等車時間即時倒數：所有即時班次（行程、附近、查路線、收藏、車站頁）會按目標到站時間每分鐘自己減，唔使等更新先由 17 分鐘變 16 分鐘；到站會顯示「即將到站／已到站」。',
+    '等车时间实时倒数：所有实时班次（行程、附近、查路线、收藏、车站页）会按目标到站时间每分钟自己减，不用等更新才由 17 分钟变 16 分钟；到站会显示「即将到站／已到站」。',
+    'Live countdown: every live departure (journeys, Nearby, Routes, Favourites, station pages) now ticks down each minute from its target arrival time — no waiting for a refresh to see 17 become 16. Arriving/arrived is shown at zero.'],
   ['v2.59', '字體放大＋行程列表簡化：列表似地圖 App 咁大字顯示總時間、起訖時間、步行同路線牌、預定開出／下一班，㩒入方案先展開詳盡教學；乘搭教學、上落車、車費等主要文字放大到接近路線牌大細，窄屏自動換行唔爆版。',
     '字体放大＋行程列表简化：列表大字显示总时间、起讫时间、步行和路线牌、预定开出／下一班，点击方案才展开详细教学；主要文字放大到接近路线牌大小，窄屏自动换行不爆版。',
     'Larger text and a simpler journey list: big total time, start–finish times, walking and route badges, and scheduled/next departure first; tap an option for step-by-step directions. Main text is close to route-badge size, with wrapping checked on narrow screens.'],
@@ -4200,7 +4231,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
-    commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
+    commuteDirection, countdownLabel, etaTargetMs, etaMinsLeft,
+    etaCountdownText, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
     LANDMARKS, landmarkHits, DISTRICT_EN,
@@ -4607,6 +4639,47 @@ function toggleFav(routeIdx, stopIdx) {
   return i < 0;
 }
 
+/* v2.60: a waiting-time span that ticks down every second check /
+   each minute change, from the ETA target time, no refetch needed.
+   Prefix/suffix are Traditional Chinese; the i18n observer translates
+   the rewritten text node like other dynamic text. */
+function etaSpanHtml(e, prefix, suffix) {
+  const at = e && e.at != null ? e.at
+    : e && e.mins != null ? Date.now() + e.mins * 60000 : null;
+  const text = (prefix || '') + etaCountdownText(at) + (suffix || '');
+  if (at == null) return esc(text);
+  return '<span data-eta-at="' + at + '" data-eta-prefix="' +
+    esc(prefix || '') + '" data-eta-suffix="' + esc(suffix || '') + '">' +
+    esc(text) + '</span>';
+}
+function etaChipsPairHtml(etas) {
+  return '<span class="eta-chip' + (etas[0].mins <= 3 ? ' soon' : '') +
+    '">' + etaSpanHtml(etas[0], '下一班 ') + '</span>' +
+    (etas[1] && etas[1].mins != null
+      ? '<span class="eta-chip">' + etaSpanHtml(etas[1], '再下一班 ') +
+        '</span>' : '');
+}
+let etaTickerStarted = false;
+function startEtaTicker() {
+  if (etaTickerStarted || typeof document === 'undefined') return;
+  etaTickerStarted = true;
+  setInterval(() => {
+    const now = Date.now();
+    document.querySelectorAll('[data-eta-at]').forEach(el => {
+      const at = Number(el.dataset.etaAt);
+      if (!at) return;
+      const next = (el.dataset.etaPrefix || '') +
+        etaCountdownText(at, now) + (el.dataset.etaSuffix || '');
+      if (el.textContent !== next &&
+          el.dataset.etaLast !== next) {
+        el.dataset.etaLast = next;
+        el.textContent = next;
+      }
+      const chip = el.closest('.eta-chip');
+      if (chip) chip.classList.toggle('soon', etaMinsLeft(at, now) <= 3);
+    });
+  }, 1000);
+}
 function etaChipsHtml(etas) {
   if (etas == null) return '<span class="eta-chip none">載入中…</span>';
   if (!etas.length || etas.every(e => e.mins == null)) {
@@ -4615,9 +4688,8 @@ function etaChipsHtml(etas) {
       (rmk ? ' · ' + esc(rmk) : '') + '</span>';
   }
   return etas.filter(e => e.mins != null).map(e => {
-    const label = e.mins <= 0 ? '即將到站' : e.mins + ' 分鐘';
     return '<span class="eta-chip' + (e.mins <= 3 ? ' soon' : '') + '">' +
-      label + '</span>' +
+      etaSpanHtml(e) + '</span>' +
       (e.rmk ? '<span class="eta-rmk">' + esc(e.rmk) + '</span>' : '');
   }).join('');
 }
@@ -5683,15 +5755,16 @@ function journeySummaryHtml(o, timed) {
   });
   seq.push(walkSeg(o.walk2));
   const seqHtml = seq.filter(Boolean).join('<span class="j-seq-arrow">›</span>');
-  const nextText = timed
-    ? '預定開出 ' + clockText(boardMs) + ' · ' + routeCode(first.route)
+  const nextHtml = timed
+    ? esc('預定開出 ' + clockText(boardMs) + ' · ' + routeCode(first.route))
     : eta && eta.mins != null
-      ? '下一班 ' + (eta.mins <= 0 ? '即將到站' : eta.mins + ' 分鐘') +
-        '（約 ' + clockText(boardMs) + ' 開出）· ' + routeCode(first.route)
-      : o._liveFirst === false
+      ? etaSpanHtml(eta, '下一班 ',
+          '（約 ' + clockText(eta.at != null ? eta.at : boardMs) +
+          ' 開出）· ' + routeCode(first.route))
+      : esc(o._liveFirst === false
         ? '暫無即時班次 · 預定開出約 ' + clockText(boardMs) + '（估計）'
         : '下一班約 ' + Math.round(first.waitMin) + ' 分鐘（估計）· ' +
-          routeCode(first.route);
+          routeCode(first.route));
   const fare = o._fare || (o._fare = optionFare(o, state.fareType));
   return '<button type="button" class="j-summary" data-j-expand="1" ' +
     'aria-expanded="false">' +
@@ -5700,7 +5773,7 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-summary-total">約 ' + Math.round(o.total) + ' 分鐘</span></span>' +
     '<span class="j-seq">' + seqHtml + '</span>' +
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
-    first.boardStop + ':' + first.boardPos + '">' + esc(nextText) + '</span>' +
+    first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
     '<span class="j-summary-meta">' + liveTag + mtrTagHtml(o) +
     '<span>' + (o.legs.length === 1 ? '直達' : '轉一次車') +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
@@ -5751,10 +5824,10 @@ function updateSummaryNext(box, leg, etas) {
   box.querySelectorAll('[data-summary-next="' + leg.route + ':' +
     leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
     if (etas && etas.length && etas[0].mins != null)
-      el.textContent = '下一班 ' + (etas[0].mins <= 0 ? '即將到站'
-        : etas[0].mins + ' 分鐘') + '（約 ' +
-        clockText(Date.now() + etas[0].mins * 60000) + ' 開出）· ' +
-        routeCode(leg.route);
+      el.innerHTML = etaSpanHtml(etas[0], '下一班 ', '（約 ' +
+        clockText(etas[0].at != null ? etas[0].at
+          : Date.now() + etas[0].mins * 60000) + ' 開出）· ' +
+        routeCode(leg.route));
     else
       el.textContent = '暫無即時班次 · 預定開出約 ' +
         clockText(Date.now() + leg.waitMin * 60000) + '（估計）';
@@ -5768,10 +5841,7 @@ function refreshInlineJourneyEtas(box, options) {
     box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
       leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
       if (etas && etas.length && etas[0].mins != null)
-        el.innerHTML = '<span class="eta-chip' + (etas[0].mins <= 3 ? ' soon' : '') +
-          '">下一班 ' + (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
-          '</span>' + (etas[1] && etas[1].mins != null
-            ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
+        el.innerHTML = etaChipsPairHtml(etas);
       else
         el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
           leg.waitMin + ' 分鐘（估計）</span>';
@@ -6507,10 +6577,7 @@ function renderJourneyResults() {
       const el = box.querySelector('[data-j-eta="' + leg.route + ':' +
         leg.boardStop + ':' + leg.boardPos + '"]');
       if (el && etas && etas.length && etas[0].mins != null)
-        el.innerHTML = '<span class="eta-chip' + (etas[0].mins <= 3 ? ' soon' : '') +
-          '">下一班 ' + (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
-          '</span>' + (etas[1] && etas[1].mins != null
-            ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
+        el.innerHTML = etaChipsPairHtml(etas);
       else if (el)
         el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
           leg.waitMin + ' 分鐘（估計）</span>';
@@ -6778,10 +6845,10 @@ function stopMarker(stopIdx, opts) {
         e.popup.getElement().querySelector('[data-map-eta]');
       const etas = await fetchEta(opts.route, stopIdx, opts.pos);
       if (el) el.innerHTML = etas && etas.length && etas[0].mins != null
-        ? esc(routeCode(opts.route)) + ' 下一班：' +
-          (etas[0].mins <= 0 ? '即將到站' : etas[0].mins + ' 分鐘') +
+        ? esc(routeCode(opts.route)) + ' ' +
+          etaSpanHtml(etas[0], '下一班：') +
           (etas[1] && etas[1].mins != null
-            ? '；再下一班 ' + etas[1].mins + ' 分鐘' : '')
+            ? '；' + etaSpanHtml(etas[1], '再下一班 ') : '')
         : '暫時冇即時班次';
     });
   }
@@ -7511,7 +7578,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.59-web.1' +
+    foot.textContent = '米等車網站版 v2.60-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7925,13 +7992,19 @@ async function openCountdown(routeIdx, stopIdx, pos) {
       .addEventListener('click', closeCountdown);
   };
   draw(null);
+  let lastEtas = null, tickCount = 0;
   const refresh = async () => {
     const etas = await fetchEta(routeIdx, stopIdx, pos);
-    if (!ov.classList.contains('hidden')) draw(etas || []);
+    lastEtas = etas || [];
+    if (!ov.classList.contains('hidden')) draw(lastEtas);
   };
   refresh();
   clearInterval(countdownTimer);
-  countdownTimer = setInterval(refresh, 20000);
+  countdownTimer = setInterval(() => {
+    if (ov.classList.contains('hidden')) return;
+    if (++tickCount % 20 === 0) refresh();
+    else if (lastEtas) draw(lastEtas); // tick down from target time
+  }, 1000);
   try {
     if (navigator.wakeLock)
       countdownWake = await navigator.wakeLock.request('screen');
@@ -8191,6 +8264,7 @@ function initV217() {
     });
   }
   applyLanguage(curLang());
+  startEtaTicker();
   renderCommuteCard();
 }
 
@@ -8896,7 +8970,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.59-web.1';
+    supportVer.textContent = '米等車網站版 v2.60-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
