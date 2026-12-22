@@ -3861,6 +3861,12 @@ const I18N_PHRASES_V244 = [
 ['🆕 最近更新','🆕 最近更新','🆕 Recent updates'],
 ['🧭 搵替代搭法','🧭 找替代路线','🧭 Find an alternative journey'],
 ['⚠️ 嚴重服務／天氣提示','⚠️ 严重服务／天气提示','⚠️ Major service / weather alert'],
+['🌧 落雨提示：早啲出門','🌧 落雨提示：早点出门','🌧 Rain prompt: leave earlier'],
+['天文台資料顯示現時落雨／有雨警告，路面可能濕滑、車程可能耐啲。帶遮，早少少出門，搭法會優先少步行同港鐵。','天文台资料显示现时落雨／有雨警告，路面可能湿滑、车程可能久些。带伞，早少少出门，路线会优先少步行和港铁。','Observatory data shows rain or a rain warning now; roads may be slippery and journeys slower. Take an umbrella, leave a bit earlier — options favour less walking and the MTR.'],
+['🚗 交通提示：可能塞車／延誤，早啲出門','🚗 交通提示：可能塞车／延误，早点出门','🚗 Traffic prompt: possible congestion/delays — leave earlier'],
+['則交通／服務延誤消息，車程可能耐過平時。預鬆少少時間，或者㩒下面搵替代搭法。','则交通／服务延误消息，车程可能久过平时。预留少少时间，或者按下面找替代路线。',' traffic/service delay reports now; journeys may take longer than usual. Allow extra time, or tap below for alternative routes.'],
+['現時有 ','现时有 ','There are '],
+['知道喇','知道了','Got it'],
 ['資料來源','资料来源','Source'],
 ['呢個站所有路線','这个站所有路线','All routes at this stop'],
 ['㩒路線睇全線等車時間','点击路线看全线等车时间','Tap a route for waiting times at every stop'],
@@ -4491,7 +4497,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.72';
+const APP_VERSION = '2.73';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4572,6 +4578,26 @@ function severeWeatherItems(weather) {
     /八號|九號|十號|黑色暴雨|紅色暴雨|山泥傾瀉|海嘯|強烈季候風/.test(n) &&
     !/一號|三號/.test(n));
 }
+/* v2.73 proactive home prompt: rain / congestion only, silent
+   otherwise. Severe weather/incidents already have the red alert,
+   so they are not repeated here. Planned TD notices excluded. */
+function proactivePromptItems(weather, disruptions) {
+  const items = [];
+  if (rainActive(weather) && !severeWeatherItems(weather).length)
+    items.push({ kind: 'rain',
+      title: '🌧 落雨提示：早啲出門',
+      detail: '天文台資料顯示現時落雨／有雨警告，路面可能濕滑、車程可能耐啲。帶遮，早少少出門，搭法會優先少步行同港鐵。' });
+  const traffic = (disruptions || []).filter(d =>
+    d && d.id && !d.id.startsWith('td-notice-') &&
+    (d.severity || 1) < 2 &&
+    (d.id.startsWith('td-news-') || d.id.startsWith('mtr-delay-')));
+  if (traffic.length)
+    items.push({ kind: 'traffic',
+      title: '🚗 交通提示：可能塞車／延誤，早啲出門',
+      detail: '現時有 ' + traffic.length +
+        ' 則交通／服務延誤消息，車程可能耐過平時。預鬆少少時間，或者㩒下面搵替代搭法。' });
+  return items;
+}
 function searchStations(query, modes, limit) {
   const q = (query || '').trim();
   if (q.length < 2 || !DATA) return [];
@@ -4613,6 +4639,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.73', '落雨塞車主動提示：首頁會按天文台同運輸署即時資料，喺落雨／有雨警告，或者有塞車、封路改道、港鐵延誤消息嗰陣，醒目提示早啲出門、帶遮同預鬆時間，仲可以一㩒搵替代搭法。冇事嗰陣完全唔出，唔騷擾；嚴重打風／紅黑暴雨同嚴重事故照舊用紅色提示。㩒「知道喇」當日唔再提同一樣嘢。',
+    '落雨塞车主动提示：首页会按天文台和运输署实时资料，在落雨／有雨警告，或者有塞车、封路改道、港铁延误消息时，醒目提示早点出门、带伞和预留时间，还可以一按找替代路线。没事时完全不出现，不骚扰；严重台风／红黑暴雨和严重事故照旧用红色提示。按「知道了」当日不再提同一件事。',
+    'Rain and congestion prompts: using live Observatory and Transport Department data, the home page now prompts you to leave earlier, take an umbrella and allow extra time when it is raining or a rain warning is in force, or when congestion, road closures/diversions or MTR delays are reported — with one tap to find alternative routes. Nothing shows when all is normal; severe typhoon/red-black rainstorm and major incidents still use the red alert. Tapping “Got it” silences that prompt for the day.'],
   ['v2.72', '分享行程圖換新 Logo：分享圖頂部唔再係舊巴士 emoji，改用稻草帽米等車圓徽章，同頂欄、海報一樣。圖像載入唔到嗰陣會自動改用純文字標題，分享照常。',
     '分享行程图换新 Logo：分享图顶部不再是旧巴士 emoji，改用稻草帽米等车圆徽章，和顶栏、海报一样。图像载入不到时会改用纯文字标题，分享照常。',
     'New logo on journey share images: the top of the share image now uses the straw-hat Mai Dang Che round badge, matching the header and poster, instead of the old bus emoji. If the image cannot load, it falls back to a text title and sharing still works.'],
@@ -4727,7 +4756,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
-    searchStations, stationRouteList, shareAppText, severeWeatherItems, CHANGELOG,
+    searchStations, stationRouteList, shareAppText, severeWeatherItems,
+    proactivePromptItems, CHANGELOG,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -7865,6 +7895,7 @@ async function loadWeather() {
     (w.temp != null ? '<b>' + w.temp + '°C</b>' : '天氣') + warnHtml;
   renderWeatherStrip();
   if (typeof renderSevereAlert === 'function') renderSevereAlert();
+  if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
   const detail = $('#weather-detail');
   detail.innerHTML =
     (w.warnings.length
@@ -8010,6 +8041,7 @@ function renderDisruptionStrip() {
   if (!items.length) {
     strip.classList.add('hidden');
     if (typeof renderSevereAlert === 'function') renderSevereAlert();
+    if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
     return;
   }
   const severe = items.some(d => d.severity >= 2);
@@ -8027,6 +8059,7 @@ function renderDisruptionStrip() {
           '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('') +
         '<br><button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>');
   if (typeof renderSevereAlert === 'function') renderSevereAlert();
+  if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
 }
 
 /* --- 資料自動更新：載入已更新數據／狀態／還原 --- */
@@ -8081,7 +8114,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.72-web.1' +
+    foot.textContent = '米等車網站版 v2.73-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9075,6 +9108,25 @@ function renderSevereAlert() {
     '<button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>';
   box.classList.remove('hidden');
 }
+function renderProactivePrompt() {
+  const box = $('#proactive-prompt');
+  if (!box) return;
+  const today = new Date().toDateString();
+  let dismissed = {};
+  try { dismissed = JSON.parse(store.get('proactiveDismissed') || '{}'); }
+  catch (e) { dismissed = {}; }
+  const items = proactivePromptItems(state.weather, state.disruptions)
+    .filter(it => dismissed[it.kind] !== today);
+  if (!items.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = items.map(it =>
+    '<div class="proactive-item"><b>' + esc(it.title) + '</b>' +
+    '<div>' + esc(it.detail) + '</div>' +
+    '<div class="proactive-actions">' +
+    '<button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>' +
+    '<button type="button" class="btn small" data-proactive-dismiss="' +
+    it.kind + '">知道喇</button></div></div>').join('');
+  box.classList.remove('hidden');
+}
 function openAlternativePlanner() {
   switchTab('journey');
   const st = $('#j-status');
@@ -9159,6 +9211,15 @@ function initV244() {
     }
     const shareBtn = e.target.closest('[data-share-app]');
     if (shareBtn) { shareApp(); return; }
+    const dismissBtn = e.target.closest('[data-proactive-dismiss]');
+    if (dismissBtn) {
+      let d = {};
+      try { d = JSON.parse(store.get('proactiveDismissed') || '{}'); }
+      catch (err) { d = {}; }
+      d[dismissBtn.dataset.proactiveDismiss] = new Date().toDateString();
+      store.set('proactiveDismissed', JSON.stringify(d));
+      renderProactivePrompt(); return;
+    }
     const alertBtn = e.target.closest('[data-alert-plan]');
     if (alertBtn) {
       e.preventDefault(); e.stopPropagation();
@@ -9617,7 +9678,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.72-web.1';
+    supportVer.textContent = '米等車網站版 v2.73-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

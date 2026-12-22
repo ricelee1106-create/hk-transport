@@ -531,6 +531,11 @@ input[type=text],input[type=search]{font-size:17px;padding:13px}
 .home-common-row .eta-chip{font-size:18px;padding:6px 10px}
 @media (max-width:380px){.quick-start-btn{font-size:19px;padding:16px 4px}.home-common-row{font-size:17px}}
 
+.proactive-prompt{margin-top:8px;background:#fff7e0;color:#5b3a00;border:2px solid #f2b705;border-radius:12px;padding:10px 12px;font-size:15.5px;line-height:1.55}
+.proactive-prompt.hidden{display:none}
+.proactive-item+.proactive-item{margin-top:10px;border-top:1px solid #e8cf8a;padding-top:10px}
+.proactive-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
