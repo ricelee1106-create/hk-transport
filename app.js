@@ -1228,6 +1228,27 @@ function planJourney(origin, dest, modes, opts) {
         }
       }
     }
+    /* v2.68: reserve the fastest GREEN MINIBUS feeder too. 米 asked
+       whether minibuses had no feeder: 91A reached the top 12, but
+       47M/90M/411 were cut from the pool and the inline top-3 only
+       ever showed a bus feeder, so minibus feeders looked absent. */
+    const isMinibusFeeder = o => o._feederMtr && o.legs.length &&
+      routeMode(o.legs[0].route) === 2;
+    if (deduped.length && !deduped.some(isMinibusFeeder)) {
+      const mini = options.find(o => isMinibusFeeder(o) &&
+        !seen.has(optionKey(o)) &&
+        o.total <= deduped[0].total + 25);
+      if (mini) {
+        mini._minibusFeederPick = true;
+        if (deduped.length < maxResults) deduped.push(mini);
+        else {
+          let idx = deduped.length - 1;
+          while (idx > 0 && (deduped[idx].legs.length === 1 ||
+                 deduped[idx]._feederPick)) idx--;
+          deduped[idx] = mini;
+        }
+      }
+    }
     return deduped;
   }
   // Timed pool: prefer options whose legs actually run near the chosen
@@ -1298,6 +1319,22 @@ function planJourney(origin, dest, modes, opts) {
         let idx = final.length - 1;
         while (idx > 0 && final[idx].legs.length === 1) idx--;
         final[idx] = feeder;
+      }
+    }
+  }
+  const isMiniFeeder = o => o._feederMtr && o.legs.length &&
+    routeMode(o.legs[0].route) === 2;
+  if (final.length && !final.some(isMiniFeeder)) {
+    const mini = evaluated.find(o => isMiniFeeder(o) &&
+      !final.includes(o) && o.total <= final[0].total + 25);
+    if (mini) {
+      mini._minibusFeederPick = true;
+      if (final.length < maxResults) final.push(mini);
+      else {
+        let idx = final.length - 1;
+        while (idx > 0 && (final[idx].legs.length === 1 ||
+               final[idx]._feederPick)) idx--;
+        final[idx] = mini;
       }
     }
   }
@@ -2053,6 +2090,26 @@ function fastestFeederOption(pool) {
    when includeMtr, a reasonable MTR option within +20 min), swapping
    out the last non-essential cards. The fastest option overall and
    required picks are never swapped out. */
+/* v2.68: fastest green-minibus feeder, guaranteed a display slot in
+   the 12-option journey list so minibus feeders (91A/47M/90M/411)
+   are visibly choosable, not only bus feeders. */
+const optionIsMinibusFeeder = o => optionIsFeederMtr(o) &&
+  o.legs.length && routeMode(o.legs[0].route) === 2;
+function fastestMinibusFeederOption(pool) {
+  let best = null;
+  for (const o of pool || []) {
+    if (!optionIsMinibusFeeder(o)) continue;
+    const score = o.arrivalMs != null ? o.arrivalMs : o.total;
+    const bestScore = best == null ? null
+      : (best.arrivalMs != null ? best.arrivalMs : best.total);
+    if (!best || score < bestScore) best = o;
+  }
+  if (best) {
+    (pool || []).forEach(o => { o._fastestMinibusFeeder = o === best; });
+    best._minibusFeederPick = true;
+  }
+  return best;
+}
 function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const shown = sorted.slice(0, limit);
   if (!shown.length) return shown;
@@ -2062,6 +2119,11 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const feeder = fastestFeederOption(sorted);
   if (feeder && feeder.total <= Math.min(...sorted.map(o => o.total)) + 20 &&
       !required.includes(feeder)) required.push(feeder);
+  if (limit >= 6) {
+    const mini = fastestMinibusFeederOption(sorted);
+    if (mini && mini.total <= Math.min(...sorted.map(o => o.total)) + 25 &&
+        !required.includes(mini)) required.push(mini);
+  }
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
       required.includes(o))) {
     const fastest = Math.min(...sorted.map(o => o.total));
@@ -2092,6 +2154,8 @@ function liveCheckPool(sorted, limit) {
   if (direct && !pool.includes(direct)) pool.push(direct);
   const feeder = fastestFeederOption(sorted);
   if (feeder && !pool.includes(feeder)) pool.push(feeder);
+  const mini = fastestMinibusFeederOption(sorted);
+  if (mini && !pool.includes(mini)) pool.push(mini);
   return pool;
 }
 /* Top-`limit` display list; if none includes MTR but the pool has
@@ -2150,6 +2214,22 @@ function prioritizeLiveOptions(sorted, limit) {
     }
     if (hideNoLive && feeder._liveFirst === false && hiddenNoLive > 0)
       hiddenNoLive--;
+  }
+  if (limit >= 6) {
+    const mini = fastestMinibusFeederOption(sorted);
+    if (mini && shown.length && !shown.includes(mini) &&
+        mini.total <= Math.min(...sorted.map(o => o.total)) + 25) {
+      if (shown.length < limit) shown.push(mini);
+      else {
+        let idx = shown.length - 1;
+        while (idx > 0 && (shown[idx] === direct ||
+               shown[idx]._fastestDirect || shown[idx] === feeder ||
+               shown[idx]._fastestFeeder)) idx--;
+        shown[idx] = mini;
+      }
+      if (hideNoLive && mini._liveFirst === false && hiddenNoLive > 0)
+        hiddenNoLive--;
+    }
   }
   return { shown, hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
@@ -3272,6 +3352,7 @@ const I18N_PHRASES = [
 ['轉一次車','转一次车','1 transfer'],
 ['轉兩次車','转两次车','2 transfers'],
 ['🚌 接駁港鐵','🚌 接驳港铁','🚌 Feeder to MTR'],
+['🚐 小巴接駁港鐵','🚐 小巴接驳港铁','🚐 Minibus feeder to MTR'],
 ['轉乘優惠','转乘优惠','Interchange discount'],
 ['轉車：','转车：','Transfer: '],
 ['通知提醒只喺 Android app 入面用到。','通知提醒只在 Android app 里面用到。','Notification reminders are only in the Android app.'],
@@ -4354,7 +4435,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.67';
+const APP_VERSION = '2.68';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4476,6 +4557,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.68', '小巴接駁保證顯示：米問小巴係咪冇相關接駁。實測樂瑤樓去時代廣場，91A 小巴接駁入到頭 12 個方案，但 47M／90M／411 俾候選名額截走，附近頭 3 個亦只有巴士接駁，所以睇落好似冇小巴。而家最快綠色小巴接駁港鐵方案會保留入候選同「去邊度」頭 12 個顯示，標明「🚐 小巴接駁港鐵」，有冇即時班次都唔會收起；指定時間一樣。',
+    '小巴接驳保证显示：米问小巴是否没有相关接驳。实测乐瑶楼去时代广场，91A 小巴接驳进到头 12 个方案，但 47M／90M／411 被候选名额截走，附近头 3 个亦只有巴士接驳，所以看起来像没有小巴。现在最快绿色小巴接驳港铁方案会保留进候选和「去哪里」头 12 个显示，标明「🚐 小巴接驳港铁」，有没有即时班次都不会收起；指定时间一样。',
+    'Minibus feeder guaranteed: Mai asked whether minibuses had no feeder option. Testing Lok Yiu House to Times Square, the 91A minibus feeder reached the top 12, but 47M/90M/411 were cut from the candidate pool and the Nearby top 3 only showed a bus feeder, so minibuses looked absent. The fastest green-minibus feeder to MTR is now reserved in the pool and the 12-option journey list, labelled “🚐 Minibus feeder to MTR”, kept even without live times, in timed planning too.'],
   ['v2.67', '接駁港鐵方案：朋友反映樂瑤樓去時代廣場要步行 9 分鐘落山轉東涌綫，冇小巴／巴士落山接駁。原因係之前行程規劃只計直達同轉一次車（兩程），接駁車去港鐵站再轉兩程港鐵共三程，根本冇生成。而家會生成「短程巴士／小巴去港鐵站，再轉港鐵」三程方案（例如 30／45／46／91A／47M／90M／411 落山接駁），最快接駁方案會保留並標明「🚌 接駁港鐵」，唔使硬行落山。附近、去邊度同指定時間都適用。',
     '接驳港铁方案：朋友反映乐瑶楼去时代广场要步行 9 分钟下山转东涌线，没有小巴／巴士下山接驳。原因是之前行程规划只计直达和转一次车（两程），接驳车去港铁站再转两程港铁共三程，根本没有生成。现在会生成「短程巴士／小巴去港铁站，再转港铁」三程方案（例如 30／45／46／91A／47M／90M／411 下山接驳），最快接驳方案会保留并标明「🚌 接驳港铁」，不用硬走下山。附近、去哪里和指定时间都适用。',
     'Feeder-to-MTR journeys: a friend found Lok Yiu House to Times Square forced a 9-minute walk downhill to the Tung Chung Line, with no bus/minibus feeder. The planner only built direct and one-transfer (2-leg) options, so feeder + two MTR legs (3 legs) was never generated. It now builds short bus/minibus-to-station plus MTR journeys (e.g. 30/45/46/91A/47M/90M/411 downhill), keeps the fastest feeder option labelled “🚌 Feeder to MTR”, and applies in Nearby, Journey and timed planning.'],
@@ -5835,8 +5919,10 @@ const mtrTagHtml = o => optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
 const directTagHtml = o => o._fastestDirect
   ? ' <span class="direct-tag">⭐ 最快直達</span>' : '';
-const feederTagHtml = o => o._fastestFeeder
-  ? ' <span class="direct-tag">🚌 接駁港鐵</span>' : '';
+const feederTagHtml = o => o._fastestMinibusFeeder
+  ? ' <span class="direct-tag">🚐 小巴接駁港鐵</span>'
+  : o._fastestFeeder
+    ? ' <span class="direct-tag">🚌 接駁港鐵</span>' : '';
 
 /* --- v2.11: Google-style journey map + option time chips ---
    米 compared our results with Google Maps (map + 30/42/44分鐘
@@ -7927,7 +8013,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.67-web.1' +
+    foot.textContent = '米等車網站版 v2.68-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9332,7 +9418,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.67-web.1';
+    supportVer.textContent = '米等車網站版 v2.68-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
