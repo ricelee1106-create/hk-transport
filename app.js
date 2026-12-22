@@ -1055,15 +1055,31 @@ function planJourney(origin, dest, modes, opts) {
   // different days) and a bigger pool, since services not running at the
   // chosen time are filtered out afterwards.
   const seen = new Set(), deduped = [];
-  for (const o of options) {
-    const key = o.legs.map(l => (timed ? l.route : routeMode(l.route) + '|' +
+  const optionKey = o => o.legs.map(l => (timed ? l.route : routeMode(l.route) + '|' +
       routeCode(l.route)) + '|' + stopName(l.boardStop) + '|' +
       stopName(l.alightStop)).join('>');
+  for (const o of options) {
+    const key = optionKey(o);
     if (seen.has(key)) continue;
     seen.add(key); deduped.push(o);
     if (!timed && deduped.length >= maxResults) break;
   }
-  if (!timed) return deduped;
+  if (!timed) {
+    /* v2.62: reserve the fastest direct option in the candidate pool.
+       Enterprise Square -> Tin Wan: direct 107 (~64 min) ranked below
+       100 faster-looking transfers, so a plain top-30 pool dropped it
+       entirely and only transfer options were ever shown. */
+    if (deduped.length && !deduped.some(o => o.legs.length === 1)) {
+      const direct = options.find(o => o.legs.length === 1 &&
+        !seen.has(optionKey(o)));
+      if (direct) {
+        direct._directPick = true;
+        if (deduped.length < maxResults) deduped.push(direct);
+        else deduped[deduped.length - 1] = direct;
+      }
+    }
+    return deduped;
+  }
   // Timed pool: prefer options whose legs actually run near the chosen
   // time (otherwise daytime routes crowd out overnight routes at 02:00).
   // If almost nothing runs then, keep other candidates too so the first
@@ -1088,6 +1104,11 @@ function planJourney(origin, dest, modes, opts) {
       if (out.length >= 90) break;
       if (!out.includes(o)) out.push(o);
     }
+  // v2.62: keep a running direct option in the timed pool too.
+  if (out.length && !out.some(o => o.legs.length === 1)) {
+    const direct = running.find(o => o.legs.length === 1);
+    if (direct) out[out.length - 1] = direct;
+  }
   const evaluated = [];
   for (const o of out) {
     const ev = timed.mode === 'arrive'
@@ -1107,6 +1128,15 @@ function planJourney(origin, dest, modes, opts) {
     if (seen2.has(key)) continue;
     seen2.add(key); final.push(o);
     if (final.length >= maxResults) break;
+  }
+  if (final.length && !final.some(o => o.legs.length === 1)) {
+    const direct = evaluated.find(o => o.legs.length === 1 &&
+      !final.includes(o));
+    if (direct) {
+      direct._directPick = true;
+      if (final.length < maxResults) final.push(direct);
+      else final[final.length - 1] = direct;
+    }
   }
   return final;
 }
@@ -1803,16 +1833,79 @@ function sortOptions(options, sortMode, fareType) {
    MTR-including option is visible and let the user re-rank by
    mode preference without re-searching. */
 const optionHasMtr = o => o.legs.some(l => routeMode(l.route) === 3);
+const optionIsDirect = o => !!o && o.legs.length === 1;
 const JOURNEY_MODE_PREFS = [
   { key: 'all', name: '全部' },
+  { key: 'direct', name: '➡️ 直達優先' },
   { key: 'mtr', name: '🚇 港鐵優先' },
   { key: 'road', name: '🚌 巴士／小巴優先' }
 ];
 function applyModePref(sorted, pref) {
+  if (pref === 'direct')
+    return [...sorted.filter(optionIsDirect),
+            ...sorted.filter(o => !optionIsDirect(o))];
   if (pref !== 'mtr' && pref !== 'road') return [...sorted];
   const want = pref === 'mtr';
   return [...sorted.filter(o => optionHasMtr(o) === want),
           ...sorted.filter(o => optionHasMtr(o) !== want)];
+}
+/* v2.62: fastest direct option in a pool (by total, or arrival for
+   timed options), however much slower than the transfers it is.
+   Marks it so the card can carry a ⭐ 最快直達 tag. */
+function fastestDirectOption(pool) {
+  let best = null;
+  for (const o of pool || []) {
+    if (!optionIsDirect(o)) continue;
+    const score = o.arrivalMs != null ? o.arrivalMs : o.total;
+    const bestScore = best == null ? null
+      : (best.arrivalMs != null ? best.arrivalMs : best.total);
+    if (!best || score < bestScore) best = o;
+  }
+  if (best) {
+    (pool || []).forEach(o => { o._fastestDirect = o === best; });
+    best._directPick = true;
+  }
+  return best;
+}
+/* Display list that always contains the fastest direct option (and,
+   when includeMtr, a reasonable MTR option within +20 min), swapping
+   out the last non-essential cards. The fastest option overall and
+   required picks are never swapped out. */
+function ensureJourneyDiversity(sorted, limit, includeMtr) {
+  const shown = sorted.slice(0, limit);
+  if (!shown.length) return shown;
+  const required = [];
+  const direct = fastestDirectOption(sorted);
+  if (direct) required.push(direct);
+  if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
+      required.includes(o))) {
+    const fastest = Math.min(...sorted.map(o => o.total));
+    const mtr = sorted.find(o => optionHasMtr(o) &&
+      o.total <= fastest + 20 && !required.includes(o));
+    if (mtr) { mtr._mtrPick = true; required.push(mtr); }
+  }
+  for (const req of required) {
+    if (shown.includes(req)) continue;
+    if (shown.length < limit) { shown.push(req); continue; }
+    let replaced = false;
+    for (let i = shown.length - 1; i >= 1; i--) {
+      if (required.includes(shown[i])) continue;
+      shown[i] = req; replaced = true; break;
+    }
+    if (!replaced && limit > 0) shown[shown.length - 1] = req;
+  }
+  return shown;
+}
+function ensureDirectOption(sorted, limit) {
+  return ensureJourneyDiversity(sorted, limit, false);
+}
+/* Live-check pool: top N plus the fastest direct, so its live state
+   is known even when it ranks below the checked slice. */
+function liveCheckPool(sorted, limit) {
+  const pool = sorted.slice(0, limit);
+  const direct = fastestDirectOption(sorted);
+  if (direct && !pool.includes(direct)) pool.push(direct);
+  return pool;
 }
 /* Top-`limit` display list; if none includes MTR but the pool has
    one within +20 min of the fastest, swap it in (labelled). */
@@ -1846,8 +1939,19 @@ function prioritizeLiveOptions(sorted, limit) {
   const hideNoLive = live.length >= sufficient;
   const pool = hideNoLive ? [...live, ...unknown]
     : [...live, ...unknown, ...noLive];
-  return { shown: pool.slice(0, limit),
-           hiddenNoLive: hideNoLive ? noLive.length : 0,
+  let shown = pool.slice(0, limit);
+  let hiddenNoLive = hideNoLive ? noLive.length : 0;
+  /* v2.62: the fastest direct option is never hidden, even when it
+     is slower than every transfer or has no live times yet — it is
+     shown labelled (✅/⚠️) so riders keep the no-transfer choice. */
+  const direct = fastestDirectOption(sorted);
+  if (direct && shown.length && !shown.includes(direct)) {
+    if (shown.length < limit) shown.push(direct);
+    else shown[shown.length - 1] = direct;
+    if (hideNoLive && direct._liveFirst === false && hiddenNoLive > 0)
+      hiddenNoLive--;
+  }
+  return { shown, hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
 }
 /* Planner pool with diversity: main pool + MTR-only pool merged,
@@ -3053,6 +3157,12 @@ const I18N_PHRASES = [
 ['🗺 顯示地圖','🗺 显示地图','🗺 Show map'],
 ['🚇 港鐵搭法','🚇 港铁路线','🚇 MTR option'],
 ['🚇 港鐵優先','🚇 港铁优先','🚇 MTR first'],
+['➡️ 直達優先','➡️ 直达优先','➡️ Direct first'],
+['⭐ 最快直達','⭐ 最快直达','⭐ Fastest direct'],
+['已收起 ','已收起 ','Hidden '],
+[' 個暫無即時班次嘅搭法；最快直達會保留並標明。',' 个暂无实时班次的路线；最快直达会保留并标明。',' option(s) with no live times; the fastest direct option is kept and labelled.'],
+['。已收起 ','。已收起 ','. Hidden '],
+[' 個暫無即時班次嘅搭法；最快直達會保留並標明',' 个暂无实时班次的路线；最快直达会保留并标明',' option(s) with no live times; the fastest direct option is kept and labelled'],
 ['🚌 巴士／小巴優先','🚌 巴士／小巴优先','🚌 Bus/minibus first'],
 ['🚌 米等車搭法：','🚌 米等车路线：','🚌 Mai Dang Che journey: '],
 ['🚗 而家路面交通：','🚗 现在路面交通：','🚗 Road traffic now: '],
@@ -4042,7 +4152,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.61';
+const APP_VERSION = '2.62';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4164,6 +4274,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.62', '直達方案保證顯示：朋友反映去田灣商場明明 107 一程直達，之前只顯示轉車快啲嘅搭法。原因係直達慢啲、排喺大量轉車方案之後，俾候選名額截走。而家最快直達一定會列出並標明「⭐ 最快直達」，就算慢啲都俾你揀；上面仲有「➡️ 直達優先」掣，一㩒直達排前面。附近同去邊度、指定時間都一樣。',
+    '直达方案保证显示：朋友反映去田湾商场明明 107 一程直达，之前只显示转车快些的路线。原因是直达慢些、排在大量转车方案之后，被候选名额截走。现在最快直达一定会列出并标明「⭐ 最快直达」，就算慢些都给你选；上面还有「➡️ 直达优先」按钮，一按直达排前面。附近和去哪里、指定时间都一样。',
+    'Direct option guaranteed: a friend pointed out route 107 runs direct to Tin Wan Shopping Centre, but only faster transfer options were shown — the slower direct option ranked below many transfers and fell outside the candidate pool. The fastest direct option is now always listed and labelled “⭐ Fastest direct”, however much slower, with a “➡️ Direct first” button to rank direct options first. Applies to Nearby, Journey and timed planning.'],
   ['v2.61', '資料自動檢查改每日：由每星期改做每日夜晚 12 點後自動檢查更新。App 版會喺背景約午夜檢查一次（Android 可能延遲少少），有新官方資料會通知提示，唔會靜靜雞下載；開 App 時如過咗午夜未查都會補查。網站版開頁會檢查，頁面開住過午夜亦會自動檢查。設定可以熄。',
     '资料自动检查改每日：由每星期改做每日晚上 12 点后自动检查更新。App 版会在背景约午夜检查一次（Android 可能延迟少少），有新官方资料会通知提示，不会悄悄下载；开 App 时如过了午夜未查都会补查。网站版开页会检查，页面开着过午夜亦会自动检查。设置可以关。',
     'Daily data check: automatic update checks move from weekly to daily after midnight. The app checks in the background around midnight (Android may delay it slightly) and notifies you if new official data is available — it never downloads silently; opening the app after midnight also catches up. The website checks on open, and at midnight if left open. Can be turned off in Settings.'],
@@ -4221,6 +4334,8 @@ if (typeof module !== 'undefined' && module.exports) {
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
+    optionIsDirect, fastestDirectOption, ensureDirectOption,
+    ensureJourneyDiversity, liveCheckPool,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -5500,6 +5615,8 @@ function wireModePrefChips(box, rerender) {
 }
 const mtrTagHtml = o => optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
+const directTagHtml = o => o._fastestDirect
+  ? ' <span class="direct-tag">⭐ 最快直達</span>' : '';
 
 /* --- v2.11: Google-style journey map + option time chips ---
    米 compared our results with Google Maps (map + 30/42/44分鐘
@@ -5730,7 +5847,7 @@ function journeyHeadHtml(o, extraHtml){
     : o._liveFirst === true
       ? ' <span class="live-tag">✅ 有即時班次</span>' : '';
   return '<div class="j-total"><span class="j-head-main">' +
-    nw((o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) + liveTag) +
+    nw((o.legs.length === 1 ? '直達' : '轉一次車') + directTagHtml(o) + mtrTagHtml(o) + liveTag) +
     nw('· 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米') +
     (extraHtml || '') + '</span>' +
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
@@ -5777,7 +5894,7 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-seq">' + seqHtml + '</span>' +
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
-    '<span class="j-summary-meta">' + liveTag + mtrTagHtml(o) +
+    '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + mtrTagHtml(o) +
     '<span>' + (o.legs.length === 1 ? '直達' : '轉一次車') +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
     (fare.known ? ' · 車費 ' + fareText(fare.total) : ' · 車費資料暫缺') +
@@ -5957,12 +6074,17 @@ function renderInlineJourneyBox() {
       const mtr = sorted.find(o => optionHasMtr(o) &&
         o._liveFirst !== false &&
         o.total <= Math.min(...sorted.map(x => x.total)) + 20);
-      if (mtr && !options.includes(mtr))
-        options[options.length - 1] = mtr;
+      if (mtr && !options.includes(mtr)) {
+        // swap out the last card that is not the guaranteed direct
+        for (let i = options.length - 1; i >= 1; i--) {
+          if (options[i]._fastestDirect) continue;
+          options[i] = mtr; break;
+        }
+      }
     }
   } else {
-    options = state.jModePref === 'all'
-      ? ensureMtrOption(sorted, 3) : sorted.slice(0, 3);
+    options = ensureJourneyDiversity(sorted, 3,
+      state.jModePref === 'all');
   }
   cached.options = options;
   cached.etaAt = Date.now();
@@ -5975,7 +6097,7 @@ function renderInlineJourneyBox() {
     '時間係估計，等車時間係即時。' +
     (cached.liveChecked
       ? (hiddenNoLive
-          ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法，只顯示真係有車嘅。'
+          ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明。'
           : '有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。')
       : '') + '</p>' +
     modePrefChipsHtml() +
@@ -5998,7 +6120,7 @@ function renderInlineJourneyBox() {
   if (!cached.liveChecked && !cached.liveChecking && sorted.length) {
     cached.liveChecking = true;
     const keyAtStart = cached.key;
-    checkFirstLegLive(sorted.slice(0, 12)).then(() => {
+    checkFirstLegLive(liveCheckPool(sorted, 12)).then(() => {
       cached.liveChecking = false;
       if (state.inlineJourney !== cached || cached.key !== keyAtStart)
         return;
@@ -6400,12 +6522,16 @@ function renderJourneyResults() {
       const mtr = ranked.find(o => optionHasMtr(o) &&
         o._liveFirst !== false &&
         o.total <= Math.min(...ranked.map(x => x.total)) + 20);
-      if (mtr && !sorted.includes(mtr))
-        sorted[sorted.length - 1] = mtr;
+      if (mtr && !sorted.includes(mtr)) {
+        for (let i = sorted.length - 1; i >= 1; i--) {
+          if (sorted[i]._fastestDirect) continue;
+          sorted[i] = mtr; break;
+        }
+      }
     }
   } else {
-    sorted = state.jModePref === 'all'
-      ? ensureMtrOption(ranked, 12) : ranked.slice(0, 12);
+    sorted = ensureJourneyDiversity(ranked, 12,
+      state.jModePref === 'all');
   }
   state.jShown = sorted;
   if (state.jMapSel >= sorted.length) state.jMapSel = 0;
@@ -6421,7 +6547,7 @@ function renderJourneyResults() {
       ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
     (!timed && liveReady
       ? (hiddenNoLive
-          ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法，只顯示真係有車嘅'
+          ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明'
           : '。有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明')
       : '') +
     '</p>' +
@@ -6564,7 +6690,7 @@ function renderJourneyResults() {
   if (state.jLiveCheckedFor !== options && !state.jLiveChecking) {
     state.jLiveChecking = true;
     const optsAtStart = options;
-    checkFirstLegLive(ranked.slice(0, 18)).then(() => {
+    checkFirstLegLive(liveCheckPool(ranked, 18)).then(() => {
       state.jLiveChecking = false;
       if (state.jOptions !== optsAtStart) return;
       state.jLiveCheckedFor = optsAtStart;
@@ -7581,7 +7707,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.61-web.1' +
+    foot.textContent = '米等車網站版 v2.62-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8986,7 +9112,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.61-web.1';
+    supportVer.textContent = '米等車網站版 v2.62-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
