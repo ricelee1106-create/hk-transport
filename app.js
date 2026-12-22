@@ -3138,7 +3138,7 @@ const I18N_PHRASES = [
 ['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
 ['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
 ['6. 私隱','6. 私隐','6. Privacy'],
-['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、常用地點、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、常用地点、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved places, history and settings stay on your device and can be cleared anytime. No login, no ad tracking.'],
+['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、常用地點、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、常用地点、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved places, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no personal tracking, and location is never sent to the statistics service.'],
 ['7. 隨心支持','7. 随心支持','7. Voluntary support'],
 ['如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 ','如果你觉得好用，可以随心支持开发者，请他喝杯茶、吃个包。支持是自愿的，不是购买产品或服务，也不是慈善捐款，不会换取任何权益、功能或优先服务，一般也不设退款。不支持完全没问题，本 App／网站照样免费任用。付款之前，请核对收款人是 ','If it helps, you may voluntarily support the developer (tea and a bun). Support is not a purchase or charity donation, buys no rights/features/priority, and is generally non-refundable. Not supporting is fine — it stays free. Before paying, check the recipient is '],
 ['，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。','，不对名不要付款；官方收款码以本 App／网站「设置」里面的官方支持页为准。',' — do not pay a different name; official codes are on the support page in Settings.'],
@@ -4482,7 +4482,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.69';
+const APP_VERSION = '2.70';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4604,6 +4604,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.70', '匿名流量統計：網站版加入 GoatCounter，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，等米知道有幾多人用同下載。唔用 cookie、唔追蹤個人身份，位置唔會傳俾統計服務；私隱條款已寫明。',
+    '匿名流量统计：网站版加入 GoatCounter，只计页面浏览和 Android 版下载按钮点了多少次，让米知道有多少人用和下载。不用 cookie、不追踪个人身份，位置不会传给统计服务；私隐条款已写明。',
+    'Anonymous traffic statistics: the website now uses GoatCounter to count page views and Android download-button clicks, so Mai can see how many people use and download it. No cookies, no personal tracking, and location is never sent to the statistics service; this is stated in the privacy terms.'],
   ['v2.69', '小巴接駁逐條顯示：米揀咗每條小巴接駁都保留一格。樂瑤樓去時代廣場，90M／411／47M／91A 每條綠色小巴接駁港鐵路線（同一路線唔重複，計最快嗰個搭法）都會入「去邊度」頭 12 個方案，標明「🚐 小巴接駁港鐵」，有冇即時班次都唔會收起；附近頭 3 個就保留最快一條小巴路線，㩒「睇晒所有搭法」見到全部。指定時間一樣。',
     '小巴接驳逐条显示：米选了每条小巴接驳都保留一格。乐瑶楼去时代广场，90M／411／47M／91A 每条绿色小巴接驳港铁路线（同一路线不重复，计最快那个搭法）都会进「去哪里」头 12 个方案，标明「🚐 小巴接驳港铁」，有没有即时班次都不会收起；附近头 3 个就保留最快一条小巴路线，点「看全部搭法」见到全部。指定时间一样。',
     'Every minibus feeder shown: Mai chose a reserved slot for each minibus feeder route. For Lok Yiu House to Times Square, each green-minibus feeder route (90M/411/47M/91A, best option per route, no duplicates) now appears in the 12-option journey list labelled “🚐 Minibus feeder to MTR”, kept even without live times. The Nearby top 3 keeps the fastest minibus route; tap to see all options for the rest. Timed planning too.'],
@@ -8063,7 +8066,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.69-web.1' +
+    foot.textContent = '米等車網站版 v2.70-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9468,7 +9471,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.69-web.1';
+    supportVer.textContent = '米等車網站版 v2.70-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
