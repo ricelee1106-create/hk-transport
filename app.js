@@ -4152,7 +4152,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.62';
+const APP_VERSION = '2.63';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4274,6 +4274,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.63', '換新 Logo：朋友話舊巴士圖示似 emoji，而家換成第 4 款圓形徽章・米粒造型——白底圓徽章、金圈、頂部米粒，車身寫住「米等車」，米仔做司機。App 圖示、頂欄、海報同分享圖一次過換晒。',
+    '换新 Logo：朋友说旧巴士图标像 emoji，现在换成第 4 款圆形徽章・米粒造型——白底圆徽章、金圈、顶部米粒，车身写着「米等车」，米仔做司机。App 图标、顶栏、海报和分享图一次过换好。',
+    'New logo: a friend said the old bus icon looked like an emoji, so it is now design 4 — a circular badge with rice grains on top, “米等车” on the bus side and Mai Jai driving. App icon, header, poster and share images all updated together.'],
   ['v2.62', '直達方案保證顯示：朋友反映去田灣商場明明 107 一程直達，之前只顯示轉車快啲嘅搭法。原因係直達慢啲、排喺大量轉車方案之後，俾候選名額截走。而家最快直達一定會列出並標明「⭐ 最快直達」，就算慢啲都俾你揀；上面仲有「➡️ 直達優先」掣，一㩒直達排前面。附近同去邊度、指定時間都一樣。',
     '直达方案保证显示：朋友反映去田湾商场明明 107 一程直达，之前只显示转车快些的路线。原因是直达慢些、排在大量转车方案之后，被候选名额截走。现在最快直达一定会列出并标明「⭐ 最快直达」，就算慢些都给你选；上面还有「➡️ 直达优先」按钮，一按直达排前面。附近和去哪里、指定时间都一样。',
     'Direct option guaranteed: a friend pointed out route 107 runs direct to Tin Wan Shopping Centre, but only faster transfer options were shown — the slower direct option ranked below many transfers and fell outside the candidate pool. The fastest direct option is now always listed and labelled “⭐ Fastest direct”, however much slower, with a “➡️ Direct first” button to rank direct options first. Applies to Nearby, Journey and timed planning.'],
@@ -7707,7 +7710,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.62-web.1' +
+    foot.textContent = '米等車網站版 v2.63-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9112,7 +9115,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.62-web.1';
+    supportVer.textContent = '米等車網站版 v2.63-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
