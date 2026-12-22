@@ -383,7 +383,9 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 .station-badge{background:var(--green);color:#fff}
 #station-overlay{z-index:60}
 .changelog-row{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);line-height:1.5;font-size:14px}
-.changelog-row b{flex:none;color:var(--green-dark)}
+.changelog-row b{color:var(--green-dark)}
+.changelog-meta{flex:none;display:flex;flex-direction:column;gap:2px;min-width:92px}
+.changelog-time{font-size:12px;color:var(--muted,#667);white-space:nowrap}
 .about-sub{margin:14px 0 4px;font-size:15px;color:var(--green-dark)}
 .about-story p{margin:10px 0 0;font-size:15px;line-height:1.75;color:var(--ink)}
 

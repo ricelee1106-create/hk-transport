@@ -4497,7 +4497,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.74';
+const APP_VERSION = '2.75';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4639,6 +4639,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.75', '最近更新唔再洗版：設定「最近更新」只顯示最近 8 項，唔會更新到 100 次就拉到手軟；每項加埋更新日期同時間，一眼知幾時改嘅。',
+    '最近更新不再刷屏：设置「最近更新」只显示最近 8 项，不会更新到 100 次就拉到手软；每项加上更新日期和时间，一眼知什么时候改的。',
+    'Recent updates no longer flood the page: Settings now shows only the latest 8 updates, however many releases there have been, and each one carries its update date and time.'],
   ['v2.74', '網站主畫面圖示換新 Logo：米發現 Android App 圖示已更新，但網站「加到主畫面」仲係舊巴士圖。原因係網站上載路線只傳到文字檔，圖示圖片檔傳唔到新版。而家將新稻草帽 Logo 直接嵌入網站清單（manifest）入面，重新加到主畫面應該會用新圖；舊圖示檔案保留做後備，唔支援嘅瀏覽器都唔會冇圖。已經加咗嘅舊圖示唔會自動變，要刪走再重新加一次。',
     '网站主画面图标换新 Logo：米发现 Android App 图标已更新，但网站「加到主画面」还是旧巴士图。原因是网站上传路线只传到文字档，图标图片档传不到新版。现在将新稻草帽 Logo 直接嵌入网站清单（manifest）里面，重新加到主画面应该会用新图；旧图标文件保留做后备，不支援的浏览器也不会没图。已经加了的旧图标不会自动变，要删走再重新加一次。',
     'New logo for the website home-screen icon: Mai found the Android app icon had updated but the website “Add to Home Screen” icon was still the old bus. The website upload route only carries text files, so the new icon image files could not reach the live site. The new straw-hat logo is now embedded directly in the web app manifest, so re-adding to the home screen should use the new icon; the old icon files remain as a fallback so unsupported browsers still get an icon. An already-added old icon will not change by itself — remove it and add it again.'],
@@ -4725,6 +4728,10 @@ const CHANGELOG = [
     'Share text fixed — the website link now appears only once.']
 ];
 
+const CHANGELOG_DATES = { 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14', 'v2.67': '2026-12-22 18:09' };
+const CHANGELOG_VISIBLE = 8;
+function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
@@ -4760,7 +4767,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
-    proactivePromptItems, CHANGELOG,
+    proactivePromptItems, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -8117,7 +8124,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.74-web.1' +
+    foot.textContent = '米等車網站版 v2.75-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9192,9 +9199,13 @@ function renderChangelog() {
   const box = $('#changelog-list');
   if (!box) return;
   const idx = curLang() === 'sc' ? 2 : curLang() === 'en' ? 3 : 1;
-  box.innerHTML = CHANGELOG.map(row =>
-    '<div class="changelog-row"><b>' + esc(row[0]) + '</b>' +
-    '<span>' + esc(row[idx]) + '</span></div>').join('');
+  box.innerHTML = changelogVisible().map(row =>
+    '<div class="changelog-row"><span class="changelog-meta"><b>' +
+    esc(row[0]) + '</b>' +
+    (CHANGELOG_DATES[row[0]]
+      ? '<time class="changelog-time">' + esc(CHANGELOG_DATES[row[0]]) + '</time>'
+      : '') +
+    '</span><span>' + esc(row[idx]) + '</span></div>').join('');
 }
 
 function initV244() {
@@ -9681,7 +9692,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.74-web.1';
+    supportVer.textContent = '米等車網站版 v2.75-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
