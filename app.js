@@ -1228,25 +1228,33 @@ function planJourney(origin, dest, modes, opts) {
         }
       }
     }
-    /* v2.68: reserve the fastest GREEN MINIBUS feeder too. 米 asked
-       whether minibuses had no feeder: 91A reached the top 12, but
-       47M/90M/411 were cut from the pool and the inline top-3 only
-       ever showed a bus feeder, so minibus feeders looked absent. */
+    /* v2.69: reserve EVERY distinct GREEN MINIBUS feeder route
+       (best option per route code, within +25 min of the fastest,
+       up to 8 routes). 米 chose 逐條都顯示: 樂瑤樓 -> 時代廣場
+       91A/411 were in the pool but 47M/90M were cut, so only the
+       fastest minibus feeder ever showed. */
     const isMinibusFeeder = o => o._feederMtr && o.legs.length &&
       routeMode(o.legs[0].route) === 2;
-    if (deduped.length && !deduped.some(isMinibusFeeder)) {
-      const mini = options.find(o => isMinibusFeeder(o) &&
-        !seen.has(optionKey(o)) &&
-        o.total <= deduped[0].total + 25);
-      if (mini) {
+    if (deduped.length) {
+      const bestByCode = new Map();
+      for (const o of options) {
+        if (!isMinibusFeeder(o) ||
+            o.total > deduped[0].total + 25) continue;
+        const code = routeCode(o.legs[0].route);
+        if (!bestByCode.has(code)) bestByCode.set(code, o);
+      }
+      const picks = [...bestByCode.values()]
+        .sort((a, b) => a.total - b.total).slice(0, 8);
+      for (const mini of picks) {
         mini._minibusFeederPick = true;
-        if (deduped.length < maxResults) deduped.push(mini);
-        else {
-          let idx = deduped.length - 1;
-          while (idx > 0 && (deduped[idx].legs.length === 1 ||
-                 deduped[idx]._feederPick)) idx--;
-          deduped[idx] = mini;
-        }
+        if (deduped.includes(mini)) continue;
+        if (deduped.length < maxResults) { deduped.push(mini); continue; }
+        let idx = deduped.length - 1;
+        while (idx > 0 && (deduped[idx].legs.length === 1 ||
+               deduped[idx]._feederPick ||
+               deduped[idx]._minibusFeederPick)) idx--;
+        if (idx <= 0) break;
+        deduped[idx] = mini;
       }
     }
     return deduped;
@@ -1279,6 +1287,30 @@ function planJourney(origin, dest, modes, opts) {
   if (out.length && !out.some(o => o.legs.length === 1)) {
     const direct = running.find(o => o.legs.length === 1);
     if (direct) out[out.length - 1] = direct;
+  }
+  // v2.69: timed pool likewise keeps every distinct minibus feeder
+  // route (best per code, +25 min, up to 8) so evaluation cannot
+  // cut 47M/90M before the display guarantee sees them.
+  if (out.length && running.length) {
+    const isMini = o => o._feederMtr && o.legs.length &&
+      routeMode(o.legs[0].route) === 2;
+    const bestByCode = new Map();
+    for (const o of running) {
+      if (!isMini(o) || o.total > running[0].total + 25) continue;
+      const code = routeCode(o.legs[0].route);
+      if (!bestByCode.has(code)) bestByCode.set(code, o);
+    }
+    for (const mini of [...bestByCode.values()]
+        .sort((a, b) => a.total - b.total).slice(0, 8)) {
+      mini._minibusFeederPick = true;
+      if (out.includes(mini)) continue;
+      if (out.length < 90) { out.push(mini); continue; }
+      let idx = out.length - 1;
+      while (idx > 0 && (out[idx].legs.length === 1 ||
+             out[idx]._minibusFeederPick)) idx--;
+      if (idx <= 0) break;
+      out[idx] = mini;
+    }
   }
   const evaluated = [];
   for (const o of out) {
@@ -1324,18 +1356,24 @@ function planJourney(origin, dest, modes, opts) {
   }
   const isMiniFeeder = o => o._feederMtr && o.legs.length &&
     routeMode(o.legs[0].route) === 2;
-  if (final.length && !final.some(isMiniFeeder)) {
-    const mini = evaluated.find(o => isMiniFeeder(o) &&
-      !final.includes(o) && o.total <= final[0].total + 25);
-    if (mini) {
+  if (final.length) {
+    const bestByCode = new Map();
+    for (const o of evaluated) {
+      if (!isMiniFeeder(o) || o.total > final[0].total + 25) continue;
+      const code = routeCode(o.legs[0].route);
+      if (!bestByCode.has(code)) bestByCode.set(code, o);
+    }
+    for (const mini of [...bestByCode.values()]
+        .sort((a, b) => a.total - b.total).slice(0, 8)) {
       mini._minibusFeederPick = true;
-      if (final.length < maxResults) final.push(mini);
-      else {
-        let idx = final.length - 1;
-        while (idx > 0 && (final[idx].legs.length === 1 ||
-               final[idx]._feederPick)) idx--;
-        final[idx] = mini;
-      }
+      if (final.includes(mini)) continue;
+      if (final.length < maxResults) { final.push(mini); continue; }
+      let idx = final.length - 1;
+      while (idx > 0 && (final[idx].legs.length === 1 ||
+             final[idx]._feederPick ||
+             final[idx]._minibusFeederPick)) idx--;
+      if (idx <= 0) break;
+      final[idx] = mini;
     }
   }
   return final;
@@ -2090,25 +2128,38 @@ function fastestFeederOption(pool) {
    when includeMtr, a reasonable MTR option within +20 min), swapping
    out the last non-essential cards. The fastest option overall and
    required picks are never swapped out. */
-/* v2.68: fastest green-minibus feeder, guaranteed a display slot in
-   the 12-option journey list so minibus feeders (91A/47M/90M/411)
-   are visibly choosable, not only bus feeders. */
+/* v2.69: EVERY distinct green-minibus feeder route gets a display
+   slot (best option per route code, within +25 min of the fastest
+   option overall). 米 chose 逐條都顯示 after 47M/90M/411 were
+   crowded out by faster near-duplicates. Journey list (12) keeps
+   up to 8 routes; Nearby inline (3) keeps the fastest 1. */
 const optionIsMinibusFeeder = o => optionIsFeederMtr(o) &&
   o.legs.length && routeMode(o.legs[0].route) === 2;
-function fastestMinibusFeederOption(pool) {
-  let best = null;
-  for (const o of pool || []) {
-    if (!optionIsMinibusFeeder(o)) continue;
+function minibusFeederPicks(pool, maxPicks) {
+  if (!pool || !pool.length) return [];
+  const fastest = Math.min(...pool.map(o => o.total));
+  const bestByCode = new Map();
+  for (const o of pool) {
+    if (!optionIsMinibusFeeder(o) || o.total > fastest + 25) continue;
+    const code = routeCode(o.legs[0].route);
     const score = o.arrivalMs != null ? o.arrivalMs : o.total;
-    const bestScore = best == null ? null
-      : (best.arrivalMs != null ? best.arrivalMs : best.total);
-    if (!best || score < bestScore) best = o;
+    const cur = bestByCode.get(code);
+    const curScore = cur == null ? null
+      : (cur.arrivalMs != null ? cur.arrivalMs : cur.total);
+    if (!cur || score < curScore) bestByCode.set(code, o);
   }
-  if (best) {
-    (pool || []).forEach(o => { o._fastestMinibusFeeder = o === best; });
-    best._minibusFeederPick = true;
-  }
-  return best;
+  const picks = [...bestByCode.values()].sort((a, b) =>
+    ((a.arrivalMs != null ? a.arrivalMs : a.total) -
+     (b.arrivalMs != null ? b.arrivalMs : b.total)))
+    .slice(0, maxPicks || 6);
+  pool.forEach(o => {
+    o._minibusFeederPick = picks.includes(o);
+    o._fastestMinibusFeeder = picks[0] === o;
+  });
+  return picks;
+}
+function fastestMinibusFeederOption(pool) {
+  return minibusFeederPicks(pool, 6)[0] || null;
 }
 function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const shown = sorted.slice(0, limit);
@@ -2116,14 +2167,13 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const required = [];
   const direct = fastestDirectOption(sorted);
   if (direct) required.push(direct);
+  for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1))
+    if (!required.includes(mini)) required.push(mini);
   const feeder = fastestFeederOption(sorted);
   if (feeder && feeder.total <= Math.min(...sorted.map(o => o.total)) + 20 &&
-      !required.includes(feeder)) required.push(feeder);
-  if (limit >= 6) {
-    const mini = fastestMinibusFeederOption(sorted);
-    if (mini && mini.total <= Math.min(...sorted.map(o => o.total)) + 25 &&
-        !required.includes(mini)) required.push(mini);
-  }
+      !required.includes(feeder) &&
+      !(limit < 6 && required.some(o => o._minibusFeederPick)))
+    required.push(feeder);
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
       required.includes(o))) {
     const fastest = Math.min(...sorted.map(o => o.total));
@@ -2134,12 +2184,10 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
   for (const req of required) {
     if (shown.includes(req)) continue;
     if (shown.length < limit) { shown.push(req); continue; }
-    let replaced = false;
     for (let i = shown.length - 1; i >= 1; i--) {
       if (required.includes(shown[i])) continue;
-      shown[i] = req; replaced = true; break;
+      shown[i] = req; break;
     }
-    if (!replaced && limit > 0) shown[shown.length - 1] = req;
   }
   return shown;
 }
@@ -2154,8 +2202,8 @@ function liveCheckPool(sorted, limit) {
   if (direct && !pool.includes(direct)) pool.push(direct);
   const feeder = fastestFeederOption(sorted);
   if (feeder && !pool.includes(feeder)) pool.push(feeder);
-  const mini = fastestMinibusFeederOption(sorted);
-  if (mini && !pool.includes(mini)) pool.push(mini);
+  for (const mini of minibusFeederPicks(sorted, 8))
+    if (!pool.includes(mini)) pool.push(mini);
   return pool;
 }
 /* Top-`limit` display list; if none includes MTR but the pool has
@@ -2203,33 +2251,32 @@ function prioritizeLiveOptions(sorted, limit) {
       hiddenNoLive--;
   }
   const feeder = fastestFeederOption(sorted);
+  for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1)) {
+    if (!shown.length || shown.includes(mini)) continue;
+    if (shown.length < limit) shown.push(mini);
+    else {
+      let idx = shown.length - 1;
+      while (idx > 0 && (shown[idx] === direct ||
+             shown[idx]._fastestDirect ||
+             shown[idx]._minibusFeederPick)) idx--;
+      if (idx <= 0) break;
+      shown[idx] = mini;
+    }
+    if (hideNoLive && mini._liveFirst === false && hiddenNoLive > 0)
+      hiddenNoLive--;
+  }
   if (feeder && shown.length && !shown.includes(feeder) &&
       feeder.total <= Math.min(...sorted.map(o => o.total)) + 20) {
     if (shown.length < limit) shown.push(feeder);
     else {
       let idx = shown.length - 1;
       while (idx > 0 && (shown[idx] === direct ||
-             shown[idx]._fastestDirect)) idx--;
-      shown[idx] = feeder;
+             shown[idx]._fastestDirect ||
+             shown[idx]._minibusFeederPick)) idx--;
+      if (idx > 0) shown[idx] = feeder;
     }
     if (hideNoLive && feeder._liveFirst === false && hiddenNoLive > 0)
       hiddenNoLive--;
-  }
-  if (limit >= 6) {
-    const mini = fastestMinibusFeederOption(sorted);
-    if (mini && shown.length && !shown.includes(mini) &&
-        mini.total <= Math.min(...sorted.map(o => o.total)) + 25) {
-      if (shown.length < limit) shown.push(mini);
-      else {
-        let idx = shown.length - 1;
-        while (idx > 0 && (shown[idx] === direct ||
-               shown[idx]._fastestDirect || shown[idx] === feeder ||
-               shown[idx]._fastestFeeder)) idx--;
-        shown[idx] = mini;
-      }
-      if (hideNoLive && mini._liveFirst === false && hiddenNoLive > 0)
-        hiddenNoLive--;
-    }
   }
   return { shown, hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
@@ -4435,7 +4482,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.68';
+const APP_VERSION = '2.69';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4557,6 +4604,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.69', '小巴接駁逐條顯示：米揀咗每條小巴接駁都保留一格。樂瑤樓去時代廣場，90M／411／47M／91A 每條綠色小巴接駁港鐵路線（同一路線唔重複，計最快嗰個搭法）都會入「去邊度」頭 12 個方案，標明「🚐 小巴接駁港鐵」，有冇即時班次都唔會收起；附近頭 3 個就保留最快一條小巴路線，㩒「睇晒所有搭法」見到全部。指定時間一樣。',
+    '小巴接驳逐条显示：米选了每条小巴接驳都保留一格。乐瑶楼去时代广场，90M／411／47M／91A 每条绿色小巴接驳港铁路线（同一路线不重复，计最快那个搭法）都会进「去哪里」头 12 个方案，标明「🚐 小巴接驳港铁」，有没有即时班次都不会收起；附近头 3 个就保留最快一条小巴路线，点「看全部搭法」见到全部。指定时间一样。',
+    'Every minibus feeder shown: Mai chose a reserved slot for each minibus feeder route. For Lok Yiu House to Times Square, each green-minibus feeder route (90M/411/47M/91A, best option per route, no duplicates) now appears in the 12-option journey list labelled “🚐 Minibus feeder to MTR”, kept even without live times. The Nearby top 3 keeps the fastest minibus route; tap to see all options for the rest. Timed planning too.'],
   ['v2.68', '小巴接駁保證顯示：米問小巴係咪冇相關接駁。實測樂瑤樓去時代廣場，91A 小巴接駁入到頭 12 個方案，但 47M／90M／411 俾候選名額截走，附近頭 3 個亦只有巴士接駁，所以睇落好似冇小巴。而家最快綠色小巴接駁港鐵方案會保留入候選同「去邊度」頭 12 個顯示，標明「🚐 小巴接駁港鐵」，有冇即時班次都唔會收起；指定時間一樣。',
     '小巴接驳保证显示：米问小巴是否没有相关接驳。实测乐瑶楼去时代广场，91A 小巴接驳进到头 12 个方案，但 47M／90M／411 被候选名额截走，附近头 3 个亦只有巴士接驳，所以看起来像没有小巴。现在最快绿色小巴接驳港铁方案会保留进候选和「去哪里」头 12 个显示，标明「🚐 小巴接驳港铁」，有没有即时班次都不会收起；指定时间一样。',
     'Minibus feeder guaranteed: Mai asked whether minibuses had no feeder option. Testing Lok Yiu House to Times Square, the 91A minibus feeder reached the top 12, but 47M/90M/411 were cut from the candidate pool and the Nearby top 3 only showed a bus feeder, so minibuses looked absent. The fastest green-minibus feeder to MTR is now reserved in the pool and the 12-option journey list, labelled “🚐 Minibus feeder to MTR”, kept even without live times, in timed planning too.'],
@@ -4637,7 +4687,7 @@ if (typeof module !== 'undefined' && module.exports) {
     planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
     optionIsFeederMtr, fastestFeederOption, transferWalkAt,
-    ensureJourneyDiversity, liveCheckPool,
+    ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -5919,7 +5969,7 @@ const mtrTagHtml = o => optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
 const directTagHtml = o => o._fastestDirect
   ? ' <span class="direct-tag">⭐ 最快直達</span>' : '';
-const feederTagHtml = o => o._fastestMinibusFeeder
+const feederTagHtml = o => o._minibusFeederPick
   ? ' <span class="direct-tag">🚐 小巴接駁港鐵</span>'
   : o._fastestFeeder
     ? ' <span class="direct-tag">🚌 接駁港鐵</span>' : '';
@@ -8013,7 +8063,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.68-web.1' +
+    foot.textContent = '米等車網站版 v2.69-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9418,7 +9468,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.68-web.1';
+    supportVer.textContent = '米等車網站版 v2.69-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
