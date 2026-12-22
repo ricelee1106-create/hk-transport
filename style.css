@@ -3,10 +3,10 @@
 html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Noto Sans TC","PingFang HK","Microsoft JhengHei",sans-serif;font-size:16px}
 .hidden{display:none!important}
 #appbar{position:sticky;top:0;z-index:30;background-color:#0b3d2e;background-image:var(--grad);color:#fff;padding:10px 14px 8px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-.appbar-row{display:flex;align-items:center;gap:10px}
-.logo{line-height:0;flex:0 0 auto}.logo img{width:60px;height:60px;border-radius:50%;display:block}
-.appbar-text h1{margin:0;font-size:20px;letter-spacing:1px}
-.appbar-text p{margin:1px 0 0;font-size:12px;opacity:.85}
+.appbar-row{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{line-height:0;flex:0 0 auto}.logo img{width:96px;height:96px;border-radius:50%;display:block}
+.appbar-text{flex:1 1 auto;min-width:0}.appbar-text h1{margin:0;font-size:26px;letter-spacing:1px;line-height:1.15;white-space:nowrap}.appbar-text p{margin:4px 0 0;font-size:13px;opacity:.9;line-height:1.5}.appbar-sub-line{display:block;white-space:nowrap}
+@media (max-width:380px){.appbar-row{gap:9px}.logo img{width:90px;height:90px}.appbar-text h1{font-size:24px}.appbar-text p{font-size:11.5px}}
 .weather-strip{margin-top:8px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;font-size:14px}
 .wx-main{font-weight:600}
 .wx-warn{display:inline-block;background:#c0392b;color:#fff;border-radius:6px;padding:1px 7px;margin-left:6px;font-size:12px;font-weight:700}
