@@ -4152,7 +4152,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.63';
+const APP_VERSION = '2.64';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4274,6 +4274,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.64', 'Logo 再執靚：用預覽 A 草帽置中——黃草帽紅帽帶戴喺車頂，3 粒米圓框，冇藍綠正方形框；車身「米等車」三字再加大，頂欄 logo 亦放大，網站顯示都容易睇到車上面嘅字。App 圖示、頂欄、網站、海報同分享圖一次過換晒。',
+    'Logo 再优化：用预览 A 草帽置中——黄草帽红帽带戴在车顶，3 粒米圆框，没有蓝绿正方形框；车身「米等车」三字再加大，顶栏 logo 亦放大，网站显示都容易看到车上面的字。App 图标、顶栏、网站、海报和分享图一次过换好。',
+    'Logo refined (preview A, straw hat centred): a yellow straw hat with a red band on the bus roof, a round frame with 3 rice grains, and no blue-green square frame. The “米等车” lettering on the bus is bigger and the header logo is larger, so the words stay readable on the website. App icon, header, website, poster and share images all updated together.'],
   ['v2.63', '換新 Logo：朋友話舊巴士圖示似 emoji，而家換成第 4 款圓形徽章・米粒造型——白底圓徽章、金圈、頂部米粒，車身寫住「米等車」，米仔做司機。App 圖示、頂欄、海報同分享圖一次過換晒。',
     '换新 Logo：朋友说旧巴士图标像 emoji，现在换成第 4 款圆形徽章・米粒造型——白底圆徽章、金圈、顶部米粒，车身写着「米等车」，米仔做司机。App 图标、顶栏、海报和分享图一次过换好。',
     'New logo: a friend said the old bus icon looked like an emoji, so it is now design 4 — a circular badge with rice grains on top, “米等车” on the bus side and Mai Jai driving. App icon, header, poster and share images all updated together.'],
@@ -7710,7 +7713,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.63-web.1' +
+    foot.textContent = '米等車網站版 v2.64-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9115,7 +9118,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.63-web.1';
+    supportVer.textContent = '米等車網站版 v2.64-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
