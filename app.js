@@ -64,6 +64,44 @@ const PLACES = [
   ['香港國際機場',22.3153,113.9368]
 ].map(p => ({ name: p[0], lat: p[1], lng: p[2], kind: '地區／地點' }));
 
+/* v2.54 friend feedback: keyword landmark search. Government ALS
+   knows buildings/estates but not shop/mall names, so
+   "causeway bay donki" / "causway bay sogo" found nothing while
+   Google Maps understood. This small table of popular malls,
+   landmarks, chain branches, universities and hospitals (coords +
+   address from ALS / station data, checked 2026-12-22) is matched
+   locally and instantly, with spelling tolerance; ALS still runs
+   for everything else. [name, nameEn, lat, lng, address, aliases,
+   district keywords] */
+const LANDMARKS = [["唐吉訶德銅鑼灣名珠城店","DON DON DONKI Causeway Bay",22.28088,114.18562,"灣仔區 · 記利佐治街25號","donki|don don donki|唐吉訶德|唐吉柯德","銅鑼灣 causeway bay"],["唐吉訶德尖沙咀美麗華店","DON DON DONKI Tsim Sha Tsui",22.30027,114.17243,"油尖旺區 · 彌敦道118號","donki|don don donki|唐吉訶德","尖沙咀 tsim sha tsui tst"],["唐吉訶德荃灣海之戀店","DON DON DONKI Tsuen Wan",22.36766,114.11017,"荃灣區 · 海之戀 · 大河道100號","donki|don don donki|唐吉訶德","荃灣 tsuen wan"],["唐吉訶德將軍澳店","DON DON DONKI Tseung Kwan O",22.3071,114.25819,"西貢區 · 將軍澳中心 · 唐德街9號","donki|don don donki|唐吉訶德","將軍澳 tseung kwan o tko"],["唐吉訶德黃埔店","DON DON DONKI Whampoa",22.30404,114.18985,"九龍城區 · 黃埔花園 · 船景街10號","donki|don don donki|唐吉訶德","黃埔 紅磡 whampoa hung hom"],["崇光百貨銅鑼灣店","SOGO Causeway Bay",22.28032,114.18446,"灣仔區 · 軒尼詩道555號","sogo|崇光","銅鑼灣 causeway bay"],["崇光百貨啟德店","SOGO Kai Tak",22.33262,114.20072,"九龍城區 · 雙子匯 · 協調道12號","sogo|崇光","啟德 kai tak"],["宜家家居銅鑼灣店","IKEA Causeway Bay",22.28125,114.18648,"灣仔區 · 告士打道310號","ikea|宜家","銅鑼灣 causeway bay"],["宜家家居沙田店","IKEA Sha Tin",22.38532,114.18758,"沙田區 · 新城市中央廣場 · 沙田鄉事會路138號","ikea|宜家","沙田 sha tin"],["宜家家居九龍灣店","IKEA Kowloon Bay",22.31957,114.20848,"觀塘區 · 企業廣場五期 · 宏照道38號","ikea|宜家|megabox","九龍灣 kowloon bay"],["宜家家居荃灣店","IKEA Tsuen Wan",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","ikea|宜家","荃灣 tsuen wan"],["海港城","Harbour City",22.29868,114.16783,"油尖旺區 · 海港城 · 廣東道21號","harbour city|海港城","尖沙咀 tsim sha tsui tst"],["時代廣場","Times Square",22.27821,114.18257,"灣仔區 · 勿地臣街1號","times square|時代廣場","銅鑼灣 causeway bay"],["希慎廣場","Hysan Place",22.27979,114.18382,"灣仔區 · 軒尼詩道500號","hysan|希慎","銅鑼灣 causeway bay"],["國際金融中心商場","IFC Mall",22.28602,114.15763,"中西區 · 國際金融中心 · 金融街8號","ifc|國際金融中心","中環 central"],["圓方","Elements",22.30406,114.16157,"油尖旺區 · UNION SQUARE · 柯士甸道西1號","elements|圓方|icc","尖沙咀 西九龍 tsim sha tsui west kowloon"],["K11 MUSEA","K11 MUSEA",22.29418,114.17393,"油尖旺區 · VICTORIA DOCKSIDE · 梳士巴利道18號","k11 musea|k11","尖沙咀 tsim sha tsui tst"],["又一城","Festival Walk",22.33705,114.17487,"深水埗區 · 達之路80號","festival walk|又一城","九龍塘 kowloon tong"],["朗豪坊","Langham Place",22.31883,114.16848,"油尖旺區 · 朗豪坊 · 亞皆老街8號","langham place|朗豪坊","旺角 mong kok"],["創紀之城五期 apm","apm",22.31322,114.222,"觀塘區 · 觀塘道392號","apm|創紀之城","觀塘 kwun tong"],["德福廣場","Telford Plaza",22.32285,114.21224,"觀塘區 · 德福花園 · 偉業街33號","telford|德福","九龍灣 kowloon bay"],["太古城中心","Cityplaza",22.28676,114.21734,"東區 · 太古城 · 太古城道18號","cityplaza|太古城中心","太古 鰂魚涌 taikoo quarry bay"],["新城市廣場","New Town Plaza",22.38192,114.18828,"沙田區 · 新城市廣場 · 沙田正街18號","new town plaza|新城市","沙田 sha tin"],["形點","YOHO Mall",22.44542,114.0377,"元朗區 · 朗日路9號","yoho|形點","元朗 yuen long"],["屯門市廣場","tmtplaza",22.39406,113.97625,"屯門區 · 屯門市廣場 · 屯隆街3號","tmt plaza|tmtplaza|屯門市廣場","屯門 tuen mun"],["荃灣廣場","Tsuen Wan Plaza",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","tsuen wan plaza|荃灣廣場","荃灣 tsuen wan"],["新都會廣場","Metroplaza",22.35754,114.12676,"葵青區 · 新都會廣場 · 興芳路223號","metroplaza|新都會","葵芳 kwai fong"],["青衣城","Maritime Square",22.35927,114.10771,"葵青區 · 盈翠半島 · 青敬路33號","maritime square|青衣城","青衣 tsing yi"],["東薈城名店倉","Citygate Outlets",22.29117,113.94233,"離島區 · 東薈城 · 文東路51號","citygate|東薈城","東涌 tung chung"],["東港城","East Point City",22.31654,114.26467,"西貢區 · 東港城 · 重華路8號","east point city|東港城","坑口 hang hau 將軍澳"],["PopCorn","PopCorn",22.30767,114.25994,"西貢區 · 天晉 · 唐賢街9號","popcorn","將軍澳 tseung kwan o tko"],["新都城中心","Metro City Plaza",22.32241,114.25686,"西貢區 · 新都城 · 貿業路8號","metro city|新都城","寶琳 po lam 將軍澳"],["荷里活廣場","Hollywood Plaza",22.34081,114.20178,"黃大仙區 · 星河明居 · 龍蟠街3號","hollywood plaza|荷里活","鑽石山 diamond hill"],["黃大仙中心","Temple Mall",22.34132,114.19417,"黃大仙區 · 黃大仙下邨(二區) · 正德街103號","temple mall|黃大仙中心","黃大仙 wong tai sin"],["樂富廣場","Lok Fu Place",22.33777,114.18651,"黃大仙區 · 樂富邨 · 聯合道198號","lok fu place|樂富廣場","樂富 lok fu"],["Mikiki","Mikiki",22.33355,114.19686,"黃大仙區 · 譽‧港灣 · 太子道東638號","mikiki","新蒲崗 san po kong"],["始創中心","Pioneer Centre",22.32277,114.16902,"油尖旺區 · 彌敦道750號","pioneer centre|始創","太子 prince edward"],["西九龍中心","Dragon Centre",22.3312,114.15988,"深水埗區 · 欽州街37K號","dragon centre|西九龍中心","深水埗 sham shui po"],["美麗華廣場","Mira Place",22.30027,114.17243,"油尖旺區 · 彌敦道118號","mira place|美麗華","尖沙咀 tsim sha tsui tst"],["iSQUARE 國際廣場","iSQUARE",22.29676,114.17187,"油尖旺區 · 彌敦道63號","isquare|i square","尖沙咀 tsim sha tsui tst"],["黃埔天地","The Whampoa",22.305,114.19076,"九龍城區 · 黃埔花園 · 德安街7號","the whampoa|黃埔天地","黃埔 紅磡 whampoa hung hom"],["大埔超級城","Tai Po Mega Mall",22.45286,114.17106,"大埔區 · 大埔中心 · 安邦路3號","tai po mega mall|大埔超級城","大埔 tai po"],["上水廣場","Landmark North",22.50254,114.12783,"北區 · 龍琛路39號","landmark north|上水廣場","上水 sheung shui"],["馬鞍山廣場","Ma On Shan Plaza",22.4255,114.23136,"沙田區 · 海栢花園 · 西沙路608號","ma on shan plaza|馬鞍山廣場","馬鞍山 ma on shan"],["海洋公園","Ocean Park",22.24571,114.17458,"南區 · 黃竹坑道180號","ocean park|海洋公園","黃竹坑 wong chuk hang"],["香港迪士尼樂園","Hong Kong Disneyland",22.31611,114.04575,"離島區 · 大嶼山迪士尼樂園","disneyland|迪士尼","大嶼山 lantau"],["山頂凌霄閣","The Peak Tower",22.27125,114.14988,"中西區 · 山頂道128號","the peak|peak tower|山頂|凌霄閣","山頂 peak"],["天壇大佛","Big Buddha",22.25552,113.90821,"離島區 · 昂坪寶蓮禪寺","big buddha|大佛|天壇大佛","昂坪 ngong ping 大嶼山"],["西九文化區","West Kowloon Cultural District",22.3012,114.1575,"油尖旺區 · 西九文化區","west kowloon|西九文化區|西九","西九龍 west kowloon"],["香港故宮文化博物館","Hong Kong Palace Museum",22.30157,114.1559,"油尖旺區 · 博物館道8號","palace museum|故宮","西九 west kowloon"],["M+ 博物館","M+ Museum",22.30086,114.15914,"油尖旺區 · 博物館道38號","m+|m plus","西九 west kowloon"],["香港會議展覽中心","HKCEC",22.28318,114.17307,"灣仔區 · 香港會議展覽中心 · 博覽道1號","hkcec|convention centre|會展","灣仔 wan chai"],["香港體育館（紅館）","Hong Kong Coliseum",22.30146,114.18206,"油尖旺區 · 暢運道9號","coliseum|紅館","紅磡 hung hom"],["啟德體育園","Kai Tak Sports Park",22.32536,114.19674,"九龍城區 · 啟德體育園 · 承啟道38號","kai tak sports park|啟德體育園","啟德 kai tak"],["香港大球場","Hong Kong Stadium",22.27411,114.18998,"灣仔區 · 東院道55號","hong kong stadium|大球場","掃桿埔 causeway bay"],["跑馬地馬場","Happy Valley Racecourse",22.27426,114.17997,"灣仔區 · 體育道1號","happy valley racecourse|跑馬地馬場","跑馬地 happy valley"],["沙田馬場","Sha Tin Racecourse",22.39902,114.20352,"沙田區 · 彭福公園","sha tin racecourse|沙田馬場","沙田 sha tin"],["香港科學館","Hong Kong Science Museum",22.30109,114.17766,"油尖旺區 · 科學館道2號","science museum|科學館","尖沙咀 tsim sha tsui"],["香港歷史博物館","Hong Kong Museum of History",22.30175,114.17741,"油尖旺區 · 香港歷史博物館 · 漆咸道南100號","museum of history|歷史博物館","尖沙咀 tsim sha tsui"],["香港太空館","Hong Kong Space Museum",22.29424,114.17187,"油尖旺區 · 梳士巴利道10號","space museum|太空館","尖沙咀 tsim sha tsui"],["大館","Tai Kwun",22.28179,114.15412,"中西區 · 大館古蹟及藝術館 · 荷李活道10號","tai kwun|大館","中環 central"],["廟街","Temple Street",22.31171,114.16996,"油尖旺區 · 廟街1號","temple street|廟街","油麻地 佐敦 yau ma tei jordan"],["女人街（通菜街）","Ladies Market",22.32597,114.16936,"油尖旺區 · 通菜街248號","ladies market|女人街","旺角 mong kok"],["黃大仙祠","Wong Tai Sin Temple",22.34295,114.19416,"黃大仙區 · 嗇色園 · 龍翔道","wong tai sin temple|黃大仙祠|黃大仙廟","黃大仙 wong tai sin"],["車公廟","Che Kung Temple",22.37475,114.18611,"沙田區 · 車公廟路8號","che kung temple|車公廟","沙田 大圍 sha tin tai wai"],["香港大學","The University of Hong Kong",22.28131,114.14016,"中西區 · 香港大學 · 大學徑1號","hku|香港大學|港大","西環 sai wan"],["香港中文大學","The Chinese University of Hong Kong",22.42754,114.20401,"沙田區 · 香港中文大學 · 大埔公路馬料水段","cuhk|中文大學|中大","沙田 大學 sha tin"],["香港科技大學","HKUST",22.33859,114.26203,"西貢區 · 清水灣大學道","hkust|科技大學|科大","清水灣 clear water bay"],["香港理工大學","PolyU",22.3027,114.1792,"油尖旺區 · 香港理工大學 · 育才道11號","polyu|理工大學|理大","紅磡 hung hom"],["香港城市大學","CityU",22.33741,114.17227,"深水埗區 · 香港城市大學 · 達之路81號","cityu|城市大學|城大","九龍塘 kowloon tong"],["香港浸會大學","HKBU",22.33539,114.18252,"九龍城區 · 香港浸會大學 · 浸會大學道5號","hkbu|浸會大學|浸大","九龍塘 kowloon tong"],["嶺南大學","Lingnan University",22.41056,113.98366,"屯門區 · 嶺南大學","lingnan|嶺南大學|嶺大","屯門 tuen mun"],["香港教育大學","EdUHK",22.46902,114.1943,"大埔區 · 香港教育大學 · 露屏路10號","eduhk|教育大學|教大","大埔 tai po"],["瑪麗醫院","Queen Mary Hospital",22.26867,114.13189,"南區 · 瑪麗醫院 · 薄扶林道102號","queen mary hospital|瑪麗醫院","薄扶林 pok fu lam"],["威爾斯親王醫院","Prince of Wales Hospital",22.37918,114.20098,"沙田區 · 威爾斯親王醫院 · 銀城街30號","prince of wales hospital|威爾斯醫院|威院","沙田 sha tin"],["伊利沙伯醫院","Queen Elizabeth Hospital",22.30824,114.17483,"油尖旺區 · 伊利沙伯醫院 · 加士居道30號","queen elizabeth hospital|伊利沙伯醫院|伊院","佐敦 油麻地 jordan"],["廣華醫院","Kwong Wah Hospital",22.31447,114.17188,"油尖旺區 · 窩打老道25號","kwong wah hospital|廣華醫院","油麻地 yau ma tei"],["屯門醫院","Tuen Mun Hospital",22.40827,113.97676,"屯門區 · 屯門醫院 · 青松觀路23號","tuen mun hospital|屯門醫院","屯門 tuen mun"],["將軍澳醫院","Tseung Kwan O Hospital",22.31796,114.27021,"西貢區 · 寶寧里2號","tseung kwan o hospital|將軍澳醫院","將軍澳 坑口 tseung kwan o"],["東區尤德夫人那打素醫院","Pamela Youde Nethersole Eastern Hospital",22.2693,114.23643,"東區 · 東區尤德夫人那打素醫院 · 樂民道3號","eastern hospital|東區醫院","柴灣 chai wan"],["香港國際機場","Hong Kong International Airport",22.31617,113.93595,"離島區 · 赤鱲角1號客運大樓","airport|hkia|機場","赤鱲角 chek lap kok"],["港珠澳大橋香港口岸","Hong Kong-Zhuhai-Macao Bridge Hong Kong Port",22.31807,113.95132,"離島區 · 順暉路33號","hzmb|港珠澳大橋|大橋口岸","赤鱲角 機場 airport"],["西九龍站","West Kowloon Station",22.2993,114.1579,"油尖旺區 · 柯士甸道西","west kowloon station|高鐵站|西九龍站","西九龍 west kowloon"],["Airside","AIRSIDE",22.3308,114.19804,"九龍城區 · 協調道2號","airside","啟德 kai tak"]].map(p => ({
+  name: p[0], nameEn: p[1], lat: p[2], lng: p[3], kind: '地標／商場',
+  sub: '地標／商場 · ' + p[4], subEn: p[1],
+  aliases: p[5].split('|'), districtKw: p[6], landmark: true
+}));
+/* English district names -> PLACES entries, so "causeway bay"
+   alone also suggests 銅鑼灣. */
+const DISTRICT_EN = {
+  'causeway bay': '銅鑼灣', 'tsim sha tsui': '尖沙咀', 'tst': '尖沙咀',
+  'mong kok': '旺角', 'sha tin': '沙田', 'tsuen wan': '荃灣',
+  'kwun tong': '觀塘', 'central': '中環', 'wan chai': '灣仔',
+  'north point': '北角', 'quarry bay': '北角', 'tai koo': '北角',
+  'kowloon tong': '九龍塘', 'wong tai sin': '黃大仙',
+  'diamond hill': '鑽石山', 'kowloon bay': '九龍灣',
+  'tseung kwan o': '將軍澳', 'tko': '將軍澳', 'tuen mun': '屯門',
+  'yuen long': '元朗', 'tai po': '大埔', 'sheung shui': '上水',
+  'fanling': '粉嶺', 'ma on shan': '馬鞍山', 'tung chung': '東涌',
+  'hung hom': '紅磡', 'whampoa': '紅磡', 'jordan': '佐敦',
+  'yau ma tei': '油麻地', 'sham shui po': '深水埗',
+  'cheung sha wan': '長沙灣', 'lai chi kok': '長沙灣',
+  'kwai fong': '葵芳', 'tsing yi': '青衣', 'kai tak': '啟德',
+  'to kwa wan': '土瓜灣', 'lam tin': '藍田', 'yau tong': '油塘',
+  'chai wan': '柴灣', 'aberdeen': '香港仔', 'stanley': '赤柱',
+  'sai kung': '西貢', 'airport': '機場', 'disneyland': '迪士尼樂園',
+  'ocean park': '海洋公園', 'happy valley': '銅鑼灣',
+  'prince edward': '太子', 'lok fu': '樂富', 'san po kong': '新蒲崗',
+  'ngau tau kok': '牛頭角', 'hang hau': '將軍澳', 'po lam': '寶琳'
+};
+
 let DATA = null;
 let FREQ = null;          // service-hours/frequency snapshot (freq.js)
 let holidaySet = new Set();
@@ -289,6 +327,77 @@ function normalizePlaceQuery(query) {
   }
   return { core: q, stationIntent };
 }
+/* v2.54: keyword landmark matching with spelling tolerance.
+   "causeway bay donki" = district + chain alias; "causway" is one
+   edit from "causeway". lmScore 0 = alias/name + district (or exact
+   full name) — resolves directly; 1 = alias/name only — branches
+   are offered as choices; 2 = partial alias while typing. */
+const normKw = s => String(s || '').toLowerCase()
+  .replace(/[\s・．·\-—_()（）,，、/／]/g, '');
+function editDistAtMost1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+const kwTokens = s => String(s || '').toLowerCase()
+  .split(/[^a-z0-9+]+/).filter(t => t.length >= 2);
+function kwFuzzyIn(queryNorm, queryTokens, phrase) {
+  const p = normKw(phrase);
+  if (!p) return false;
+  if (queryNorm.includes(p)) return true;
+  const pt = kwTokens(phrase);
+  if (!pt.length) return false;
+  // Phrases with a one-letter word ("i square") must match whole,
+  // else every "... square" query hits iSQUARE.
+  if (String(phrase).toLowerCase().split(/[^a-z0-9+]+/)
+      .some(w => w.length === 1)) return false;
+  // Every word of the phrase appears in the query, allowing one
+  // spelling slip per long word （causway -> causeway).
+  return pt.every(w => queryTokens.some(t => t === w ||
+    (w.length >= 5 && t.length >= 4 && t[0] === w[0] &&
+     editDistAtMost1(t, w))));
+}
+function landmarkHits(query) {
+  const q = (query || '').trim();
+  if (q.length < 2) return [];
+  const qn = normKw(q), qt = kwTokens(q);
+  const out = [];
+  for (const e of LANDMARKS) {
+    const nameHit = e.name === q || normKw(e.name) === qn ||
+      (qn.length >= 3 && normKw(e.name).includes(qn));
+    let aliasHit = false, aliasPartial = false;
+    for (const a of e.aliases) {
+      const an = normKw(a);
+      if (!an) continue;
+      if (qn === an || (an.length >= 3 && qn.includes(an)) ||
+          kwFuzzyIn(qn, qt, a)) { aliasHit = true; break; }
+      if (qn.length >= 2 && an.startsWith(qn)) aliasPartial = true;
+    }
+    if (!nameHit && !aliasHit && !aliasPartial) continue;
+    const districtHit = e.districtKw.split(' ').some(kw =>
+      kw && normKw(kw).length >= 2 &&
+      (qn.includes(normKw(kw)) || kwFuzzyIn(qn, qt, kw))) ||
+      Object.keys(DISTRICT_EN).some(en =>
+        e.districtKw.includes(DISTRICT_EN[en]) &&
+        kwFuzzyIn(qn, qt, en));
+    let lmScore;
+    if ((nameHit && normKw(e.name) === qn) ||
+        ((aliasHit || nameHit) && districtHit)) lmScore = 0;
+    else if (aliasHit || nameHit) lmScore = 1;
+    else lmScore = 2;
+    out.push({ ...e, lmScore });
+  }
+  out.sort((a, b) => a.lmScore - b.lmScore ||
+    a.name.length - b.name.length);
+  return out;
+}
 function suggestPlaces(query, limit) {
   const q = (query || '').trim();
   if (!q) return [];
@@ -318,13 +427,23 @@ function suggestPlaces(query, limit) {
   hits.sort((a, b) => a.stationExact - b.stationExact ||
     a.score - b.score || a.kindRank - b.kindRank ||
     a.e.name.length - b.e.name.length);
+  // v2.54: landmark keyword hits rank just below an exact MTR
+  // station, above generic stop-name matches; an English district
+  // name alone suggests that district.
+  const lm = stationIntent ? [] : landmarkHits(q);
+  const districtPlace = !stationIntent && DISTRICT_EN[q.toLowerCase()]
+    ? PLACES.find(p => p.name === DISTRICT_EN[q.toLowerCase()]) : null;
   const seen = new Set(), out = [];
-  for (const h of hits) {
-    if (seen.has(h.e.name)) continue;
-    seen.add(h.e.name); out.push(h.e);
-    if (out.length >= (limit || 8)) break;
-  }
-  return out;
+  const push = e => {
+    if (!e || seen.has(e.name)) return;
+    seen.add(e.name); out.push(e);
+  };
+  for (const h of hits) if (h.stationExact === 0) push(h.e);
+  for (const e of lm) if (e.lmScore === 0) push(e);
+  if (districtPlace) push(districtPlace);
+  for (const h of hits) push(h.e);
+  for (const e of lm) push(e);
+  return out.slice(0, limit || 8);
 }
 
 /* ---------- 政府地址搜尋服務 (ALS) place lookup (pure) ---------- */
@@ -492,6 +611,23 @@ function pickResolvedPlace(query, localHits, alsCandidates) {
     if (station && (stationIntent || q === station.name))
       return { place: station };
   }
+  // v2.54: keyword landmark — district+alias ("causeway bay donki")
+  // resolves straight to that branch; alias alone ("donki") offers
+  // the branches as choices instead of guessing one.
+  const districtPlace = DISTRICT_EN[q.toLowerCase()] &&
+    local.find(h => h.name === DISTRICT_EN[q.toLowerCase()]);
+  if (districtPlace) return { place: districtPlace };
+  const lm = local.filter(h => h.landmark);
+  const lmStrong = lm.filter(h => h.lmScore === 0);
+  if (lmStrong.length === 1) return { place: lmStrong[0] };
+  if (lmStrong.length > 1) return { choices: lmStrong.slice(0, 6) };
+  const lmAlias = lm.filter(h => h.lmScore === 1);
+  if (lmAlias.length === 1 &&
+      lmAlias[0].aliases.some(a => normKw(a) === normKw(q)))
+    return { place: lmAlias[0] };
+  if (lmAlias.length > 1 &&
+      lmAlias.some(h => h.aliases.some(a => normKw(a) === normKw(q))))
+    return { choices: lmAlias.slice(0, 6) };
   const cands = alsCandidates || [];
   if (cands.length) {
     const top = cands[0];
@@ -538,6 +674,11 @@ function mergeSuggestions(localHits, remoteHits, query, limit) {
   const stationExact = local.some(e => e.mtr && core &&
     (e.name === core || e.name === core + '站'));
   if (stationIntent && stationExact) remote = [];
+  // v2.54: an ALS building at the same spot as a landmark hit is
+  // the same place with a duller name （珠城大廈 vs 唐吉訶德…店） —
+  // keep the landmark, which carries the full address.
+  remote = remote.filter(c => !local.some(x => x.landmark &&
+    haversine(x.lat, x.lng, c.lat, c.lng) < 150));
   const all = local.concat(remote);
   const out = [];
   for (const e of all) {
@@ -3255,6 +3396,16 @@ const I18N_PHRASES_V250 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V250);
 
+/* v2.54 friend feedback: landmark keywords, circular fares, walking */
+const I18N_PHRASES_V254 = [
+['🧭 步行導航 ›','🧭 步行导航 ›','🧭 Walking directions ›'],
+['地標／商場','地标／商场','Landmark / mall'],
+['乘車路線按車站位置直線連接（近似）；🚶 虛線係步行段（直線近似），㩒搭法入面「🧭 步行導航」睇 Google 地圖實際步行路線。地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。','乘车路线按车站位置直线连接（近似）；🚶 虚线是步行段（直线近似），点击路线里面的「🧭 步行导航」看 Google 地图实际步行路线。地图：地政总署。点击上面时间或者卡片可以换路线，地图会跟着换。','Ride legs join stop positions with straight lines (approximate); the 🚶 dotted line is the walking leg (straight-line approximation) — tap “🧭 Walking directions” in the option for the actual walking route in Google Maps. Map: Lands Department. Tap a time or card above to switch options; the map follows.'],
+['🚶 步行段','🚶 步行段','🚶 Walking leg'],
+['虛線係直線近似；實際步行路線㩒搭法入面「🧭 步行導航」。','虚线是直线近似；实际步行路线点击路线里面的「🧭 步行导航」。','The dotted line is a straight-line approximation; tap “🧭 Walking directions” in the option for the actual walking route.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V254);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -3827,7 +3978,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.53';
+const APP_VERSION = '2.54';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -3867,6 +4018,23 @@ function googleTransitUrl(from, to, option) {
   if (pts.length)
     url += '&waypoints=' + encodeURIComponent(pts.join('|'));
   return url;
+}
+/* v2.54 friend feedback: walking legs need an actual walking route,
+   not just a distance. Google Maps walking directions between the
+   exact coordinates of this step (origin -> boarding stop, alighting
+   -> transfer stop, alighting -> destination). */
+function googleWalkUrl(from, to) {
+  return 'https://www.google.com/maps/dir/?api=1&origin=' +
+    from.lat + ',' + from.lng +
+    '&destination=' + to.lat + ',' + to.lng + '&travelmode=walking';
+}
+const stopCoord = stopIdx => ({ lat: stopLat(stopIdx), lng: stopLng(stopIdx) });
+function walkNavHtml(from, to, distM) {
+  if (!from || !to || from.lat == null || to.lat == null ||
+      distM == null || distM < 30) return '';
+  return ' <a class="map-link walk-nav" href="#" data-walk-nav="' +
+    from.lat + ',' + from.lng + ',' + to.lat + ',' + to.lng +
+    '">🧭 步行導航 ›</a>';
 }
 /* v2.44 pure helpers */
 const SHARE_APP_URL = 'https://ricelee1106-create.github.io/hk-transport/';
@@ -3932,6 +4100,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.54', '朋友意見三連改：① 地點搜尋識關鍵字，打「causeway bay donki」「causway bay sogo」都識去邊，熱門商場地標即出完整地址，串錯少少都得；② 城巴循環線車費補齊（例如 25A 寶馬山→會展站），唔再一邊有車費一邊暫缺；③ 步行段有「🧭 步行導航」掣睇 Google 地圖實際步行路線，地圖虛線加 🚶 標記。',
+    '朋友意见三连改：① 地点搜索识关键字，打「causeway bay donki」「causway bay sogo」都识去哪里，热门商场地标即出完整地址，拼错少少都行；② 城巴循环线车费补齐（例如 25A 宝马山→会展站），不再一边有车费一边暂缺；③ 步行段有「🧭 步行导航」按钮看 Google 地图实际步行路线，地图虚线加 🚶 标记。',
+    'Three friend-feedback fixes: ① place search understands keywords — “causeway bay donki” and even “causway bay sogo” now find the right branch with its full address; ② Citybus circular-route fares completed (e.g. 25A Braemar Hill → Exhibition Centre Station), no more fare one way and “unavailable” the other; ③ walking legs get a “🧭 Walking directions” button for the actual Google Maps walking route, and the map dotted line carries a 🚶 marker.'],
   ['v2.53', '改名喇！「香港交通」正式改做「米等車」，人物叫米仔，陪你等車唔使俾廣告阻住。網址同收藏唔變，舊連結照樣用到。',
     '改名啦！「香港交通」正式改做「米等车」，人物叫米仔，陪你等车不用被广告挡住。网址和收藏不变，旧链接照样能用。',
     'New name! HK Transport is now “Mai Dang Che” (米等車), with mascot Mai Jai keeping you company while you wait — no ads in the way. Same website and favourites; old links still work.'],
@@ -3980,7 +4151,8 @@ if (typeof module !== 'undefined' && module.exports) {
     lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
-    registerPlaceNames, placeDisplayName, googleTransitUrl,
+    registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
+    LANDMARKS, landmarkHits, DISTRICT_EN,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -4425,6 +4597,13 @@ function renderModeChips() {
   });
 }
 document.addEventListener('click', e => {
+  const walkNav = e.target.closest && e.target.closest('[data-walk-nav]');
+  if (walkNav) {
+    e.preventDefault(); e.stopPropagation();
+    const [a, b, c, d] = walkNav.dataset.walkNav.split(',').map(Number);
+    openUrl(googleWalkUrl({ lat: a, lng: b }, { lat: c, lng: d }));
+    return;
+  }
   const chip = e.target.closest('.mode-chips .chip');
   if (chip) {
     const set = state.modes[chip.dataset.section];
@@ -4689,6 +4868,9 @@ async function resolveField(input, selected) {
   const station = core && local.find(h => h.mtr &&
     (h.name === core || h.name === core + '站'));
   if (station && stationIntent) return { place: station };
+  // v2.54: a unique strong landmark keyword match needs no ALS wait.
+  const lmStrong = local.filter(h => h.landmark && h.lmScore === 0);
+  if (lmStrong.length === 1) return { place: lmStrong[0] };
   const als = await alsLookup(q);
   const decision = pickResolvedPlace(q, local, als.candidates);
   decision.query = q;
@@ -5213,7 +5395,7 @@ function optionChipLabel(o) {
    map toggle + map panel. Chips and map are separate blocks so
    the toggle can never sit above the cards. */
 const J_MAP_NOTE =
-  '路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。';
+  '乘車路線按車站位置直線連接（近似）；🚶 虛線係步行段（直線近似），㩒搭法入面「🧭 步行導航」睇 Google 地圖實際步行路線。地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。';
 function journeyChipsHtml(panelId, options, sel) {
   if (!options.length) return '';
   return '<div class="j-opt-chips" data-jmap-chips="' + panelId +
@@ -5261,8 +5443,18 @@ function drawJourneyLayer(layer, option, from, to) {
   }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
   const firstBoard = option.legs[0].boardStop;
   const lastLeg = option.legs[option.legs.length - 1];
-  const walkLine = (a, b) => L.polyline([a, b],
-    { color: '#4b6570', weight: 3, dashArray: '6 6' }).addTo(layer);
+  const walkLine = (a, b) => {
+    L.polyline([a, b],
+      { color: '#047857', weight: 4, dashArray: '2 7', lineCap: 'round' })
+      .addTo(layer);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    if (haversine(a[0], a[1], b[0], b[1]) >= 60)
+      L.marker(mid, { icon: L.divIcon({
+        className: 'walk-pin', html: '🚶', iconSize: [22, 22],
+        iconAnchor: [11, 11] }) })
+        .bindPopup('<b>🚶 步行段</b><br>虛線係直線近似；實際步行路線㩒搭法入面「🧭 步行導航」。')
+        .addTo(layer);
+  };
   walkLine([from.lat, from.lng],
     [stopLat(firstBoard), stopLng(firstBoard)]);
   walkLine([stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
@@ -5400,14 +5592,14 @@ function journeyHeadHtml(o, extraHtml){
     (extraHtml || '') + '</span>' +
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
 }
-function inlineJourneyCardHtml(o, to, idx) {
+function inlineJourneyCardHtml(o, from, to, idx) {
   o._fare = optionFare(o, state.fareType);
   o._disruption = optionDisruption(o, state.disruptions);
   o.disruptionSeverity = o._disruption.severity;
   return '<div class="result-card static inline-journey-card" ' +
     'data-inline-card="' + idx + '">' +
     journeyHeadHtml(o) +
-    fareLineHtml(o) + journeyStepsHtml(o, to, null) +
+    fareLineHtml(o) + journeyStepsHtml(o, from, to, null) +
     (disruptionHtml(o)
       ? '<div class="j-ref"><div class="j-ref-label">' +
         'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) + '</div>'
@@ -5543,7 +5735,7 @@ function renderInlineJourneyBox() {
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
     journeyChipsHtml('inline', options, cached.sel) +
     (options.length
-      ? options.map((o, i) => inlineJourneyCardHtml(o, to, i)).join('')
+      ? options.map((o, i) => inlineJourneyCardHtml(o, cached.from, to, i)).join('')
       : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
     journeyMapPanelHtml('inline', options, cached.sel) +
     '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
@@ -5712,15 +5904,18 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
    traffic box is not a step. Steps are now 1 walk / 2 ride /
    3 walk (transfer adds steps) on a vertical line; traffic and
    alerts sit outside the sequence as reference material. */
-function journeyStepsHtml(o, to, timed) {
+function journeyStepsHtml(o, from, to, timed) {
   const steps = [];
   steps.push({ label: '🚶 步行', body:
     nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' +
-    esc(stopName(o.legs[0].boardStop)) + ' 上車' });
+    esc(stopName(o.legs[0].boardStop)) + ' 上車' +
+    walkNavHtml(from, stopCoord(o.legs[0].boardStop), o.walk1) });
   o.legs.forEach((leg, li) => {
     if (li > 0) steps.push({ label: '🔁 轉車', body:
       nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' +
-      esc(stopName(leg.boardStop)) + ' 轉車' });
+      esc(stopName(leg.boardStop)) + ' 轉車' +
+      walkNavHtml(stopCoord(o.legs[li - 1].alightStop),
+        stopCoord(leg.boardStop), o.transferWalk) });
     steps.push({
       label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
       body: legBodyHtml(leg, li === 0, timed,
@@ -5728,7 +5923,9 @@ function journeyStepsHtml(o, to, timed) {
   });
   steps.push({ label: '🏁 到達', body:
     nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' +
-    esc(to.name) });
+    esc(to.name) +
+    walkNavHtml(stopCoord(o.legs[o.legs.length - 1].alightStop),
+      to, o.walk2) });
   return '<div class="j-steps">' + steps.map((st, i) =>
     '<div class="j-step"><div class="j-step-num" aria-hidden="true">' +
     (i + 1) + '</div><div class="j-step-body">' +
@@ -5966,7 +6163,7 @@ function renderJourneyResults() {
     (state.sortMode === 'access'
       ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
       : '') +
-    journeyStepsHtml(o, to, timed) +
+    journeyStepsHtml(o, from, to, timed) +
     '<div class="j-ref"><div class="j-ref-label">' +
     'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) +
     '<div class="traffic-box" data-traffic="' + idx + '">' +
@@ -7100,7 +7297,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.53-web.1' +
+    foot.textContent = '米等車網站版 v2.54-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8468,7 +8665,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.53-web.1';
+    supportVer.textContent = '米等車網站版 v2.54-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
