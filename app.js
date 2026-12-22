@@ -1,9 +1,9 @@
-/* © 2026 香港交通（RICE LEE）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
+/* © 2026 米等車（RICE LEE）版權所有。官方網站：https://ricelee1106-create.github.io/hk-transport/
    未經授權不得複製、改作、冒充或作商業用途／收費轉售。
    交通資料屬各營辦商／政府所有；本聲明涵蓋程式碼、設計、名稱同標誌。 */
 'use strict';
-/* 香港交通 Android — UI + logic. Pure logic is exported for node tests. */
-try { console.log('%c© 2026 香港交通（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
+/* 米等車 Android — UI + logic. Pure logic is exported for node tests. */
+try { console.log('%c© 2026 米等車（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
 const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
 const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
 const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
@@ -2284,7 +2284,7 @@ function rainBoostSort(options) {
 }
 /* 4. 分享行程 text summary. */
 function shareJourneyText(from, to, option, fareTotal) {
-  const lines = ['🚌 香港交通搭法：' + from.name + ' → ' + to.name,
+  const lines = ['🚌 米等車搭法：' + from.name + ' → ' + to.name,
     '全程約 ' + Math.round(option.total) + ' 分鐘' +
     (fareTotal != null ? ' · 車費約 $' + fareTotal : '') +
     ' · 步行約 ' + Math.round(optionWalkM(option)) + ' 米'];
@@ -2402,7 +2402,7 @@ const I18N = {
     '🌧 Rain pick: less walking'],
   commute: ['每日通勤小結', '每日通勤小结', 'Daily commute'],
   getOffNow: ['下一站落車！', '下一站下车！', 'Get off at the next stop!'],
-  appName: ['香港交通', '香港交通', 'HK Transport']
+  appName: ['米等車', '米等车', 'Mai Dang Che']
 };
 function t(key, lang) {
   const row = I18N[key];
@@ -2415,7 +2415,7 @@ function t(key, lang) {
    Applied to rendered UI text (longest match); place/route/stop
    proper names are not in this table and stay original. */
 const I18N_PHRASES = [
-['香港交通','香港交通','HK Transport'],
+['米等車','米等车','Mai Dang Che'],
 ['九巴 · 城巴 · 港鐵 · 綠色小巴','九巴 · 城巴 · 港铁 · 绿色小巴','KMB · Citybus · MTR · Green minibuses'],
 ['九巴／龍運','九巴／龙运','KMB/LWB'],
 ['綠色小巴','绿色小巴','Green minibus'],
@@ -2463,9 +2463,9 @@ const I18N_PHRASES = [
 ['每星期自動檢查（只喺 Wi-Fi 同開 app 嗰陣，有新資料會提示，唔會靜靜雞下載）','每星期自动检查（只在 Wi-Fi 和开 app 时，有新资料会提示，不会悄悄下载）','Check weekly (Wi-Fi + app open only; prompts before downloading)'],
 ['更新直接向官方公開數據下載（九巴／城巴／綠色小巴／港鐵／運輸署），驗證合格先會換，失敗會保留舊資料。路面交通路段幾何唔可以自動更新，會顯示佢嘅日期；綠色小巴用運輸署雙週版資料，可能比營辦商遲一至三星期。','更新直接向官方公开数据下载（九巴／城巴／绿色小巴／港铁／运输署），验证合格才会换，失败会保留旧资料。路面交通路段几何不可以自动更新，会显示它的日期；绿色小巴用运输署双周版资料，可能比营办商迟一至三星期。','Updates download from official open data (KMB/Citybus/green minibus/MTR/TD) and only replace data after validation; failures keep old data. Traffic segment geometry cannot auto-update (its date is shown); green-minibus data is the TD biweekly edition and may lag operators by 1–3 weeks.'],
 ['主畫面小工具','主画面小工具','Home-screen widget'],
-['長㩒手機主畫面空白位 → 小工具 → 揀「香港交通收藏」拖出嚟，就會顯示收藏路線下一班車同天氣，每 30 分鐘自動更新，㩒 ↻ 可以即時更新。','长按手机主画面空白处 → 小工具 → 选「香港交通收藏」拖出来，就会显示收藏路线下一班车和天气，每 30 分钟自动更新，点击 ↻ 可以即时更新。','Long-press your home screen → Widgets → drag out “HK Transport Favourites” to see next departures and weather, updated every 30 minutes (tap ↻ to refresh).'],
+['長㩒手機主畫面空白位 → 小工具 → 揀「米等車收藏」拖出嚟，就會顯示收藏路線下一班車同天氣，每 30 分鐘自動更新，㩒 ↻ 可以即時更新。','长按手机主画面空白处 → 小工具 → 选「米等车收藏」拖出来，就会显示收藏路线下一班车和天气，每 30 分钟自动更新，点击 ↻ 可以即时更新。','Long-press your home screen → Widgets → drag out “Mai Dang Che Favourites” to see next departures and weather, updated every 30 minutes (tap ↻ to refresh).'],
 ['💬 意見收集箱','💬 意见收集箱','💬 Feedback box'],
-['做得好想讚賞、有咩想改善、想要咩新功能，或者發現資料有錯，都歡迎話俾開發者知，一齊令「香港交通」越做越好。','做得好想赞赏、有什么想改善、想要什么新功能，或发现资料有错，都欢迎告诉开发者，一起令「香港交通」越做越好。','Praise, improvements, feature ideas or data errors — tell the developer and help make HK Transport better.'],
+['做得好想讚賞、有咩想改善、想要咩新功能，或者發現資料有錯，都歡迎話俾開發者知，一齊令「米等車」越做越好。','做得好想赞赏、有什么想改善、想要什么新功能，或发现资料有错，都欢迎告诉开发者，一起令「米等车」越做越好。','Praise, improvements, feature ideas or data errors — tell the developer and help make Mai Dang Che better.'],
 ['意見類型','意见类型','Feedback type'],
 ['💛 讚賞／鼓勵','💛 赞赏／鼓励','💛 Praise / encouragement'],
 ['功能建議','功能建议','Feature suggestion'],['報問題','报问题','Report a problem'],
@@ -2487,7 +2487,7 @@ const I18N_PHRASES = [
 ['📜 使用條款及免責聲明','📜 使用条款及免责声明','📜 Terms & disclaimer'],
 ['用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。','用之前请看一看：资料来源、估计性质、私隐和随心支持的说法都写在里面。','Please read: data sources, estimates, privacy and voluntary support are explained inside.'],
 ['睇使用條款及免責聲明','看使用条款及免责声明','Read terms & disclaimer'],
-['© 2026 香港交通（RICE LEE）版權所有','© 2026 香港交通（RICE LEE）版权所有','© 2026 HK Transport (RICE LEE). All rights reserved'],
+['© 2026 米等車（RICE LEE）版權所有','© 2026 米等车（RICE LEE）版权所有','© 2026 Mai Dang Che (RICE LEE). All rights reserved'],
 ['官方網站：','官方网站：','Official website: '],
 ['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','No unauthorised copying, adaptation, impersonation, commercial use or paid resale.'],
 ['即時班次：九巴／龍運、城巴、港鐵、綠色小巴公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九巴／龙运、城巴、港铁、绿色小巴公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: KMB/LWB, Citybus, MTR and green-minibus open data; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
@@ -2501,7 +2501,7 @@ const I18N_PHRASES = [
 ['轉數快 FPS','转数快 FPS','FPS'],
 ['支付寶HK・RICE LEE','支付宝HK・RICE LEE','Alipay HK · RICE LEE'],
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP','♥ 由一个普通香港人自己研发，方便大众的交通 APP','♥ Built by an ordinary Hong Kong person, for everyone'],
-['歡迎使用「香港交通」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。','欢迎使用「香港交通」（下称「本 App／网站」）。本 App／网站由一位普通香港市民个人研发，免费给大家查香港公共交通资料。使用本 App／网站，即表示你同意以下条款；如果不同意，请不要使用。','Welcome to HK Transport (the App/Website), built by an ordinary Hong Kong resident to check public transport for free. By using it you agree to these terms; if you do not agree, please do not use it.'],
+['歡迎使用「米等車」（下稱「本 App／網站」）。本 App／網站由一位普通香港市民個人研發，免費俾大家查香港公共交通資料。使用本 App／網站，即表示你同意以下條款；如果唔同意，請唔好使用。','欢迎使用「米等车」（下称「本 App／网站」）。本 App／网站由一位普通香港市民个人研发，免费给大家查香港公共交通资料。使用本 App／网站，即表示你同意以下条款；如果不同意，请不要使用。','Welcome to Mai Dang Che (the App/Website), built by an ordinary Hong Kong resident to check public transport for free. By using it you agree to these terms; if you do not agree, please do not use it.'],
 ['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
 ['本 App／網站供個人、非商業用途免費使用。你唔可以將本 App／網站或者入面嘅資料用作收費服務、轉售，或者冒充官方渠道向其他人收費。','本 App／网站供个人、非商业用途免费使用。你不可以将本 App／网站或里面的资料用作收费服务、转售，或冒充官方渠道向其他人收费。','For personal, non-commercial use only. You must not use the App/Website or its data for paid services, resale, or impersonating official channels to charge others.'],
 ['2. 資料來源','2. 资料来源','2. Data sources'],
@@ -2518,11 +2518,11 @@ const I18N_PHRASES = [
 ['如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 ','如果你觉得好用，可以随心支持开发者，请他喝杯茶、吃个包。支持是自愿的，不是购买产品或服务，也不是慈善捐款，不会换取任何权益、功能或优先服务，一般也不设退款。不支持完全没问题，本 App／网站照样免费任用。付款之前，请核对收款人是 ','If it helps, you may voluntarily support the developer (tea and a bun). Support is not a purchase or charity donation, buys no rights/features/priority, and is generally non-refundable. Not supporting is fine — it stays free. Before paying, check the recipient is '],
 ['，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。','，不对名不要付款；官方收款码以本 App／网站「设置」里面的官方支持页为准。',' — do not pay a different name; official codes are on the support page in Settings.'],
 ['8. 版權、知識產權同唔好冒充','8. 版权、知识产权和不要冒充','8. Copyright & no impersonation'],
-['「香港交通」名稱、標誌、本 App／網站嘅程式碼、版面設計同原創內容，版權屬開發者 RICE LEE 所有，受香港版權法例保護。','「香港交通」名称、标志、本 App／网站的程序码、版面设计和原创内容，版权属开发者 RICE LEE 所有，受香港版权法例保护。','The HK Transport name, logo, code, design and original content belong to developer RICE LEE under Hong Kong copyright law.'],
+['「米等車」名稱、標誌、本 App／網站嘅程式碼、版面設計同原創內容，版權屬開發者 RICE LEE 所有，受香港版權法例保護。','「米等车」名称、标志、本 App／网站的程序码、版面设计和原创内容，版权属开发者 RICE LEE 所有，受香港版权法例保护。','The Mai Dang Che name, logo, code, design and original content belong to developer RICE LEE under Hong Kong copyright law.'],
 ['未經開發者書面授權，唔可以複製、改作、重新包裝、換名冒充本 App／網站，亦唔可以將佢或者改版用作商業用途、收費服務或者轉售收費。請唔好將改版或者冒充嘅版本當係官方版本散播，更加唔好用嚟向其他人收費或者呃人付款。','未经开发者书面授权，不可以复制、改作、重新包装、换名冒充本 App／网站，也不可以将它或改版用作商业用途、收费服务或转售收费。请不要将改版或冒充的版本当是官方版本散播，更加不要用来向其他人收费或骗人付款。','Without written permission you must not copy, adapt, repackage or rebrand it, or use it/modifications commercially or for paid resale. Do not distribute imitations as official or use them to charge or defraud others.'],
 ['要分清楚：路線、班次、車費、天氣等公共交通資料，係嚟自運輸署、港鐵、巴士／小巴營辦商、香港天文台等嘅公開數據，版權屬各營辦商／政府所有，開發者唔會聲稱擁有呢啲資料；其他人用同一啲公開資料整自己嘅工具，唔受呢條限制。受保護嘅係本 App／網站嘅程式碼、設計、名稱同標誌。','要分清楚：路线、班次、车费、天气等公共交通资料，是来自运输署、港铁、巴士／小巴营办商、香港天文台等的公开数据，版权属各营办商／政府所有，开发者不会声称拥有这些资料；其他人用同一批公开资料做自己的工具，不受这条限制。受保护的是本 App／网站的程序码、设计、名称和标志。','To be clear: transport data comes from public open data owned by operators/government; the developer claims no ownership, and others may build their own tools from the same data. What is protected is this app’s code, design, name and logo.'],
 ['官方渠道只有：官方網站 ','官方渠道只有：官方网站 ','Official channels only: '],
-[' 同本 App／網站「設定」入面嘅官方支持頁（官方收款人：RICE LEE）。其他網站、App 或者收款碼如果聲稱係「香港交通」官方，唔好輕信，唔好俾錢。',' 和本 App／网站「设置」里面的官方支持页（官方收款人：RICE LEE）。其他网站、App 或收款码如果声称是「香港交通」官方，不要轻信，不要付款。',' and the official support page in Settings (recipient: RICE LEE). Do not trust or pay other sites/apps/codes claiming to be official.'],
+[' 同本 App／網站「設定」入面嘅官方支持頁（官方收款人：RICE LEE）。其他網站、App 或者收款碼如果聲稱係「米等車」官方，唔好輕信，唔好俾錢。',' 和本 App／网站「设置」里面的官方支持页（官方收款人：RICE LEE）。其他网站、App 或收款码如果声称是「米等车」官方，不要轻信，不要付款。',' and the official support page in Settings (recipient: RICE LEE). Do not trust or pay other sites/apps/codes claiming to be official.'],
 ['如果你發現有人抄襲、冒充或者收費轉售本 App／網站，歡迎經官方網站聯絡開發者舉報，開發者保留要求下架同追究嘅權利。','如果你发现有人抄袭、冒充或收费转售本 App／网站，欢迎经官方网站联络开发者举报，开发者保留要求下架和追究的权利。','If you find copying, impersonation or paid resale, please report it via the official website; the developer reserves takedown and legal rights.'],
 ['9. 條款更新','9. 条款更新','9. Terms updates'],
 ['開發者可以按功能或者資料來源變化，更新呢份條款，更新會跟新版本一齊公布，繼續使用即表示接受更新後嘅條款。','开发者可以按功能或资料来源变化，更新这份条款，更新会跟新版本一起公布，继续使用即表示接受更新后的条款。','Terms may be updated with new versions as features/data change; continued use means acceptance.'],
@@ -2849,7 +2849,7 @@ const I18N_PHRASES = [
 ['🚇 港鐵搭法','🚇 港铁路线','🚇 MTR option'],
 ['🚇 港鐵優先','🚇 港铁优先','🚇 MTR first'],
 ['🚌 巴士／小巴優先','🚌 巴士／小巴优先','🚌 Bus/minibus first'],
-['🚌 香港交通搭法：','🚌 香港交通路线：','🚌 HK Transport journey: '],
+['🚌 米等車搭法：','🚌 米等车路线：','🚌 Mai Dang Che journey: '],
 ['🚗 而家路面交通：','🚗 现在路面交通：','🚗 Road traffic now: '],
 ['🚗 路面交通（參考）：⚪ 暫時冇呢段路嘅即時車速資料','🚗 路面交通：⚪ 暂时没有这段路的实时车速资料','🚗 Road traffic: ⚪ no live speed data for this leg'],
 ['🚗 路面交通（參考）：全程港鐵，不受路面交通影響','🚗 路面交通：全程港铁，不受路面交通影响','🚗 Road traffic: all MTR, unaffected'],
@@ -3110,7 +3110,7 @@ const I18N_PHRASES = [
    sentences (partial phrase replacement made mixed text), plus
    district names. Station/stop names come from names.js. */
 ['加到主畫面','加到主画面','Add to Home Screen'],
-['iPhone（Safari）：㩒下面「分享」掣 →「加入主畫面」。Android（Chrome）：㩒右上「⋮」→「加到主畫面／安裝應用程式」。加完桌面會有「香港交通」圖示，開出嚟同 app 一樣，仲可以離線開到。','iPhone（Safari）：点击下面「分享」按钮 →「加入主画面」。Android（Chrome）：点击右上「⋮」→「加到主画面／安装应用程序」。加完桌面会有「香港交通」图标，打开和 app 一样，还可以离线打开。','iPhone (Safari): tap Share below → Add to Home Screen. Android (Chrome): tap ⋮ top-right → Add to Home screen / Install app. You get an HK Transport icon that opens like an app and works offline.'],
+['iPhone（Safari）：㩒下面「分享」掣 →「加入主畫面」。Android（Chrome）：㩒右上「⋮」→「加到主畫面／安裝應用程式」。加完桌面會有「米等車」圖示，開出嚟同 app 一樣，仲可以離線開到。','iPhone（Safari）：点击下面「分享」按钮 →「加入主画面」。Android（Chrome）：点击右上「⋮」→「加到主画面／安装应用程序」。加完桌面会有「米等车」图标，打开和 app 一样，还可以离线打开。','iPhone (Safari): tap Share below → Add to Home Screen. Android (Chrome): tap ⋮ top-right → Add to Home screen / Install app. You get an Mai Dang Che icon that opens like an app and works offline.'],
 ['📱 Android App 版下載','📱 Android App 版下载','📱 Android app download'],
 ['Android App 版下載','Android App 版下载','Android app download'],
 ['下載 Android 版','下载 Android 版','Download Android app'],
@@ -3149,12 +3149,12 @@ const I18N_PHRASES = [
 ['📱 Android 用戶：可以下載 App 版，多咗桌面小工具同閂頁都響嘅提醒，唔夠 1MB、免費。','📱 Android 用户：可以下载 App 版，多了桌面小工具和关页也响的提醒，不到 1MB、免费。','📱 Android users: download the app for the home-screen widget and reminders that ring when closed. Under 1 MB, free.'],
 ['下載 App 版','下载 App 版','Download the app'],
 ['唔使喇','不用了','No thanks'],
-['📲 加「香港交通」去主畫面，開出嚟同 app 一樣，仲可以離線開。','📲 加「香港交通」到主画面，打开和 app 一样，还可以离线开。','📲 Add HK Transport to your home screen — opens like an app, works offline.'],
-['📲 iPhone 加去主畫面：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示，開出嚟同 app 一樣。','📲 iPhone 加到主画面：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「香港交通」图标，打开和 app 一样。','📲 iPhone: tap Share in Safari → Add to Home Screen for an HK Transport icon that opens like an app.'],
+['📲 加「米等車」去主畫面，開出嚟同 app 一樣，仲可以離線開。','📲 加「米等车」到主画面，打开和 app 一样，还可以离线开。','📲 Add Mai Dang Che to your home screen — opens like an app, works offline.'],
+['📲 iPhone 加去主畫面：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「米等車」圖示，開出嚟同 app 一樣。','📲 iPhone 加到主画面：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「米等车」图标，打开和 app 一样。','📲 iPhone: tap Share in Safari → Add to Home Screen for a Mai Dang Che icon that opens like an app.'],
 ['📲 加到主畫面，下次一㩒就開到','📲 加到主画面，下次一按就开到','📲 Add to Home Screen — one tap to open next time'],
 ['同 app 一樣，仲可以離線開，唔使再搵返條連結。','和 app 一样，还可以离线开，不用再找链接。','Opens like an app, works offline, no need to find the link again.'],
 ['加入','加入','Add'],
-['iPhone：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「香港交通」圖示。','iPhone：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「香港交通」图标。','iPhone: tap Share in Safari → Add to Home Screen for an HK Transport icon.'],
+['iPhone：㩒 Safari 下面「分享」掣 →「加入主畫面」，桌面就會有「米等車」圖示。','iPhone：点击 Safari 下面「分享」按钮 →「加入主画面」，桌面就会有「米等车」图标。','iPhone: tap Share in Safari → Add to Home Screen for a Mai Dang Che icon.'],
 ['（網站版要保持呢個頁面開住先會響，閂咗頁面就唔會提醒）','（网站版要保持这个页面开着才会响，关了页面就不会提醒）',' (website version: keep this page open, or the reminder will not ring)'],
 ['未俾通知權限，落車提醒唔會響。去「設定」開啟通知權限再試。','未给通知权限，下车提醒不会响。去「设置」开启通知权限再试。','Notification permission not granted — get-off reminders will not ring. Enable it in Settings and retry.'],
 ['呢個瀏覽器唔支援定位，開唔到落車提醒。','这个浏览器不支持定位，开不到下车提醒。','This browser does not support location, so get-off reminders cannot start.'],
@@ -3166,7 +3166,7 @@ const I18N_PHRASES = [
 ['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','Unauthorised copying, adaptation, impersonation, commercial use or paid resale is prohibited.'],
 ['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在这个官方网站里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live on this official website so they cannot be swapped in shared images.'],
 ['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以呢個官方網站呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以这个官方网站这一页为准，不要给钱给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this official website page and do not pay anyone else.'],
-['香港交通網站版 v','香港交通网站版 v','HK Transport website v'],
+['米等車網站版 v','米等车网站版 v','Mai Dang Che website v'],
 ['網站版','网站版','website version'],
 ['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或者搜索目的地，即刻列出从你位置到那里的不同交通。','Tap “Locate me” for buses near you, or search a destination to see transport options from your location.'],
 ['入路線編號（例：1、6、40、68X）','输入路线编号（例：1、6、40、68X）','Enter a route number (e.g. 1, 6, 40, 68X)'],['港九新界各站名或總站名搜尋。','港九新界各站名或总站名搜索。','or search by station/terminus across HK, Kowloon & NT.'],
@@ -3226,9 +3226,10 @@ const I18N_PHRASES_V244 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V244);
 
-/* v2.49 關於香港交通 */
+/* v2.49 關於米等車 */
 const I18N_PHRASES_V249 = [
-['ℹ️ 關於香港交通','ℹ️ 关于香港交通','ℹ️ About HK Transport'],
+['ℹ️ 關於米等車','ℹ️ 关于米等车','ℹ️ About Mai Dang Che'],
+['🧢 米仔陪你等車，唔使俾廣告阻住。','🧢 米仔陪你等车，不用被广告挡住。','🧢 Mai Jai waits with you — no ads in the way.'],
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵同綠色小巴，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁和绿色小巴，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR and green minibuses, no switching between apps.'],
 ['資料來源：運輸署、港鐵、九巴、城巴、綠色小巴同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、港铁、九巴、城巴、绿色小巴和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Data sources: open data from the Transport Department, MTR, KMB, Citybus, green minibuses and the Hong Kong Observatory; address search uses the government Address Lookup Service. Waiting times are for reference only — operator announcements prevail.'],
 ['完全免費、唔使登入、唔使俾密碼、冇廣告。定位只用嚟查附近路線，唔會儲存或者傳送。','完全免费、不用登录、不用给密码、没有广告。定位只用来查附近路线，不会储存或者传送。','Completely free, no login, no password, no ads. Location is only used to find nearby routes and is never stored or sent anywhere.'],
@@ -3814,7 +3815,7 @@ function placeDisplayName(place, lang) {
 /* --- v2.21 意見收集箱 (feedback box); v2.22 adds 讚賞／鼓勵 first --- */
 const FEEDBACK_EMAIL = 'hk.city.transport@gmail.com';
 /* Values stay emoji-free so mail subjects filter cleanly
-   (【香港交通意見】讚賞／鼓勵); the 💛 lives only in the button label. */
+   (【米等車意見】讚賞／鼓勵); the 💛 lives only in the button label. */
 const FEEDBACK_TYPES = ['讚賞／鼓勵', '功能建議', '報問題', '路線資料有錯', '其他'];
 const FEEDBACK_PLACEHOLDERS = {
   '讚賞／鼓勵': '邊樣功能幫到你？話俾開發者知，等佢知邊度做得好 💛',
@@ -3826,10 +3827,10 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.52';
+const APP_VERSION = '2.53';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
-  return '【香港交通意見】' + t + '\n\n' +
+  return '【米等車意見】' + t + '\n\n' +
     '意見內容：\n' + String(content || '').trim() + '\n\n' +
     '聯絡方法：' + (String(contact || '').trim() || '（冇留）') + '\n' +
     'App 版本：v' + APP_VERSION + '\n' +
@@ -3838,7 +3839,7 @@ function feedbackText(type, content, contact, platform) {
 function feedbackMailto(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return 'mailto:' + FEEDBACK_EMAIL +
-    '?subject=' + encodeURIComponent('【香港交通意見】' + t) +
+    '?subject=' + encodeURIComponent('【米等車意見】' + t) +
     '&body=' + encodeURIComponent(feedbackText(t, content, contact, platform));
 }
 
@@ -3876,12 +3877,12 @@ function shareAppText(lang, includeUrl) {
      Clipboard fallback keeps exactly one copy in the text. */
   const urlLine = includeUrl === false ? '' : SHARE_APP_URL + '\n';
   if (lang === 'en')
-    return '🚌 HK Transport — one site for KMB, Citybus, MTR and green minibuses: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
+    return '🚌 Mai Dang Che (Hong Kong Transport) — one site for KMB, Citybus, MTR and green minibuses: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
       urlLine + 'Made by an ordinary Hong Konger for everyone.';
   if (lang === 'sc')
-    return '🚌 香港交通 — 一个网站查齐九巴、城巴、港铁和绿色小巴：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
+    return '🚌 米等车 — 一个网站查齐九巴、城巴、港铁和绿色小巴：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
       urlLine + '由一个普通香港人自己研发，方便大众的交通网站。';
-  return '🚌 香港交通 — 一個網站查齊九巴、城巴、港鐵同綠色小巴：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
+  return '🚌 米等車 — 一個網站查齊九巴、城巴、港鐵同綠色小巴：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
     urlLine + '由一個普通香港人自己研發，方便大眾嘅交通網站。';
 }
 function severeWeatherItems(weather) {
@@ -3931,18 +3932,21 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.53', '改名喇！「香港交通」正式改做「米等車」，人物叫米仔，陪你等車唔使俾廣告阻住。網址同收藏唔變，舊連結照樣用到。',
+    '改名啦！「香港交通」正式改做「米等车」，人物叫米仔，陪你等车不用被广告挡住。网址和收藏不变，旧链接照样能用。',
+    'New name! HK Transport is now “Mai Dang Che” (米等車), with mascot Mai Jai keeping you company while you wait — no ads in the way. Same website and favourites; old links still work.'],
   ['v2.52', '網站版查到車之後，底部會輕輕提示加到主畫面，下次一㩒就開到；㩒「唔使喇」14 日內唔再提，已加咗唔會彈。',
     '网站版查到车之后，底部会轻轻提示加到主画面，下次一按就开到；按「不用了」14 日内不再提，已加了不会弹。',
     'On the website, after a successful search a small prompt offers Add to Home Screen for one-tap opening next time. Dismissing it snoozes it for 14 days, and it never shows once installed.'],
-  ['v2.51', '「關於香港交通」故事更新一小段，補充創作背景；支持小弟保持獨立一卡。',
-    '「关于香港交通」故事更新一小段，补充创作背景；支持开发者保持独立一卡。',
-    'A small update to the story in “About HK Transport”, adding background on how it was created — support stays on its own card.'],
-  ['v2.50', '「關於香港交通」加入開發者故事《點解會有呢個網站？》，講點解整呢個網站；支持小弟保持獨立一卡。',
-    '「关于香港交通」加入开发者故事《为什么会有这个网站？》，讲为什么做这个网站；支持开发者保持独立一卡。',
-    '“About HK Transport” now carries the developer’s story, “Why does this site exist?” — support stays on its own card.'],
-  ['v2.49', '設定新增「關於香港交通」：開發者介紹、資料來源同私隱講法，支持小弟保持獨立一卡容易睇到。',
-    '设置新增「关于香港交通」：开发者介绍、资料来源和隐私说法，支持开发者保持独立一卡容易看到。',
-    'New “About HK Transport” in Settings: who made it, data sources and privacy — support stays on its own card.'],
+  ['v2.51', '「關於米等車」故事更新一小段，補充創作背景；支持小弟保持獨立一卡。',
+    '「关于米等车」故事更新一小段，补充创作背景；支持开发者保持独立一卡。',
+    'A small update to the story in “About Mai Dang Che”, adding background on how it was created — support stays on its own card.'],
+  ['v2.50', '「關於米等車」加入開發者故事《點解會有呢個網站？》，講點解整呢個網站；支持小弟保持獨立一卡。',
+    '「关于米等车」加入开发者故事《为什么会有这个网站？》，讲为什么做这个网站；支持开发者保持独立一卡。',
+    '“About Mai Dang Che” now carries the developer’s story, “Why does this site exist?” — support stays on its own card.'],
+  ['v2.49', '設定新增「關於米等車」：開發者介紹、資料來源同私隱講法，支持小弟保持獨立一卡容易睇到。',
+    '设置新增「关于米等车」：开发者介绍、资料来源和隐私说法，支持开发者保持独立一卡容易看到。',
+    'New “About Mai Dang Che” in Settings: who made it, data sources and privacy — support stays on its own card.'],
   ['v2.48', '最近更新只顯示 v2.47 起嘅版本，版面更簡潔。',
     '最近更新只显示 v2.47 起的版本，版面更简洁。',
     'Recent updates now start from v2.47 for a tidier page.'],
@@ -4095,7 +4099,7 @@ function renderThemePicker() {
 const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
   ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
-  ['Android App', 'apk'], ['關於香港交通', 'about'], ['支持小弟', 'support'],
+  ['Android App', 'apk'], ['關於米等車', 'about'], ['支持小弟', 'support'],
   ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog']
 ];
@@ -7096,7 +7100,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '香港交通網站版 v2.52-web.1' +
+    foot.textContent = '米等車網站版 v2.53-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7426,8 +7430,8 @@ function translateDom(root, lang) {
       }
     });
     if (lang !== 'tc')
-      document.title = translateUiText('香港交通', lang);
-    else document.title = '香港交通';
+      document.title = translateUiText('米等車', lang);
+    else document.title = '米等車';
   } finally { i18nApplying = false; }
 }
 function applyLanguage(lang) {
@@ -7901,7 +7905,7 @@ async function shareApp() {
   const text = shareAppText();
   try {
     if (navigator.share) {
-      await navigator.share({ title: '香港交通',
+      await navigator.share({ title: '米等車',
         text: shareAppText(null, false), url: SHARE_APP_URL });
       return;
     }
@@ -8464,7 +8468,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '香港交通網站版 v2.52-web.1';
+    supportVer.textContent = '米等車網站版 v2.53-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
