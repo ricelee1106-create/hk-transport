@@ -2726,6 +2726,11 @@ const I18N_PHRASES = [
 ['暫時冇即時班次，等車約 ','暂时没有实时班次，等车约 ','No live times; wait about '],
 ['⚠️ 暫無即時班次','⚠️ 暂无实时班次','⚠️ No live times'],
 ['✅ 有即時班次','✅ 有实时班次','✅ Live times'],
+['預定開出 ','预定开出 ','Scheduled departure '],
+['㩒入睇詳盡教學 ▾','点击看详细教学 ▾','Tap for step-by-step directions ▾'],
+['收起教學 ▴','收起教学 ▴','Hide directions ▴'],
+['約 ','约 ','About '],
+[' 分鐘到達',' 分钟到达',' min to arrive'],
 ['暫時冇即時班次，唔代表而家有車；等車約 ','暂时没有实时班次，不代表现在有车；等车约 ','No live times — may not be running now; wait about '],
 ['已收起 ','已收起 ','Hid '],
 [' 個暫無即時班次嘅搭法，只顯示真係有車嘅。',' 个暂无实时班次的路线，只显示真的有车的。',' option(s) with no live times — showing only services actually running.'],
@@ -4009,7 +4014,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.58';
+const APP_VERSION = '2.59';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4131,6 +4136,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.59', '字體放大＋行程列表簡化：列表似地圖 App 咁大字顯示總時間、起訖時間、步行同路線牌、預定開出／下一班，㩒入方案先展開詳盡教學；乘搭教學、上落車、車費等主要文字放大到接近路線牌大細，窄屏自動換行唔爆版。',
+    '字体放大＋行程列表简化：列表大字显示总时间、起讫时间、步行和路线牌、预定开出／下一班，点击方案才展开详细教学；主要文字放大到接近路线牌大小，窄屏自动换行不爆版。',
+    'Larger text and a simpler journey list: big total time, start–finish times, walking and route badges, and scheduled/next departure first; tap an option for step-by-step directions. Main text is close to route-badge size, with wrapping checked on narrow screens.'],
   ['v2.58', '收款碼提示修正：實測 PayMe 同支付寶HK 收款連結一㩒都唔可以直接付款（PayMe 瀏覽器開會出 Forbidden，支付寶HK 只去下載／掃碼頁），所以移除誤導嘅一㩒付款連結，三個碼（PayMe／轉數快／支付寶HK）統一提示長按儲存圖片，再喺對應 App 掃碼／由相簿識別。付款前照舊核對收款人 RICE LEE。',
     '收款码提示修正：实测 PayMe 和支付宝HK 收款链接一键都不能直接付款（PayMe 浏览器打开会出 Forbidden，支付宝HK 只去下载／扫码页），所以移除误导的一键付款链接，三个码（PayMe／转数快／支付宝HK）统一提示长按保存图片，再在对应 App 扫码／从相册识别。付款前照旧核对收款人 RICE LEE。',
     'Payment-code hints corrected: testing showed neither PayMe nor Alipay HK links can pay in one tap (PayMe shows Forbidden in a browser; Alipay HK only opens a download/scan page), so the misleading tap-to-pay links are removed. All three codes (PayMe / FPS / Alipay HK) now explain saving the image and scanning it in the matching app. Still check the recipient is RICE LEE before paying.'],
@@ -5616,6 +5624,19 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
     if (!state.jMapCollapsed)
       initJourneyMap(panelId, options[getSel()], from, to);
   });
+  box.querySelectorAll('[data-j-expand]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('[' + cardAttr + ']');
+      const detail = card && card.querySelector('.j-detail');
+      if (!detail) return;
+      const open = detail.classList.toggle('hidden') === false;
+      btn.setAttribute('aria-expanded', String(open));
+      const label = btn.querySelector('.j-expand-label');
+      if (label) label.textContent = open ? '收起教學 ▴' : '㩒入睇詳盡教學 ▾';
+      const idx = Number(card.getAttribute(cardAttr));
+      if (open) select(idx);
+    });
+  });
   box.querySelectorAll('[' + cardAttr + ']').forEach((card, i) => {
     card.classList.toggle('selected', i === getSel());
     card.addEventListener('click', e => {
@@ -5639,20 +5660,69 @@ function journeyHeadHtml(o, extraHtml){
     (extraHtml || '') + '</span>' +
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
 }
+function journeySummaryHtml(o, timed) {
+  const now = Date.now();
+  const departMs = timed ? o.departMs : now;
+  const arrivalMs = timed ? o.arrivalMs : now + o.total * 60000;
+  const first = o.legs[0];
+  const eta = o._firstEtas && o._firstEtas[0];
+  const boardMs = timed && first.boardMs ? first.boardMs
+    : eta && eta.mins != null ? now + eta.mins * 60000
+    : now + (walkMinutes(o.walk1) + first.waitMin) * 60000;
+  const liveTag = o._liveFirst === false
+    ? '<span class="live-tag none">⚠️ 暫無即時班次</span>'
+    : o._liveFirst === true
+      ? '<span class="live-tag">✅ 有即時班次</span>' : '';
+  const walkSeg = (dist) => Math.round(dist) >= 30
+    ? '<span class="j-seq-walk">🚶 ' + Math.max(1, Math.round(walkMinutes(dist))) + ' 分鐘</span>'
+    : '';
+  const seq = [walkSeg(o.walk1)];
+  o.legs.forEach((leg, i) => {
+    if (i) seq.push(walkSeg(o.transferWalk));
+    seq.push(badgeHtml(leg.route));
+  });
+  seq.push(walkSeg(o.walk2));
+  const seqHtml = seq.filter(Boolean).join('<span class="j-seq-arrow">›</span>');
+  const nextText = timed
+    ? '預定開出 ' + clockText(boardMs) + ' · ' + routeCode(first.route)
+    : eta && eta.mins != null
+      ? '下一班 ' + (eta.mins <= 0 ? '即將到站' : eta.mins + ' 分鐘') +
+        '（約 ' + clockText(boardMs) + ' 開出）· ' + routeCode(first.route)
+      : o._liveFirst === false
+        ? '暫無即時班次 · 預定開出約 ' + clockText(boardMs) + '（估計）'
+        : '下一班約 ' + Math.round(first.waitMin) + ' 分鐘（估計）· ' +
+          routeCode(first.route);
+  const fare = o._fare || (o._fare = optionFare(o, state.fareType));
+  return '<button type="button" class="j-summary" data-j-expand="1" ' +
+    'aria-expanded="false">' +
+    '<span class="j-summary-top"><span class="j-summary-time">' +
+    clockText(departMs) + ' – ' + clockText(arrivalMs) + '</span>' +
+    '<span class="j-summary-total">約 ' + Math.round(o.total) + ' 分鐘</span></span>' +
+    '<span class="j-seq">' + seqHtml + '</span>' +
+    '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
+    first.boardStop + ':' + first.boardPos + '">' + esc(nextText) + '</span>' +
+    '<span class="j-summary-meta">' + liveTag + mtrTagHtml(o) +
+    '<span>' + (o.legs.length === 1 ? '直達' : '轉一次車') +
+    ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
+    (fare.known ? ' · 車費 ' + fareText(fare.total) : ' · 車費資料暫缺') +
+    '</span><span class="j-expand-label">㩒入睇詳盡教學 ▾</span></span>' +
+    '</button>';
+}
 function inlineJourneyCardHtml(o, from, to, idx) {
   o._fare = optionFare(o, state.fareType);
   o._disruption = optionDisruption(o, state.disruptions);
   o.disruptionSeverity = o._disruption.severity;
   return '<div class="result-card static inline-journey-card" ' +
     'data-inline-card="' + idx + '">' +
-    journeyHeadHtml(o) +
-    fareLineHtml(o) + journeyStepsHtml(o, from, to, null) +
+    journeySummaryHtml(o, null) +
+    '<div class="j-detail hidden">' + fareLineHtml(o) +
+    journeyStepsHtml(o, from, to, null) +
     (disruptionHtml(o)
       ? '<div class="j-ref"><div class="j-ref-label">' +
         'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) + '</div>'
       : '') +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
-    idx + '">' + T('share') + '</button></div></div>';
+    idx + '">' + T('share') + '</button></div></div></div>';
 }
 /* v2.56: check first-leg live times for a candidate pool (deduped),
    stamp _liveFirst/_firstEtas, return true if anything changed. */
@@ -5677,10 +5747,24 @@ async function checkFirstLegLive(options) {
   });
   return changed;
 }
+function updateSummaryNext(box, leg, etas) {
+  box.querySelectorAll('[data-summary-next="' + leg.route + ':' +
+    leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
+    if (etas && etas.length && etas[0].mins != null)
+      el.textContent = '下一班 ' + (etas[0].mins <= 0 ? '即將到站'
+        : etas[0].mins + ' 分鐘') + '（約 ' +
+        clockText(Date.now() + etas[0].mins * 60000) + ' 開出）· ' +
+        routeCode(leg.route);
+    else
+      el.textContent = '暫無即時班次 · 預定開出約 ' +
+        clockText(Date.now() + leg.waitMin * 60000) + '（估計）';
+  });
+}
 function refreshInlineJourneyEtas(box, options) {
   options.forEach(o => o.legs.forEach(async leg => {
     const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
         ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+    if (leg === o.legs[0]) updateSummaryNext(box, leg, etas);
     box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
       leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
       if (etas && etas.length && etas[0].mins != null)
@@ -5823,7 +5907,6 @@ function renderInlineJourneyBox() {
       : '') + '</p>' +
     modePrefChipsHtml() +
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
-    journeyChipsHtml('inline', options, cached.sel) +
     (options.length
       ? options.map((o, i) => inlineJourneyCardHtml(o, cached.from, to, i)).join('')
       : '<div class="empty">搵唔到直達或者轉一次車嘅搭法，試吓㩒下面睇晒所有搭法或者改目的地。</div>') +
@@ -6272,15 +6355,10 @@ function renderJourneyResults() {
     (raining ? '<div class="rain-banner">' + T('rainPick') +
       '（天文台有雨／暴雨警告，搭法按少步行＋港鐵優先排；' +
       '可以喺設定關閉）</div>' : '') +
-    journeyChipsHtml('journey', sorted, state.jMapSel) +
     sorted.map((o, idx) =>
     '<div class="result-card static" data-j-card="' + idx + '">' +
-    journeyHeadHtml(o, timed
-      ? '<span class="j-head-sub">' + (timed.mode === 'arrive'
-          ? nw('最遲約 ' + clockText(o.departMs) + ' 出發') + ' ' +
-            nw('約 ' + clockText(o.arrivalMs) + ' 到達')
-          : nw('約 ' + clockText(o.arrivalMs) + ' 到達')) + '</span>'
-      : '') +
+    journeySummaryHtml(o, timed) +
+    '<div class="j-detail hidden">' +
     fareLineHtml(o) +
     (state.sortMode === 'access'
       ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
@@ -6302,7 +6380,7 @@ function renderJourneyResults() {
     '<a class="map-link" href="#" data-j-map="' + idx +
     '" style="align-self:center">喺 Google 地圖開呢程 ›</a></div>' +
     '<p class="hint">Google 地圖路線由 Google 決定，可能同上面搭法唔同。</p>' +
-    '<p class="hint" data-opt-note="' + idx + '"></p></div>'
+    '<p class="hint" data-opt-note="' + idx + '"></p></div></div>'
   ).join('') +
     journeyMapPanelHtml('journey', sorted, state.jMapSel);
   wireModePrefChips(box, renderJourneyResults);
@@ -6425,6 +6503,7 @@ function renderJourneyResults() {
     o.legs.forEach(async leg => {
       const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
         ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+      if (leg === o.legs[0]) updateSummaryNext(box, leg, etas);
       const el = box.querySelector('[data-j-eta="' + leg.route + ':' +
         leg.boardStop + ':' + leg.boardPos + '"]');
       if (el && etas && etas.length && etas[0].mins != null)
@@ -7432,7 +7511,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.58-web.1' +
+    foot.textContent = '米等車網站版 v2.59-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8817,7 +8896,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.58-web.1';
+    supportVer.textContent = '米等車網站版 v2.59-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

@@ -402,6 +402,119 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 
 .qr-fps-hint{max-width:320px;margin:8px auto 0}
 
+/* v2.59 larger reading text: journey instructions approach route-badge size.
+   Keep wrapping deliberate at narrow widths and in long English labels. */
+html,body{font-size:17px;line-height:1.5}
+.card{padding:15px}
+.btn{font-size:16px;padding:10px 15px}
+.btn.big{font-size:18px;padding:14px}
+.btn.small{font-size:14px;padding:7px 11px}
+.hint{font-size:14.5px;line-height:1.6}
+input[type=text],input[type=search]{font-size:17px;padding:13px}
+.suggest div{font-size:16.5px;line-height:1.45;padding:12px}
+.suggest .sub{font-size:13.5px}
+.chip{font-size:14.5px;padding:7px 13px}
+.seg button{font-size:15px;padding:8px 13px}
+.seg-wide button{font-size:16px}
+.field-label{font-size:18px}
+.weather-strip{font-size:15px}
+.weather-detail{font-size:15px;line-height:1.6}
+.weather-detail h3{font-size:16px}
+.wx-cell{font-size:14px}.wx-cell b{font-size:16px}
+.fnd-row{font-size:14px}
+.result-card{padding:14px}
+.rc-top{flex-wrap:wrap}
+.badge{min-width:58px;font-size:18px;padding:6px 8px;line-height:1.25}
+.rc-dest{font-size:18px;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.rc-sub{font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.eta-chip,.freq-chip{font-size:16px;padding:5px 10px;line-height:1.4}
+.eta-rmk{font-size:13.5px;line-height:1.5}
+.map-link,.leg-route-hint{font-size:15px}
+.empty-hint{font-size:16.5px}
+.leg-body{font-size:17px;line-height:1.65;min-width:0;overflow-wrap:anywhere}
+.leg-body b{font-size:18px}
+.leg-icon{font-size:21px;width:30px}
+.j-total{font-size:17px;line-height:1.5}
+.j-head-main{overflow-wrap:anywhere}
+.j-head-sub{font-size:15px;line-height:1.55}
+.j-total .mins{font-size:22px}
+.fare-line{font-size:17px;line-height:1.65;overflow-wrap:anywhere}
+.fare-total{font-size:19px}
+.leg-fare{font-size:17px}
+.j-steps{margin-top:14px}
+.j-step{gap:11px;padding-bottom:18px}
+.j-step::before{left:15px;top:34px}
+.j-step-num{width:32px;height:32px;font-size:17px}
+.j-step-body{font-size:17px;line-height:1.65;overflow-wrap:anywhere}
+.j-step-label{font-size:15px;line-height:1.45;margin:6px 0 4px}
+.j-ref-label{font-size:14px}
+.traffic-box,.disruption-box,.traffic-detail-card{font-size:16px;line-height:1.65}
+.traffic-details summary{font-size:15px}
+.traffic-note{font-size:13.5px}
+.detail-title{font-size:18px;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.stop-row{padding:12px 13px}
+.stop-name{font-size:17px;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.stop-seq{width:30px;height:30px;font-size:14px}
+.stop-tag{font-size:13px}
+.stop-dist{font-size:13px}
+.j-opt-chip b{font-size:17px}
+.j-opt-chip span{font-size:13px}
+.inline-journey-head{font-size:18px}
+.home-common-sub{font-size:16px}
+.home-common-row{font-size:16px;line-height:1.5}
+.home-common-dest .sub{font-size:14px}
+.set-h,.set-title{font-size:18px}
+.set-summary{font-size:14px}
+.set-chevron{font-size:14px}
+.check-row{font-size:15.5px;line-height:1.6}
+.reminder-item{font-size:15px;line-height:1.55}
+.access-line{font-size:14px}
+.festival-strip,.disruption-strip,.severe-alert{font-size:15.5px;line-height:1.55}
+.severe-alert-title{font-size:17px}
+.changelog-row{font-size:15.5px;line-height:1.65}
+.about-sub{font-size:16px}
+.about-story p{font-size:16.5px;line-height:1.8}
+.terms-card{font-size:16px}
+.terms-card h3{font-size:17px}
+.support-lead{font-size:18px}
+.support-warn{font-size:15.5px;line-height:1.65}
+.qr-label{font-size:18px}
+#tabbar button{font-size:14px}
+#install-prompt .ip-title{font-size:17px}
+#install-prompt .ip-sub{font-size:14px}
+@media (max-width:380px){
+  #main{padding-left:9px;padding-right:9px}
+  .card,.result-card{padding:13px 12px}
+  .badge{min-width:54px;font-size:17px;padding:6px 7px}
+  .rc-dest,.leg-body b{font-size:17px}
+  .leg-body,.j-step-body,.fare-line{font-size:16.5px;line-height:1.62}
+  .j-total{font-size:16.5px}
+  .j-total .mins{font-size:21px}
+  .eta-chip,.freq-chip{font-size:15.5px}
+  .set-title{white-space:normal}
+}
+
+/* v2.59 simple journey list (Google-Maps-like) + expandable detail */
+.j-summary{display:block;width:100%;background:none;border:none;padding:2px 0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.j-summary-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.j-summary-time{font-size:21px;font-weight:800;line-height:1.35;white-space:nowrap}
+.j-summary-total{font-size:24px;font-weight:900;color:var(--green-dark);white-space:nowrap;margin-left:auto}
+.j-seq{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 8px;font-size:17px;font-weight:700}
+.j-seq .badge{min-width:52px;font-size:18px}
+.j-seq-walk{white-space:nowrap}
+.j-seq-arrow{color:var(--muted);font-weight:800}
+.j-summary-next{display:block;font-size:17px;font-weight:700;line-height:1.55;overflow-wrap:anywhere}
+.j-summary-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:7px;font-size:15.5px;color:var(--muted);line-height:1.5}
+.j-expand-label{margin-left:auto;color:var(--blue);font-weight:800;white-space:nowrap}
+.j-detail{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
+@media (max-width:380px){
+ .j-summary-time{font-size:19px}
+ .j-summary-total{font-size:22px}
+ .j-seq,.j-summary-next{font-size:16.5px}
+ .j-summary-meta{font-size:15px}
+ .j-expand-label{margin-left:0}
+}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
