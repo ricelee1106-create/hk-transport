@@ -3883,6 +3883,15 @@ const I18N_PHRASES_V249 = [
 ['開發者 · 資料來源','开发者 · 资料来源','Developer · data sources'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V249);
+/* v2.71 首次大掣／常用大字／分享靚圖 */
+const I18N_PHRASES_V271 = [
+['㩒一個就開始，唔使諗','点一个就开始，不用想','Tap one to start — no thinking needed'],
+['📍 我附近有咩車','📍 我附近有什么车','📍 Buses near me'],
+['🧭 去邊度？','🧭 去哪里？','🧭 Where to?'],
+['分享行程圖','分享行程图','Share journey image'],
+['已生成行程圖，可以分享俾朋友。','已生成行程图，可以分享给朋友。','Journey image ready to share.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V271);
 
 /* v2.50 開發者故事文章（米原文，繁體照用） */
 const I18N_PHRASES_V250 = [
@@ -4482,7 +4491,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.70';
+const APP_VERSION = '2.71';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4604,6 +4613,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.71', '三項方便優化：首次入站頂部有兩個大掣「📍 我附近有咩車／🧭 去邊度？」，新朋友一㩒就開始；首頁「我嘅常用」大字顯示，返屋企／返工同常用路線下一班一㩒就查到；分享行程會生成一張靚圖（起點去目的地、全程時間、車費同每程車），連文字一齊分享俾朋友，朋友見到就知點搭。',
+    '三项方便优化：首次进站顶部有两个大按钮「📍 我附近有什么车／🧭 去哪里？」，新朋友一按就开始；首页「我的常用」大字显示，回家／上班和常用路线下一班一按就查到；分享行程会生成一张靓图（起点去目的地、全程时间、车费和每程车），连文字一起分享给朋友，朋友见到就知怎么坐。',
+    'Three ease-of-use upgrades: two big buttons at the top on first arrival (“📍 Buses near me / 🧭 Where to?”) so new users start with one tap; the home “My usual” section is now large-text, with Home/Work and next departures one tap away; sharing a journey now creates a nice image (origin to destination, total time, fare and each leg) shared together with the text, so friends can see how to ride.'],
   ['v2.70', '匿名流量統計：網站版加入 GoatCounter，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，等米知道有幾多人用同下載。唔用 cookie、唔追蹤個人身份，位置唔會傳俾統計服務；私隱條款已寫明。',
     '匿名流量统计：网站版加入 GoatCounter，只计页面浏览和 Android 版下载按钮点了多少次，让米知道有多少人用和下载。不用 cookie、不追踪个人身份，位置不会传给统计服务；私隐条款已写明。',
     'Anonymous traffic statistics: the website now uses GoatCounter to count page views and Android download-button clicks, so Mai can see how many people use and download it. No cookies, no personal tracking, and location is never sent to the statistics service; this is stated in the privacy terms.'],
@@ -8066,7 +8078,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.70-web.1' +
+    foot.textContent = '米等車網站版 v2.71-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8534,11 +8546,106 @@ async function systemShare(title, text, url) {
   }
   return false;
 }
+/* v2.71 分享行程靚圖: canvas image + text together. */
+function journeyShareImageData(from, to, option, fareTotal) {
+  return {
+    from: from.name, to: to.name, total: Math.round(option.total),
+    fare: fareTotal, walk: Math.round(optionWalkM(option)),
+    legs: option.legs.map(leg => ({
+      code: routeCode(leg.route), dest: routeDest(leg.route),
+      board: stopName(leg.boardStop), alight: stopName(leg.alightStop),
+      stops: leg.alightPos - leg.boardPos, mins: Math.round(leg.rideMin)
+    }))
+  };
+}
+function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines) {
+  const chars = String(text).split(''); let line = '', lines = 0;
+  for (const ch of chars) {
+    if (ctx.measureText(line + ch).width > maxW && line) {
+      ctx.fillText(line, x, y); y += lineH; lines++; line = ch;
+      if (maxLines && lines >= maxLines) return y;
+    } else line += ch;
+  }
+  if (line) { ctx.fillText(line, x, y); y += lineH; }
+  return y;
+}
+async function makeJourneyShareImage(from, to, option, fareTotal) {
+  const d = journeyShareImageData(from, to, option, fareTotal);
+  const W = 1080, H = 1350;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#0a7a4a'); g.addColorStop(1, '#0b5fa5');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 72px sans-serif'; ctx.fillText('🚌 米等車', 64, 110);
+  ctx.font = '400 36px sans-serif';
+  ctx.fillText('米仔陪你等車，唔使俾廣告阻住', 64, 168);
+  // white card
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(48, 210, W - 96, 900, 36);
+  else ctx.rect(48, 210, W - 96, 900);
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.fillStyle = '#123524';
+  ctx.font = '800 58px sans-serif';
+  let y = wrapCanvasText(ctx, d.from + ' → ' + d.to, 88, 310, W - 176, 72, 3);
+  ctx.fillStyle = '#0a7a4a'; ctx.font = '800 64px sans-serif';
+  ctx.fillText('全程約 ' + d.total + ' 分鐘', 88, y + 30); y += 110;
+  ctx.fillStyle = '#33566b'; ctx.font = '400 40px sans-serif';
+  ctx.fillText((d.fare != null ? '車費約 $' + d.fare + ' · ' : '') +
+    '步行約 ' + d.walk + ' 米', 88, y); y += 80;
+  d.legs.slice(0, 4).forEach((leg, i) => {
+    ctx.fillStyle = '#0b5fa5'; ctx.font = '800 52px sans-serif';
+    ctx.fillText((i ? '轉 ' : '') + leg.code + ' 往' + leg.dest, 88, y);
+    y += 62;
+    ctx.fillStyle = '#123524'; ctx.font = '400 42px sans-serif';
+    y = wrapCanvasText(ctx, leg.board + '上車 → ' + leg.alight +
+      '落車（' + leg.stops + ' 個站，約 ' + leg.mins + ' 分鐘）',
+      88, y, W - 176, 56, 2);
+    y += 36;
+  });
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
+  ctx.fillText('㩒開即用：ricelee1106-create.github.io/hk-transport', 64, 1200);
+  ctx.font = '400 36px sans-serif';
+  ctx.fillText('♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP', 64, 1264);
+  return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
+}
 /* 4. share journey */
 async function shareJourney(from, to, option) {
   const fare = option._fare || optionFare(option, state.fareType);
   const text = shareJourneyText(from, to, option,
     fare && fare.known ? fare.total : null);
+  try {
+    const blob = await makeJourneyShareImage(from, to, option,
+      fare && fare.known ? fare.total : null);
+    if (blob && window.NativeBridge && NativeBridge.shareImage) {
+      const b64 = await new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).split(',')[1] || '');
+        r.onerror = () => res('');
+        r.readAsDataURL(blob);
+      });
+      if (b64) { NativeBridge.shareImage('米等車', text, b64); return; }
+    }
+    if (blob && navigator.share && navigator.canShare) {
+      const file = new File([blob], 'mai-dang-che-journey.png',
+        { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: '米等車', text, files: [file] });
+        return;
+      }
+    }
+    if (blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mai-dang-che-journey.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toastMsg('已生成行程圖，可以分享俾朋友。');
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
   try {
     if (await systemShare('米等車', text, '')) return;
     throw new Error('no share');
@@ -8846,9 +8953,9 @@ async function renderHomeCommon() {
   let body = '';
   if (!collapsed) {
     body += '<div class="home-common-actions">' +
-      '<button type="button" class="btn small" data-home-go="home">🏠 返屋企' +
+      '<button type="button" class="btn primary home-common-go" data-home-go="home">🏠 返屋企' +
       (sp.home ? '：' + esc(sp.home.name) : '（未設定）') + '</button>' +
-      '<button type="button" class="btn small" data-home-go="work">💼 返工' +
+      '<button type="button" class="btn primary home-common-go" data-home-go="work">💼 返工' +
       (sp.work ? '：' + esc(sp.work.name) : '（未設定）') + '</button></div>';
     if (favs.length) {
       body += '<p class="hint home-common-sub">常用路線下一班</p>' +
@@ -9295,6 +9402,18 @@ function init() {
     }
   };
   $('#btn-locate').addEventListener('click', doLocate);
+  /* v2.71 首次大掣: nearby = existing locate flow unchanged;
+     journey = focus destination, origin state untouched. */
+  const qn = $('#btn-quick-nearby');
+  if (qn) qn.addEventListener('click', () => {
+    switchTab('nearby'); doLocate();
+  });
+  const qj = $('#btn-quick-journey');
+  if (qj) qj.addEventListener('click', () => {
+    switchTab('journey');
+    const dest = $('#j-to');
+    if (dest) { dest.scrollIntoView({ block: 'center' }); dest.focus(); }
+  });
   // One tap back from a manual place to current location (fresh GPS).
   $('#btn-return-location').addEventListener('click', doLocate);
   // v2.8: searched place = destination; plan from my location to it.
@@ -9471,7 +9590,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.70-web.1';
+    supportVer.textContent = '米等車網站版 v2.71-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

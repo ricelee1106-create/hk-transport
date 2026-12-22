@@ -517,6 +517,20 @@ input[type=text],input[type=search]{font-size:17px;padding:13px}
  .j-expand-label{margin-left:0}
 }
 
+/* v2.71 quick start + home common large text */
+.quick-start-card{margin-bottom:12px;text-align:center}
+.quick-start-title{font-size:20px;font-weight:800;margin:4px 0 12px}
+.quick-start-row{display:flex;gap:10px}
+.quick-start-btn{flex:1;font-size:21px;font-weight:800;padding:18px 8px;line-height:1.35;min-height:76px}
+.home-common-go{flex:1;font-size:19px;font-weight:800;padding:14px 10px}
+.home-common-card .commute-head b{font-size:22px}
+.home-common-row{padding:14px 2px;font-size:19px}
+.home-common-row .badge{min-width:68px;font-size:21px;padding:8px 10px}
+.home-common-dest{font-size:19px;line-height:1.45}
+.home-common-dest .sub{font-size:16px}
+.home-common-row .eta-chip{font-size:18px;padding:6px 10px}
+@media (max-width:380px){.quick-start-btn{font-size:19px;padding:16px 4px}.home-common-row{font-size:17px}}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
