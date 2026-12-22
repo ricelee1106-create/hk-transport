@@ -4491,7 +4491,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.71';
+const APP_VERSION = '2.72';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4613,6 +4613,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.72', '分享行程圖換新 Logo：分享圖頂部唔再係舊巴士 emoji，改用稻草帽米等車圓徽章，同頂欄、海報一樣。圖像載入唔到嗰陣會自動改用純文字標題，分享照常。',
+    '分享行程图换新 Logo：分享图顶部不再是旧巴士 emoji，改用稻草帽米等车圆徽章，和顶栏、海报一样。图像载入不到时会改用纯文字标题，分享照常。',
+    'New logo on journey share images: the top of the share image now uses the straw-hat Mai Dang Che round badge, matching the header and poster, instead of the old bus emoji. If the image cannot load, it falls back to a text title and sharing still works.'],
   ['v2.71', '三項方便優化：首次入站頂部有兩個大掣「📍 我附近有咩車／🧭 去邊度？」，新朋友一㩒就開始；首頁「我嘅常用」大字顯示，返屋企／返工同常用路線下一班一㩒就查到；分享行程會生成一張靚圖（起點去目的地、全程時間、車費同每程車），連文字一齊分享俾朋友，朋友見到就知點搭。',
     '三项方便优化：首次进站顶部有两个大按钮「📍 我附近有什么车／🧭 去哪里？」，新朋友一按就开始；首页「我的常用」大字显示，回家／上班和常用路线下一班一按就查到；分享行程会生成一张靓图（起点去目的地、全程时间、车费和每程车），连文字一起分享给朋友，朋友见到就知怎么坐。',
     'Three ease-of-use upgrades: two big buttons at the top on first arrival (“📍 Buses near me / 🧭 Where to?”) so new users start with one tap; the home “My usual” section is now large-text, with Home/Work and next departures one tap away; sharing a journey now creates a nice image (origin to destination, total time, fare and each leg) shared together with the text, so friends can see how to ride.'],
@@ -8078,7 +8081,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.71-web.1' +
+    foot.textContent = '米等車網站版 v2.72-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8569,6 +8572,24 @@ function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines) {
   if (line) { ctx.fillText(line, x, y); y += lineH; }
   return y;
 }
+/* v2.72: share-image logo = the straw-hat badge already in the
+   header. The website header img is a data URI (text-only push)
+   and the Android app uses the logo.png asset, so reusing that
+   src covers both; failure falls back to a text-only title. */
+function loadShareLogo() {
+  return new Promise(resolve => {
+    try {
+      const headerImg = document.querySelector('.logo img');
+      const src = (headerImg && (headerImg.currentSrc || headerImg.src)) ||
+        'logo.png';
+      const img = new Image();
+      const timer = setTimeout(() => resolve(null), 3000);
+      img.onload = () => { clearTimeout(timer); resolve(img); };
+      img.onerror = () => { clearTimeout(timer); resolve(null); };
+      img.src = src;
+    } catch (e) { resolve(null); }
+  });
+}
 async function makeJourneyShareImage(from, to, option, fareTotal) {
   const d = journeyShareImageData(from, to, option, fareTotal);
   const W = 1080, H = 1350;
@@ -8577,10 +8598,16 @@ async function makeJourneyShareImage(from, to, option, fareTotal) {
   const g = ctx.createLinearGradient(0, 0, W, H);
   g.addColorStop(0, '#0a7a4a'); g.addColorStop(1, '#0b5fa5');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const logo = await loadShareLogo();
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 72px sans-serif'; ctx.fillText('🚌 米等車', 64, 110);
+  let titleX = 64;
+  if (logo) {
+    ctx.drawImage(logo, 56, 28, 150, 150);
+    titleX = 232;
+  }
+  ctx.font = '800 72px sans-serif'; ctx.fillText('米等車', titleX, 110);
   ctx.font = '400 36px sans-serif';
-  ctx.fillText('米仔陪你等車，唔使俾廣告阻住', 64, 168);
+  ctx.fillText('米仔陪你等車，唔使俾廣告阻住', titleX, 168);
   // white card
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(48, 210, W - 96, 900, 36);
@@ -9590,7 +9617,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.71-web.1';
+    supportVer.textContent = '米等車網站版 v2.72-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
