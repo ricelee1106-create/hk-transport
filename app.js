@@ -2651,7 +2651,7 @@ const I18N_PHRASES = [
 ['檢查同更新資料','检查和更新资料','Check & update data'],
 ['還原內置資料','还原内置资料','Restore built-in data'],
 ['取消更新','取消更新','Cancel update'],
-['每星期自動檢查（只喺 Wi-Fi 同開 app 嗰陣，有新資料會提示，唔會靜靜雞下載）','每星期自动检查（只在 Wi-Fi 和开 app 时，有新资料会提示，不会悄悄下载）','Check weekly (Wi-Fi + app open only; prompts before downloading)'],
+['每日夜晚 12 點後自動檢查更新（App 版背景約午夜檢查一次，有新資料會提示，唔會靜靜雞下載；網站版開頁或頁面開住過午夜會檢查）','每日晚上 12 点后自动检查更新（App 版背景约午夜检查一次，有新资料会提示，不会悄悄下载；网站版开页或页面开着过午夜会检查）','Check daily after midnight (app checks in the background around midnight and prompts if new data is available — never downloads silently; website checks on open, or at midnight if left open)'],
 ['更新直接向官方公開數據下載（九巴／城巴／綠色小巴／港鐵／運輸署），驗證合格先會換，失敗會保留舊資料。路面交通路段幾何唔可以自動更新，會顯示佢嘅日期；綠色小巴用運輸署雙週版資料，可能比營辦商遲一至三星期。','更新直接向官方公开数据下载（九巴／城巴／绿色小巴／港铁／运输署），验证合格才会换，失败会保留旧资料。路面交通路段几何不可以自动更新，会显示它的日期；绿色小巴用运输署双周版资料，可能比营办商迟一至三星期。','Updates download from official open data (KMB/Citybus/green minibus/MTR/TD) and only replace data after validation; failures keep old data. Traffic segment geometry cannot auto-update (its date is shown); green-minibus data is the TD biweekly edition and may lag operators by 1–3 weeks.'],
 ['主畫面小工具','主画面小工具','Home-screen widget'],
 ['長㩒手機主畫面空白位 → 小工具 → 揀「米等車收藏」拖出嚟，就會顯示收藏路線下一班車同天氣，每 30 分鐘自動更新，㩒 ↻ 可以即時更新。','长按手机主画面空白处 → 小工具 → 选「米等车收藏」拖出来，就会显示收藏路线下一班车和天气，每 30 分钟自动更新，点击 ↻ 可以即时更新。','Long-press your home screen → Widgets → drag out “Mai Dang Che Favourites” to see next departures and weather, updated every 30 minutes (tap ↻ to refresh).'],
@@ -4042,7 +4042,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.60';
+const APP_VERSION = '2.61';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4164,6 +4164,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.61', '資料自動檢查改每日：由每星期改做每日夜晚 12 點後自動檢查更新。App 版會喺背景約午夜檢查一次（Android 可能延遲少少），有新官方資料會通知提示，唔會靜靜雞下載；開 App 時如過咗午夜未查都會補查。網站版開頁會檢查，頁面開住過午夜亦會自動檢查。設定可以熄。',
+    '资料自动检查改每日：由每星期改做每日晚上 12 点后自动检查更新。App 版会在背景约午夜检查一次（Android 可能延迟少少），有新官方资料会通知提示，不会悄悄下载；开 App 时如过了午夜未查都会补查。网站版开页会检查，页面开着过午夜亦会自动检查。设置可以关。',
+    'Daily data check: automatic update checks move from weekly to daily after midnight. The app checks in the background around midnight (Android may delay it slightly) and notifies you if new official data is available — it never downloads silently; opening the app after midnight also catches up. The website checks on open, and at midnight if left open. Can be turned off in Settings.'],
   ['v2.60', '等車時間即時倒數：所有即時班次（行程、附近、查路線、收藏、車站頁）會按目標到站時間每分鐘自己減，唔使等更新先由 17 分鐘變 16 分鐘；到站會顯示「即將到站／已到站」。',
     '等车时间实时倒数：所有实时班次（行程、附近、查路线、收藏、车站页）会按目标到站时间每分钟自己减，不用等更新才由 17 分钟变 16 分钟；到站会显示「即将到站／已到站」。',
     'Live countdown: every live departure (journeys, Nearby, Routes, Favourites, station pages) now ticks down each minute from its target arrival time — no waiting for a refresh to see 17 become 16. Arriving/arrived is shown at zero.'],
@@ -7578,7 +7581,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.60-web.1' +
+    foot.textContent = '米等車網站版 v2.61-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7789,11 +7792,23 @@ function gmbHeadwayToWindows(headways) {
     return null;
   }
 }
+let midnightCheckTimer = null;
+function armMidnightDataCheck() {
+  // While the app/page stays open past midnight, check again then.
+  if (midnightCheckTimer) clearTimeout(midnightCheckTimer);
+  const next = new Date(); next.setHours(24, 0, 5, 0);
+  midnightCheckTimer = setTimeout(() => {
+    armAllWebReminders(); maybeAutoCheckData(); armMidnightDataCheck();
+  }, Math.min(next.getTime() - Date.now(), 2147483647));
+}
 async function maybeAutoCheckData() {
+  armMidnightDataCheck();
   if (store.get('dataAutoCheck') === '0') return;
   const last = Number(store.get('dataLastCheck')) || 0;
-  if (Date.now() - last < 7 * 86400000) return;
-  if (!bridge || !bridge.networkType || bridge.networkType() !== 'wifi')
+  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+  // Daily after midnight: due if not yet checked since today's 00:00.
+  if (last >= startOfToday.getTime()) return;
+  if (bridge && bridge.networkType && bridge.networkType() !== 'wifi')
     return;
   try {
     const [gtfsDate, kmbRoute] = await Promise.all([
@@ -7815,8 +7830,7 @@ async function maybeAutoCheckData() {
       if (strip) {
         strip.classList.remove('hidden');
         strip.classList.add('amber');
-        strip.innerHTML = '🆕 官方交通資料有更新，去「設定」㩒「檢查同更新資料」' +
-          '就可以更新路線／車站資料（建議用 Wi-Fi）。';
+        strip.innerHTML = '🆕 官方交通資料有更新，網站版會自動更新，重新整理頁面就用到最新資料。';
       }
     }
   } catch (e) { /* silent: auto-check is best-effort */ }
@@ -8606,7 +8620,7 @@ function init() {
   initV244();
   loadDisruptions();
   setInterval(loadDisruptions, 300000);
-  armAllWebReminders();
+  maybeAutoCheckData();
 
   $$('#tabbar button').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
@@ -8959,8 +8973,10 @@ function init() {
   const autoChk = $('#data-auto');
   if (autoChk) {
     autoChk.checked = store.get('dataAutoCheck') !== '0';
-    autoChk.addEventListener('change', () =>
-      store.set('dataAutoCheck', autoChk.checked ? '1' : '0'));
+    autoChk.addEventListener('change', () => {
+      store.set('dataAutoCheck', autoChk.checked ? '1' : '0');
+      if (autoChk.checked) maybeAutoCheckData();
+    });
   }
   $('#disruption-strip').addEventListener('click', () => {
     setBannerCollapsed('disruption', !bannerCollapsed('disruption'));
@@ -8970,7 +8986,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.60-web.1';
+    supportVer.textContent = '米等車網站版 v2.61-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 5;
-  const APK_SHA256 = 'a42c8570fb03bbccbaa09af6ed20b7a4fdaa322c484645fd6fb91a16bc7da26f';
-  const APK_WEB_VERSION = '2.60-web.1';
+  const APK_SHA256 = '5a9ae5eff770d4b53a9ea77a5591d87f4d1b8493abe020be750b951f23455650';
+  const APK_WEB_VERSION = '2.61-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -75,7 +75,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.60-web.1';
+  const RUNNING_VERSION = '2.61-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
@@ -241,6 +241,14 @@
       };
       check();
       setInterval(check, 900000); // every 15 min while page stays open
+      // v2.61: explicit daily check just after midnight if left open
+      // (opening the page after midnight already runs check() above).
+      const armMidnight = () => {
+        const next = new Date(); next.setHours(24, 0, 5, 0);
+        setTimeout(() => { check(); armMidnight(); },
+          Math.min(next.getTime() - Date.now(), 2147483647));
+      };
+      armMidnight();
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') check();
       });
