@@ -3052,6 +3052,7 @@ const I18N_PHRASES = [
 ['天氣資料暫時攞唔到，㩒詳情再試','天气资料暂时取不到，点击详情再试','Weather unavailable — tap Details to retry'],
 ['詳情 ▾','详情 ▾','Details ▾'],['收起詳情 ▴','收起详情 ▴','Hide details ▴'],
 ['詳情','详情','Details'],['展開 ▸','展开 ▸','Expand ▸'],['收起 ▴','收起 ▴','Collapse ▴'],
+['🎄 聖誕安排','🎄 圣诞安排','🎄 Christmas arrangements'],['則提示','则提示',' alert(s)'],['⛔ 嚴重提示','⛔ 严重提示','⛔ Serious alert'],
 ['展開','展开','Expand'],['收起','收起','Collapse'],
 ['搜尋目的地：地點／車站／大廈','搜索目的地：地点／车站／大厦','Search destination: place / station / building'],
 ['篩選／睇其他地區附近嘅車','筛选／看其他地区附近的车','Filters / buses near other districts'],
@@ -4497,7 +4498,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.75';
+const APP_VERSION = '2.76';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4639,6 +4640,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.76', '首頁通知合併一行：天氣、服務／交通提示同聖誕新年港鐵安排唔再各佔一條，合併做頂欄一行摘要（例如「🌤 19°C · ⚠️ 1 則提示 · 🎄 聖誕安排」），預設收起，㩒「展開」先見三項詳情，等版面主力落喺交通搜尋度。嚴重事故／打風紅色提示同落雨塞車提示照舊獨立醒目顯示，唔會收埋。',
+    '首页通知合并一行：天气、服务／交通提示和圣诞新年港铁安排不再各占一条，合并做顶栏一行摘要（例如「🌤 19°C · ⚠️ 1 则提示 · 🎄 圣诞安排」），默认收起，按「展开」才见三项详情，让版面主力落在交通搜索。严重事故／台风红色提示和落雨塞车提示照旧独立醒目显示，不会收起。',
+    'Home notices merged into one line: weather, service/traffic alerts and Christmas/New Year MTR arrangements no longer take a banner each. They now share one summary line in the header (e.g. “🌤 19°C · ⚠️ 1 alert · 🎄 Christmas arrangements”), collapsed by default — tap Expand for the three details, so transport search leads the page. Serious-incident/typhoon red alerts and rain/congestion prompts still show separately and are never hidden.'],
   ['v2.75', '最近更新唔再洗版：設定「最近更新」只顯示最近 8 項，唔會更新到 100 次就拉到手軟；每項加埋更新日期同時間，一眼知幾時改嘅。',
     '最近更新不再刷屏：设置「最近更新」只显示最近 8 项，不会更新到 100 次就拉到手软；每项加上更新日期和时间，一眼知什么时候改的。',
     'Recent updates no longer flood the page: Settings now shows only the latest 8 updates, however many releases there have been, and each one carries its update date and time.'],
@@ -4728,7 +4732,7 @@ const CHANGELOG = [
     'Share text fixed — the website link now appears only once.']
 ];
 
-const CHANGELOG_DATES = { 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14', 'v2.67': '2026-12-22 18:09' };
+const CHANGELOG_DATES = { 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5107,7 +5111,7 @@ const state = {
   // v2.11: Google-style journey map selection + collapsible banners
   jMapSel: 0,
   jMapCollapsed: store.get('jMapCollapsed') === '1',
-  festivalText: '', festivalMs: null,
+  festivalText: '', festivalMs: null, noticeOpen: false,
   weatherMainHtml: '', weatherShortHtml: '',
   stationStop: null, stationTimer: null, homeCommonTimer: null
 };
@@ -6726,23 +6730,62 @@ function journeyStepsHtml(o, from, to, timed) {
     '<div class="j-step-label">第 ' + (i + 1) + ' 步 · ' + st.label +
     '</div>' + st.body + '</div></div>').join('') + '</div>';
 }
-/* --- v2.11: collapsible top banners （天氣／服務提示／節日） ---
-   米: top notifications took too much room, especially the
-   Christmas/New Year one. Each banner can collapse to a one-line
-   summary; the choice is remembered on this device. Collapsed
-   summaries still show warnings/counts so nothing important hides.
-   Default is expanded the first time. */
-const bannerCollapsed = key => store.get('banner_' + key) === '1';
-function setBannerCollapsed(key, v) {
-  store.set('banner_' + key, v ? '1' : '0');
+/* --- v2.76: top notices merged into one line ---
+   米: weather + service alerts + festival each took a banner, so
+   notifications filled a third of the home screen and pushed
+   transport search down. Now one summary line in the header
+   (temp/warnings · alert count · festival), collapsed by default
+   on every load; tapping 展開 shows the three details in full.
+   Severe red alert and rain/congestion prompt stay separate and
+   are never hidden inside. */
+function noticeSummaryParts() {
+  const parts = [];
+  const w = state.weather;
+  if (w) {
+    let wx = '🌤 ' + (w.temp != null ? w.temp + '°C' : '天氣');
+    if (w.warnings && w.warnings.length)
+      wx += ' ⚠️' + w.warnings[0].name +
+        (w.warnings.length > 1 ? ' +' + (w.warnings.length - 1) : '');
+    parts.push(wx);
+  } else if (state.weatherShortHtml) {
+    parts.push('🌤 天氣資料暫時攞唔到');
+  } else {
+    parts.push('🌤 天氣載入中…');
+  }
+  const items = (state.disruptions || []).filter(d =>
+    !d.id.startsWith('td-notice-'));
+  if (items.length)
+    parts.push(items.some(d => d.severity >= 2)
+      ? '⛔ 嚴重提示'
+      : '⚠️ ' + items.length + ' 則提示');
+  if (state.festivalText) parts.push('🎄 聖誕安排');
+  return parts;
 }
-const bannerToggleHtml = collapsed =>
-  '<span class="banner-toggle">' + (collapsed ? '展開 ▸' : '收起 ▴') +
-  '</span>';
+function renderNoticeSummary() {
+  const text = $('#notice-summary-text');
+  const btn = $('#notice-summary');
+  const body = $('#notice-body');
+  const toggle = $('#notice-toggle');
+  if (!text || !btn || !body) return;
+  text.textContent = noticeSummaryParts().join(' · ');
+  body.classList.toggle('hidden', !state.noticeOpen);
+  btn.setAttribute('aria-expanded', String(!!state.noticeOpen));
+  if (toggle) toggle.textContent = state.noticeOpen ? '收起 ▴' : '展開 ▸';
+  const items = (state.disruptions || []).filter(d =>
+    !d.id.startsWith('td-notice-'));
+  btn.classList.toggle('notice-severe',
+    items.some(d => d.severity >= 2) ||
+    severeWeatherItems(state.weather).length > 0);
+  btn.classList.toggle('notice-amber',
+    !btn.classList.contains('notice-severe') &&
+    (items.length > 0 ||
+     !!(state.weather && state.weather.warnings &&
+        state.weather.warnings.length)));
+}
 
-/* Festival strip: shows the notice for now, or for the chosen
-   planning time when in 指定出發/到達 mode. Hidden outside the
-   festival period (festivalBanner returns null). */
+/* Festival strip: full notice for now, or for the chosen planning
+   time in 指定出發/到達 mode. Hidden outside the festival period
+   (festivalBanner returns null). Shown inside the notice body. */
 function renderFestivalStrip(ms) {
   const el = $('#festival-strip');
   if (!el) return;
@@ -6750,14 +6793,8 @@ function renderFestivalStrip(ms) {
   const text = festivalBanner(state.festivalMs == null ? Date.now() : state.festivalMs);
   state.festivalText = text || '';
   el.classList.toggle('hidden', !text);
-  if (!text) { el.innerHTML = ''; return; }
-  const collapsed = bannerCollapsed('festival');
-  el.setAttribute('aria-expanded', String(!collapsed));
-  el.innerHTML = collapsed
-    ? '<span class="banner-summary">🎄 聖誕新年港鐵安排</span>' +
-      bannerToggleHtml(true)
-    : '<span class="banner-full">' + esc(text) + '</span>' +
-      bannerToggleHtml(false);
+  el.innerHTML = text ? '<span class="banner-full">' + esc(text) + '</span>' : '';
+  renderNoticeSummary();
 }
 function journeyTimedOpts() {
   if (state.jTimeMode === 'now') return null;
@@ -7859,22 +7896,10 @@ const HKO = t => 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?da
 function renderWeatherStrip() {
   const strip = $('#weather-strip');
   if (!strip) return;
-  const collapsed = bannerCollapsed('weather');
   const main = $('.wx-main'), more = $('.wx-more');
-  if (main) main.innerHTML = collapsed
-    ? (state.weatherShortHtml || '🌤 天氣')
-    : (state.weatherMainHtml || '🌤 天氣載入中…');
-  if (more) more.classList.toggle('hidden', collapsed);
-  let toggle = strip.querySelector('.banner-toggle');
-  if (!toggle) {
-    toggle = document.createElement('span');
-    toggle.className = 'banner-toggle';
-    toggle.dataset.bannerToggle = 'weather';
-    strip.appendChild(toggle);
-  }
-  toggle.textContent = collapsed ? '展開 ▸' : '收起 ▴';
-  strip.setAttribute('aria-expanded', String(!collapsed));
-  if (collapsed) $('#weather-detail').classList.add('hidden');
+  if (main) main.innerHTML = state.weatherMainHtml || '🌤 天氣載入中…';
+  if (more) more.classList.remove('hidden');
+  renderNoticeSummary();
 }
 async function loadWeather() {
   const [rhr, warnsum, warnInfo, flw, fnd] = await Promise.all([
@@ -8050,6 +8075,8 @@ function renderDisruptionStrip() {
     !d.id.startsWith('td-notice-'));
   if (!items.length) {
     strip.classList.add('hidden');
+    strip.innerHTML = '';
+    renderNoticeSummary();
     if (typeof renderSevereAlert === 'function') renderSevereAlert();
     if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
     return;
@@ -8058,16 +8085,14 @@ function renderDisruptionStrip() {
   strip.classList.remove('hidden');
   strip.classList.toggle('amber', !severe);
   strip.classList.toggle('prominent', severe);
-  const collapsed = bannerCollapsed('disruption');
-  strip.setAttribute('aria-expanded', String(!collapsed));
   strip.innerHTML = '<span class="banner-summary">' +
     (severe ? '⛔ 嚴重服務／交通提示：' : '⚠️') + ' 現時有 ' + items.length +
-    ' 則服務／交通提示</span>' + bannerToggleHtml(collapsed) +
-    (collapsed ? ''
-      : items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
-          (d.detail ? '：' + esc(d.detail) : '') +
-          '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('') +
-        '<br><button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>');
+    ' 則服務／交通提示</span>' +
+    items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
+        (d.detail ? '：' + esc(d.detail) : '') +
+        '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）').join('') +
+      '<br><button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>';
+  renderNoticeSummary();
   if (typeof renderSevereAlert === 'function') renderSevereAlert();
   if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
 }
@@ -8124,7 +8149,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.75-web.1' +
+    foot.textContent = '米等車網站版 v2.76-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9319,26 +9344,23 @@ function init() {
   $$('#tabbar button').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-  // weather: 詳情 toggles detail; 收起/展開 collapses the strip
-  // itself to a one-line summary (remembered on this device).
+  // v2.76: one-line notice summary, collapsed by default; tap to
+  // expand weather + alerts + festival details in full.
   renderWeatherStrip();
-  $('#weather-strip').addEventListener('click', e => {
-    if (e.target.closest('[data-banner-toggle]') ||
-        bannerCollapsed('weather')) {
-      setBannerCollapsed('weather', !bannerCollapsed('weather'));
-      renderWeatherStrip();
-      return;
-    }
+  renderNoticeSummary();
+  const noticeBtn = $('#notice-summary');
+  if (noticeBtn) noticeBtn.addEventListener('click', () => {
+    state.noticeOpen = !state.noticeOpen;
+    renderNoticeSummary();
+  });
+  // weather strip inside the expanded body: tap toggles the
+  // detailed forecast panel.
+  $('#weather-strip').addEventListener('click', () => {
     const d = $('#weather-detail');
     const open = d.classList.toggle('hidden') === false;
     $('.wx-more').textContent = open ? '收起詳情 ▴' : '詳情 ▾';
+    $('#weather-strip').setAttribute('aria-expanded', String(open));
     if (open && !state.weather) loadWeather();
-  });
-  // festival + disruption banners: tap to collapse/expand
-  const festivalStrip = $('#festival-strip');
-  if (festivalStrip) festivalStrip.addEventListener('click', () => {
-    setBannerCollapsed('festival', !bannerCollapsed('festival'));
-    renderFestivalStrip();
   });
   loadWeather();
   setInterval(loadWeather, 600000);
@@ -9684,15 +9706,11 @@ function init() {
       if (autoChk.checked) maybeAutoCheckData();
     });
   }
-  $('#disruption-strip').addEventListener('click', () => {
-    setBannerCollapsed('disruption', !bannerCollapsed('disruption'));
-    renderDisruptionStrip();
-  });
 
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.75-web.1';
+    supportVer.textContent = '米等車網站版 v2.76-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
