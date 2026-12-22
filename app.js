@@ -2647,6 +2647,9 @@ const I18N_PHRASES = [
 ['☕ 支持小弟（官方收款碼）','☕ 支持开发者（官方收款码）','☕ Support the developer (official codes)'],
 ['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺 app 入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在 app 里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live inside the app so they cannot be swapped in shared images.'],
 ['睇官方收款碼','看官方收款码','View official payment codes'],
+['👆 㩒圖付款（開 PayMe）','👆 点图付款（打开 PayMe）','👆 Tap the code to pay (opens PayMe)'],
+['👆 㩒圖付款（開支付寶HK）','👆 点图付款（打开支付宝HK）','👆 Tap the code to pay (opens Alipay HK)'],
+['轉數快冇通用一㩒連結：請長按儲存圖片，再喺銀行 App 掃碼／由相簿識別；或者用另一部手機掃上面個碼。','转数快没有通用一键链接：请长按保存图片，再在银行 App 扫码／从相册识别；或用另一部手机扫上面的码。','FPS has no universal tap-to-pay link: long-press to save the image, then scan it or pick it from your album in your bank app — or scan the code above with another phone.'],
 ['📜 使用條款及免責聲明','📜 使用条款及免责声明','📜 Terms & disclaimer'],
 ['用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。','用之前请看一看：资料来源、估计性质、私隐和随心支持的说法都写在里面。','Please read: data sources, estimates, privacy and voluntary support are explained inside.'],
 ['睇使用條款及免責聲明','看使用条款及免责声明','Read terms & disclaimer'],
@@ -4006,7 +4009,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.56';
+const APP_VERSION = '2.57';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4128,6 +4131,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.57', '支持頁收款碼一㩒付款：PayMe 同支付寶HK 收款圖㩒入去會直接開對應 App 付款；轉數快冇通用一㩒連結，頁面會提示長按儲存圖片再喺銀行 App 掃碼／由相簿識別。付款前照舊核對收款人 RICE LEE。',
+    '支持页收款码一键付款：PayMe 和支付宝HK 收款图点进去会直接打开对应 App 付款；转数快没有通用一键链接，页面会提示长按保存图片再在银行 App 扫码／从相册识别。付款前照旧核对收款人 RICE LEE。',
+    'Tap-to-pay on the support page: tapping the PayMe or Alipay HK code opens that app to pay. FPS has no universal tap-to-pay link, so the page explains saving the image and scanning it in your bank app instead. Still check the recipient is RICE LEE before paying.'],
   ['v2.56', '行程方案識分有冇車：而家出發嘅搭法會先查第一程有冇即時班次，有車嘅排前面；暫無即時班次嘅會標明、排最後，有足夠有車方案時會收起，唔再用估計扮有車。全部都冇即時班次先會顯示估計並標明。',
     '行程方案识分有没有车：现在出发的路线会先查第一程有没有实时班次，有车的排前面；暂无实时班次的会标明、排最后，有足够有车方案时会收起，不再用估计扮有车。全部都没有实时班次才会显示估计并标明。',
     'Journeys now check for a real bus/train first: options whose first leg has live times rank first; options with no live times are labelled, ranked last, and hidden when enough live options exist — estimates no longer pretend a service is coming. Estimates show only when nothing has live times, clearly labelled.'],
@@ -7423,7 +7429,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.56-web.1' +
+    foot.textContent = '米等車網站版 v2.57-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8808,7 +8814,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.56-web.1';
+    supportVer.textContent = '米等車網站版 v2.57-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

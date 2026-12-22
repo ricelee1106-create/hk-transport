@@ -400,6 +400,10 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 .live-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--green-soft);color:var(--green-dark);font-size:12px;font-weight:700;white-space:nowrap}
 .live-tag.none{background:#fdeeda;color:#9a5b00}
 
+.qr-pay-link{display:block;text-decoration:none;color:inherit}
+.qr-tap-hint{display:block;margin-top:8px;font-weight:800;color:var(--blue)}
+.qr-fps-hint{max-width:320px;margin:8px auto 0}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
