@@ -734,6 +734,13 @@ function rideMinutes(r, fromPos, toPos) {
   return distKm / SPEED_KMH[mode] * 60 + (toPos - fromPos) * DWELL_MIN[mode];
 }
 const walkMinutes = distM => distM / 75; // ~4.5 km/h
+/* v2.67: options may have 2 transfers (feeder bus/minibus -> MTR ->
+   MTR). transferWalks[i] is the walk between leg i and leg i+1;
+   transferWalk stays as the sum for older display/sort code. */
+const transferWalkAt = (o, i) => Array.isArray(o.transferWalks)
+  ? (o.transferWalks[i] || 0) : (o.transferWalk || 0);
+const transferCountText = o => o.legs.length === 1 ? '直達'
+  : o.legs.length === 2 ? '轉一次車' : '轉兩次車';
 
 /* ---------- Departure-time planning (frequency snapshot) ----------
    FREQ.routes[r] = [[dayMask, startMin, endMin, headwayLowTenths,
@@ -923,7 +930,7 @@ function evaluateTimedOption(option, departMs) {
     });
     t = alightMs;
     if (i < option.legs.length - 1)
-      t += walkMinutes(option.transferWalk) * 60000;
+      t += walkMinutes(transferWalkAt(option, i)) * 60000;
   }
   const arrivalMs = t + walkMinutes(option.walk2) * 60000;
   return {
@@ -1068,6 +1075,113 @@ function planJourney(origin, dest, modes, opts) {
     }
   }
   options.push(...bestPair.values());
+
+  /* v2.67 feeder-to-MTR: 樂瑤樓 -> Times Square forced a 9-minute
+     walk downhill to the MTR because the planner only built direct
+     and one-transfer (2-leg) options. The natural journey is a
+     short feeder bus/minibus to 荔枝角/南昌 (90M/47M/91A/411/
+     45/46/30), then two MTR legs — three legs in total, so it was
+     never generated at all, not merely ranked out. Build those:
+     road leg from near the origin to near an MTR station, then an
+     MTR-only sub-journey (1 or 2 legs) to the destination. */
+  if ((!modes || modes.has(3)) && (!modes || [0, 1, 2].some(m => modes.has(m))) &&
+      !(opts && opts._mtrSub)) {
+    // MTR station stops indexed in the same grid for lookup.
+    const mtrGrid = new Map();
+    DATA.stops.forEach((st, i) => {
+      if (st[0] !== 3 || stopLat(i) == null) return;
+      const key = Math.floor(stopLat(i) / CELL_LAT) + ',' +
+        Math.floor(stopLng(i) / CELL_LNG);
+      if (!mtrGrid.has(key)) mtrGrid.set(key, []);
+      mtrGrid.get(key).push(i);
+    });
+    const mtrNear = (lat, lng) => {
+      const out = [];
+      const x0 = Math.floor((lat - 0.0035) / CELL_LAT), x1 = Math.floor((lat + 0.0035) / CELL_LAT);
+      const y0 = Math.floor((lng - 0.0035) / CELL_LNG), y1 = Math.floor((lng + 0.0035) / CELL_LNG);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+        const cell = mtrGrid.get(x + ',' + y);
+        if (!cell) continue;
+        for (const i of cell) {
+          const d = haversine(lat, lng, stopLat(i), stopLng(i));
+          if (d <= TRANSFER_WALK) out.push({ stop: i, walk: d });
+        }
+      }
+      return out;
+    };
+    // Best feeder leg per (road route, MTR station name).
+    const feederBest = new Map();
+    for (const [rA, bA] of boardList) {
+      if (routeMode(rA) === 3) continue;
+      const stopsA = routeStops(rA);
+      const maxPos = Math.min(stopsA.length - 1, bA.pos + 35);
+      for (let pos = bA.pos + 1; pos <= maxPos; pos++) {
+        const sA = stopsA[pos];
+        if (stopLat(sA) == null) continue;
+        const ride = rideMinutes(rA, bA.pos, pos);
+        if (ride > 30) break;
+        // Station must be a real saving over walking from origin.
+        for (const m of mtrNear(stopLat(sA), stopLng(sA))) {
+          const originToStation = haversine(origin.lat, origin.lng,
+            stopLat(m.stop), stopLng(m.stop));
+          if (originToStation < 400) continue;
+          if (haversine(stopLat(m.stop), stopLng(m.stop), dest.lat, dest.lng) >
+              haversine(origin.lat, origin.lng, dest.lat, dest.lng) + 1500) continue;
+          const leg = makeLeg(rA, bA, { stop: sA, pos });
+          const cost = walkMinutes(bA.walk) + leg.waitMin + leg.rideMin +
+            walkMinutes(m.walk);
+          const key = rA + '|' + stopName(m.stop);
+          const cur = feederBest.get(key);
+          if (!cur || cost < cur.cost)
+            feederBest.set(key, { leg, walk1: bA.walk, station: m.stop,
+              stationWalk: m.walk, cost });
+        }
+      }
+    }
+    const feeders = [...feederBest.values()]
+      .sort((a, b) => a.cost - b.cost).slice(0, 180);
+    const subCache = new Map();
+    const feederOptions = [];
+    for (const f of feeders) {
+      const stKey = stopName(f.station);
+      if (!subCache.has(stKey)) {
+        subCache.set(stKey, planJourney(
+          { lat: stopLat(f.station), lng: stopLng(f.station) }, dest,
+          new Set([3]), { maxResults: 6, _mtrSub: true }));
+      }
+      for (const sub of subCache.get(stKey).slice(0, 3)) {
+        if (!sub.legs.length) continue;
+        const firstMtr = sub.legs[0];
+        const tWalk1 = haversine(stopLat(f.leg.alightStop),
+          stopLng(f.leg.alightStop), stopLat(firstMtr.boardStop),
+          stopLng(firstMtr.boardStop));
+        if (tWalk1 > TRANSFER_WALK + 150) continue;
+        const transferWalks = [tWalk1];
+        if (sub.legs.length > 1) transferWalks.push(sub.transferWalk || 0);
+        const legs = [f.leg, ...sub.legs.map(l => ({ ...l }))];
+        const total = walkMinutes(f.walk1) + f.leg.waitMin + f.leg.rideMin +
+          transferWalks.reduce((sum, w) => sum + walkMinutes(w), 0) +
+          sub.legs.reduce((sum, l) => sum + l.waitMin + l.rideMin, 0) +
+          walkMinutes(sub.walk2);
+        feederOptions.push({
+          legs, walk1: f.walk1, walk2: sub.walk2,
+          transferWalk: transferWalks.reduce((a, b) => a + b, 0),
+          transferWalks, total, _feederMtr: true
+        });
+      }
+    }
+    // Keep the best few per feeder route so one route cannot flood
+    // the pool, while different feeders (90M vs 45 vs 411) survive.
+    feederOptions.sort((a, b) => a.total - b.total);
+    const perRoute = new Map();
+    for (const o of feederOptions) {
+      const k = o.legs[0].route;
+      const n = perRoute.get(k) || 0;
+      if (n >= 3) continue;
+      perRoute.set(k, n + 1);
+      options.push(o);
+    }
+  }
   options.sort((a, b) => a.total - b.total);
   // Dedupe near-identical (same legs routes + boarding stops). Timed mode
   // keeps route variants apart (e.g. 107 normal vs via Ocean Park run on
@@ -1097,6 +1211,23 @@ function planJourney(origin, dest, modes, opts) {
         else deduped[deduped.length - 1] = direct;
       }
     }
+    /* v2.67: reserve the fastest feeder-to-MTR option too, so a
+       short bus/minibus down to the station is always choosable
+       instead of only the long walk to the station. */
+    if (deduped.length && !deduped.some(o => o._feederMtr)) {
+      const feeder = options.find(o => o._feederMtr &&
+        !seen.has(optionKey(o)));
+      if (feeder) {
+        feeder._feederPick = true;
+        if (deduped.length < maxResults) deduped.push(feeder);
+        else {
+          // Replace the last card that is not the guaranteed direct.
+          let idx = deduped.length - 1;
+          while (idx > 0 && deduped[idx].legs.length === 1) idx--;
+          deduped[idx] = feeder;
+        }
+      }
+    }
     return deduped;
   }
   // Timed pool: prefer options whose legs actually run near the chosen
@@ -1112,7 +1243,7 @@ function planJourney(origin, dest, modes, opts) {
       if (!nextDeparture(leg.route, leg.boardPos, t, i === 0 ? 150 : 90, leg.alightPos))
         return false;
       t += (leg.waitMin + leg.rideMin) * 60000 +
-        (i < o.legs.length - 1 ? walkMinutes(o.transferWalk) * 60000 : 0);
+        (i < o.legs.length - 1 ? walkMinutes(transferWalkAt(o, i)) * 60000 : 0);
     }
     return true;
   };
@@ -1155,6 +1286,19 @@ function planJourney(origin, dest, modes, opts) {
       direct._directPick = true;
       if (final.length < maxResults) final.push(direct);
       else final[final.length - 1] = direct;
+    }
+  }
+  if (final.length && !final.some(o => o._feederMtr)) {
+    const feeder = evaluated.find(o => o._feederMtr &&
+      !final.includes(o));
+    if (feeder) {
+      feeder._feederPick = true;
+      if (final.length < maxResults) final.push(feeder);
+      else {
+        let idx = final.length - 1;
+        while (idx > 0 && final[idx].legs.length === 1) idx--;
+        final[idx] = feeder;
+      }
     }
   }
   return final;
@@ -1886,6 +2030,25 @@ function fastestDirectOption(pool) {
   }
   return best;
 }
+/* v2.67: fastest feeder-to-MTR option (road leg first, then MTR),
+   marked for a 🚌 接駁港鐵 tag and guaranteed a display slot so
+   riders are not forced to walk to the station. */
+const optionIsFeederMtr = o => !!o && !!o._feederMtr;
+function fastestFeederOption(pool) {
+  let best = null;
+  for (const o of pool || []) {
+    if (!optionIsFeederMtr(o)) continue;
+    const score = o.arrivalMs != null ? o.arrivalMs : o.total;
+    const bestScore = best == null ? null
+      : (best.arrivalMs != null ? best.arrivalMs : best.total);
+    if (!best || score < bestScore) best = o;
+  }
+  if (best) {
+    (pool || []).forEach(o => { o._fastestFeeder = o === best; });
+    best._feederPick = true;
+  }
+  return best;
+}
 /* Display list that always contains the fastest direct option (and,
    when includeMtr, a reasonable MTR option within +20 min), swapping
    out the last non-essential cards. The fastest option overall and
@@ -1896,6 +2059,9 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const required = [];
   const direct = fastestDirectOption(sorted);
   if (direct) required.push(direct);
+  const feeder = fastestFeederOption(sorted);
+  if (feeder && feeder.total <= Math.min(...sorted.map(o => o.total)) + 20 &&
+      !required.includes(feeder)) required.push(feeder);
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
       required.includes(o))) {
     const fastest = Math.min(...sorted.map(o => o.total));
@@ -1924,6 +2090,8 @@ function liveCheckPool(sorted, limit) {
   const pool = sorted.slice(0, limit);
   const direct = fastestDirectOption(sorted);
   if (direct && !pool.includes(direct)) pool.push(direct);
+  const feeder = fastestFeederOption(sorted);
+  if (feeder && !pool.includes(feeder)) pool.push(feeder);
   return pool;
 }
 /* Top-`limit` display list; if none includes MTR but the pool has
@@ -1968,6 +2136,19 @@ function prioritizeLiveOptions(sorted, limit) {
     if (shown.length < limit) shown.push(direct);
     else shown[shown.length - 1] = direct;
     if (hideNoLive && direct._liveFirst === false && hiddenNoLive > 0)
+      hiddenNoLive--;
+  }
+  const feeder = fastestFeederOption(sorted);
+  if (feeder && shown.length && !shown.includes(feeder) &&
+      feeder.total <= Math.min(...sorted.map(o => o.total)) + 20) {
+    if (shown.length < limit) shown.push(feeder);
+    else {
+      let idx = shown.length - 1;
+      while (idx > 0 && (shown[idx] === direct ||
+             shown[idx]._fastestDirect)) idx--;
+      shown[idx] = feeder;
+    }
+    if (hideNoLive && feeder._liveFirst === false && hiddenNoLive > 0)
       hiddenNoLive--;
   }
   return { shown, hiddenNoLive,
@@ -3089,6 +3270,8 @@ const I18N_PHRASES = [
 ['車站數目變化異常','车站数目变化异常','Stop count changed abnormally'],
 ['車費資料：','车费资料：','Fare data: '],
 ['轉一次車','转一次车','1 transfer'],
+['轉兩次車','转两次车','2 transfers'],
+['🚌 接駁港鐵','🚌 接驳港铁','🚌 Feeder to MTR'],
 ['轉乘優惠','转乘优惠','Interchange discount'],
 ['轉車：','转车：','Transfer: '],
 ['通知提醒只喺 Android app 入面用到。','通知提醒只在 Android app 里面用到。','Notification reminders are only in the Android app.'],
@@ -4171,7 +4354,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.66';
+const APP_VERSION = '2.67';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4293,6 +4476,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.67', '接駁港鐵方案：朋友反映樂瑤樓去時代廣場要步行 9 分鐘落山轉東涌綫，冇小巴／巴士落山接駁。原因係之前行程規劃只計直達同轉一次車（兩程），接駁車去港鐵站再轉兩程港鐵共三程，根本冇生成。而家會生成「短程巴士／小巴去港鐵站，再轉港鐵」三程方案（例如 30／45／46／91A／47M／90M／411 落山接駁），最快接駁方案會保留並標明「🚌 接駁港鐵」，唔使硬行落山。附近、去邊度同指定時間都適用。',
+    '接驳港铁方案：朋友反映乐瑶楼去时代广场要步行 9 分钟下山转东涌线，没有小巴／巴士下山接驳。原因是之前行程规划只计直达和转一次车（两程），接驳车去港铁站再转两程港铁共三程，根本没有生成。现在会生成「短程巴士／小巴去港铁站，再转港铁」三程方案（例如 30／45／46／91A／47M／90M／411 下山接驳），最快接驳方案会保留并标明「🚌 接驳港铁」，不用硬走下山。附近、去哪里和指定时间都适用。',
+    'Feeder-to-MTR journeys: a friend found Lok Yiu House to Times Square forced a 9-minute walk downhill to the Tung Chung Line, with no bus/minibus feeder. The planner only built direct and one-transfer (2-leg) options, so feeder + two MTR legs (3 legs) was never generated. It now builds short bus/minibus-to-station plus MTR journeys (e.g. 30/45/46/91A/47M/90M/411 downhill), keeps the fastest feeder option labelled “🚌 Feeder to MTR”, and applies in Nearby, Journey and timed planning.'],
   ['v2.66', '商場搜尋補齊：新增 91 個香港主要商場／廣場（太古廣場、利園、MegaBox、元朗廣場、圍方、奧海城、D2 Place 等），地址座標經政府地址搜尋核對；打「銅鑼灣時」未打完都會即刻出時代廣場，簡稱同英文名都搜到。',
     '商场搜索补齐：新增 91 个香港主要商场／广场（太古广场、利园、MegaBox、元朗广场、围方、奥海城、D2 Place 等），地址坐标经政府地址搜索核对；打「铜锣湾时」未打完都会即刻出时代广场，简称和英文名都搜到。',
     'Mall search completed: 91 more Hong Kong malls and plazas added (Pacific Place, Lee Garden, MegaBox, Yuen Long Plaza, The Wai, Olympian City, D2 Place and more), with addresses and coordinates checked against the government address lookup. Typing “銅鑼灣時” now suggests Times Square before you finish, and short forms and English names work too.'],
@@ -4366,6 +4552,7 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
+    optionIsFeederMtr, fastestFeederOption, transferWalkAt,
     ensureJourneyDiversity, liveCheckPool,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
@@ -5648,6 +5835,8 @@ const mtrTagHtml = o => optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
 const directTagHtml = o => o._fastestDirect
   ? ' <span class="direct-tag">⭐ 最快直達</span>' : '';
+const feederTagHtml = o => o._fastestFeeder
+  ? ' <span class="direct-tag">🚌 接駁港鐵</span>' : '';
 
 /* --- v2.11: Google-style journey map + option time chips ---
    米 compared our results with Google Maps (map + 30/42/44分鐘
@@ -5733,12 +5922,12 @@ function drawJourneyLayer(layer, option, from, to) {
     [stopLat(firstBoard), stopLng(firstBoard)]);
   walkLine([stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
     [to.lat, to.lng]);
-  if (option.legs.length > 1)
+  for (let i = 1; i < option.legs.length; i++)
     walkLine(
-      [stopLat(option.legs[0].alightStop),
-       stopLng(option.legs[0].alightStop)],
-      [stopLat(option.legs[1].boardStop),
-       stopLng(option.legs[1].boardStop)]);
+      [stopLat(option.legs[i - 1].alightStop),
+       stopLng(option.legs[i - 1].alightStop)],
+      [stopLat(option.legs[i].boardStop),
+       stopLng(option.legs[i].boardStop)]);
   option.legs.forEach(leg => {
     const stops = routeStops(leg.route);
     const pts = [];
@@ -5878,7 +6067,7 @@ function journeyHeadHtml(o, extraHtml){
     : o._liveFirst === true
       ? ' <span class="live-tag">✅ 有即時班次</span>' : '';
   return '<div class="j-total"><span class="j-head-main">' +
-    nw((o.legs.length === 1 ? '直達' : '轉一次車') + directTagHtml(o) + mtrTagHtml(o) + liveTag) +
+    nw(transferCountText(o) + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) + liveTag) +
     nw('· 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米') +
     (extraHtml || '') + '</span>' +
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
@@ -5901,7 +6090,7 @@ function journeySummaryHtml(o, timed) {
     : '';
   const seq = [walkSeg(o.walk1)];
   o.legs.forEach((leg, i) => {
-    if (i) seq.push(walkSeg(o.transferWalk));
+    if (i) seq.push(walkSeg(transferWalkAt(o, i - 1)));
     seq.push(badgeHtml(leg.route));
   });
   seq.push(walkSeg(o.walk2));
@@ -5925,8 +6114,8 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-seq">' + seqHtml + '</span>' +
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
-    '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + mtrTagHtml(o) +
-    '<span>' + (o.legs.length === 1 ? '直達' : '轉一次車') +
+    '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) +
+    '<span>' + transferCountText(o) +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
     (fare.known ? ' · 車費 ' + fareText(fare.total) : ' · 車費資料暫缺') +
     '</span><span class="j-expand-label">㩒入睇詳盡教學 ▾</span></span>' +
@@ -6323,10 +6512,10 @@ function journeyStepsHtml(o, from, to, timed) {
     walkNavHtml(from, stopCoord(o.legs[0].boardStop), o.walk1) });
   o.legs.forEach((leg, li) => {
     if (li > 0) steps.push({ label: '🔁 轉車', body:
-      nw('落車步行約 ' + Math.round(o.transferWalk) + ' 米') + '去 ' +
+      nw('落車步行約 ' + Math.round(transferWalkAt(o, li - 1)) + ' 米') + '去 ' +
       esc(stopName(leg.boardStop)) + ' 轉車' +
       walkNavHtml(stopCoord(o.legs[li - 1].alightStop),
-        stopCoord(leg.boardStop), o.transferWalk) });
+        stopCoord(leg.boardStop), transferWalkAt(o, li - 1)) });
     steps.push({
       label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
       body: legBodyHtml(leg, li === 0, timed,
@@ -7738,7 +7927,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.66-web.1' +
+    foot.textContent = '米等車網站版 v2.67-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9143,7 +9332,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.66-web.1';
+    supportVer.textContent = '米等車網站版 v2.67-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
