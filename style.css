@@ -397,6 +397,8 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 /* v2.54 walking leg marker + nav link */
 .walk-pin{background:var(--surface,#fff);border:2px solid #047857;border-radius:50%;text-align:center;line-height:19px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .walk-nav{font-weight:700}
+.live-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--green-soft);color:var(--green-dark);font-size:12px;font-weight:700;white-space:nowrap}
+.live-tag.none{background:#fdeeda;color:#9a5b00}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}

@@ -1805,6 +1805,28 @@ function ensureMtrOption(sorted, limit) {
   else shown[shown.length - 1] = mtr;
   return shown;
 }
+/* v2.56 live-first ranking (pure): 米 screenshot — 49 had no live
+   times, only an estimate, yet ranked #2. First leg decides: a
+   transfer leg's live times now say nothing about boarding later.
+   etas null = fetch failed (unknown, never punished as no-service);
+   [] / no mins = operator reports no live service. */
+function liveEtaState(etas) {
+  if (!etas) return null;
+  return etas.some(e => e && e.mins != null);
+}
+function prioritizeLiveOptions(sorted, limit) {
+  const live = sorted.filter(o => o._liveFirst === true);
+  const unknown = sorted.filter(o => o._liveFirst !== true &&
+    o._liveFirst !== false);
+  const noLive = sorted.filter(o => o._liveFirst === false);
+  const sufficient = Math.min(limit, limit <= 3 ? 3 : 6);
+  const hideNoLive = live.length >= sufficient;
+  const pool = hideNoLive ? [...live, ...unknown]
+    : [...live, ...unknown, ...noLive];
+  return { shown: pool.slice(0, limit),
+           hiddenNoLive: hideNoLive ? noLive.length : 0,
+           liveCount: live.length, noLiveCount: noLive.length };
+}
 /* Planner pool with diversity: main pool + MTR-only pool merged,
    so a pure-MTR journey （長沙灣站荃灣綫→太子轉觀塘綫→黃大仙站）
    is always in the pool when one exists, even if slower buses
@@ -2699,6 +2721,12 @@ const I18N_PHRASES = [
 ['資料：香港天文台','资料：香港天文台','Source: Hong Kong Observatory'],
 ['🎄 聖誕新年港鐵安排','🎄 圣诞新年港铁安排','🎄 Christmas/New Year MTR arrangements'],
 ['暫時冇即時班次，等車約 ','暂时没有实时班次，等车约 ','No live times; wait about '],
+['⚠️ 暫無即時班次','⚠️ 暂无实时班次','⚠️ No live times'],
+['✅ 有即時班次','✅ 有实时班次','✅ Live times'],
+['暫時冇即時班次，唔代表而家有車；等車約 ','暂时没有实时班次，不代表现在有车；等车约 ','No live times — may not be running now; wait about '],
+['已收起 ','已收起 ','Hid '],
+[' 個暫無即時班次嘅搭法，只顯示真係有車嘅。',' 个暂无实时班次的路线，只显示真的有车的。',' option(s) with no live times — showing only services actually running.'],
+['有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。','有实时班次的路线排前面；暂无实时班次的排最后并标明。','Options with live times first; no-live-time options last and labelled.'],
 ['暫時冇即時班次','暂时没有实时班次','No live times'],
 ['暫時冇車','暂时没有车','No service now'],
 ['路線資料已更新，搵唔返呢個收藏','路线资料已更新，找不到这个收藏','Route data updated; this favourite no longer exists'],
@@ -3978,7 +4006,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.55';
+const APP_VERSION = '2.56';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4100,6 +4128,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.56', '行程方案識分有冇車：而家出發嘅搭法會先查第一程有冇即時班次，有車嘅排前面；暫無即時班次嘅會標明、排最後，有足夠有車方案時會收起，唔再用估計扮有車。全部都冇即時班次先會顯示估計並標明。',
+    '行程方案识分有没有车：现在出发的路线会先查第一程有没有实时班次，有车的排前面；暂无实时班次的会标明、排最后，有足够有车方案时会收起，不再用估计扮有车。全部都没有实时班次才会显示估计并标明。',
+    'Journeys now check for a real bus/train first: options whose first leg has live times rank first; options with no live times are labelled, ranked last, and hidden when enough live options exist — estimates no longer pretend a service is coming. Estimates show only when nothing has live times, clearly labelled.'],
   ['v2.55', '分享修復：設定「分享俾朋友」同行程分享，喺 App 入面會直接出系統分享俾你揀 WhatsApp 等平台，唔再淨係複製文字；網站版照用瀏覽器分享，唔支援先複製。連結只出現一次。',
     '分享修复：设置「分享给朋友」和行程分享，在 App 里会直接出系统分享让你选 WhatsApp 等平台，不再只是复制文字；网站版照用浏览器分享，不支持才复制。链接只出现一次。',
     'Share fixed: “Share with friends” in Settings and journey sharing now open the system share sheet in the app so you can pick WhatsApp or another app, instead of only copying text. The website uses browser sharing, with copy as fallback. The link appears only once.'],
@@ -4138,7 +4169,7 @@ if (typeof module !== 'undefined' && module.exports) {
     nearestStopPosOnRoute, distText,
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
-    planJourneyDiverse, JOURNEY_MODE_PREFS,
+    planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -5589,8 +5620,12 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
 /* v2.23: keep number+unit together so 米/分鐘 never orphan on wrap */
 function nw(text){ return '<span class="nowrap">' + text + '</span>'; }
 function journeyHeadHtml(o, extraHtml){
+  const liveTag = o._liveFirst === false
+    ? ' <span class="live-tag none">⚠️ 暫無即時班次</span>'
+    : o._liveFirst === true
+      ? ' <span class="live-tag">✅ 有即時班次</span>' : '';
   return '<div class="j-total"><span class="j-head-main">' +
-    nw((o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o)) +
+    nw((o.legs.length === 1 ? '直達' : '轉一次車') + mtrTagHtml(o) + liveTag) +
     nw('· 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米') +
     (extraHtml || '') + '</span>' +
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
@@ -5610,9 +5645,33 @@ function inlineJourneyCardHtml(o, from, to, idx) {
     '<div class="action-row"><button class="btn small" data-inline-share="' +
     idx + '">' + T('share') + '</button></div></div>';
 }
+/* v2.56: check first-leg live times for a candidate pool (deduped),
+   stamp _liveFirst/_firstEtas, return true if anything changed. */
+async function checkFirstLegLive(options) {
+  const jobs = new Map();
+  options.forEach(o => {
+    const leg = o.legs[0];
+    const key = leg.route + ':' + leg.boardStop + ':' + leg.boardPos;
+    if (!jobs.has(key)) jobs.set(key, fetchEta(leg.route, leg.boardStop, leg.boardPos));
+    o._liveKey = key;
+  });
+  const results = new Map();
+  await Promise.all([...jobs.entries()].map(async ([k, pr]) => {
+    results.set(k, await pr.catch(() => null));
+  }));
+  let changed = false;
+  options.forEach(o => {
+    const etas = results.get(o._liveKey);
+    const st = liveEtaState(etas);
+    if (o._liveFirst !== st) changed = true;
+    o._liveFirst = st; o._firstEtas = etas;
+  });
+  return changed;
+}
 function refreshInlineJourneyEtas(box, options) {
   options.forEach(o => o.legs.forEach(async leg => {
-    const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+    const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
+        ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
     box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
       leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
       if (etas && etas.length && etas[0].mins != null)
@@ -5621,7 +5680,7 @@ function refreshInlineJourneyEtas(box, options) {
           '</span>' + (etas[1] && etas[1].mins != null
             ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
       else
-        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，等車約 ' +
+        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
           leg.waitMin + ' 分鐘（估計）</span>';
     });
   }));
@@ -5723,8 +5782,22 @@ function renderInlineJourneyBox() {
   const sorted = applyModePref(raining
     ? rainBoostSort(sortOptions(pool, state.sortMode, state.fareType))
     : sortOptions(pool, state.sortMode, state.fareType), state.jModePref);
-  const options = state.jModePref === 'all'
-    ? ensureMtrOption(sorted, 3) : sorted.slice(0, 3);
+  let options, hiddenNoLive = 0;
+  if (cached.liveChecked) {
+    const sel = prioritizeLiveOptions(sorted, 3);
+    options = sel.shown; hiddenNoLive = sel.hiddenNoLive;
+    if (state.jModePref === 'all' && options.length &&
+        !options.some(optionHasMtr)) {
+      const mtr = sorted.find(o => optionHasMtr(o) &&
+        o._liveFirst !== false &&
+        o.total <= Math.min(...sorted.map(x => x.total)) + 20);
+      if (mtr && !options.includes(mtr))
+        options[options.length - 1] = mtr;
+    }
+  } else {
+    options = state.jModePref === 'all'
+      ? ensureMtrOption(sorted, 3) : sorted.slice(0, 3);
+  }
   cached.options = options;
   cached.etaAt = Date.now();
   if (cached.sel == null || cached.sel >= options.length) cached.sel = 0;
@@ -5733,7 +5806,12 @@ function renderInlineJourneyBox() {
     '<h2 class="inline-journey-head">🧭 由我而家位置去「' + esc(to.name) +
     '」</h2>' +
     '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
-    '時間係估計，等車時間係即時。</p>' +
+    '時間係估計，等車時間係即時。' +
+    (cached.liveChecked
+      ? (hiddenNoLive
+          ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法，只顯示真係有車嘅。'
+          : '有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。')
+      : '') + '</p>' +
     modePrefChipsHtml() +
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
     journeyChipsHtml('inline', options, cached.sel) +
@@ -5752,6 +5830,18 @@ function renderInlineJourneyBox() {
   const all = box.querySelector('#btn-inline-all');
   if (all) all.addEventListener('click', () => planJourneyToPlace(to));
   if (options.length) refreshInlineJourneyEtas(box, options);
+  if (!cached.liveChecked && !cached.liveChecking && sorted.length) {
+    cached.liveChecking = true;
+    const keyAtStart = cached.key;
+    checkFirstLegLive(sorted.slice(0, 12)).then(() => {
+      cached.liveChecking = false;
+      if (state.inlineJourney !== cached || cached.key !== keyAtStart)
+        return;
+      cached.liveChecked = true;
+      cached.sel = 0;
+      renderInlineJourneyBox();
+    }).catch(() => { cached.liveChecking = false; });
+  }
 }
 
 /* v2.24: centre pill is the single centre line; status line only
@@ -6135,8 +6225,23 @@ function renderJourneyResults() {
   const ranked = applyModePref(raining
     ? rainBoostSort(sortOptions(options, state.sortMode, state.fareType))
     : sortOptions(options, state.sortMode, state.fareType), state.jModePref);
-  const sorted = state.jModePref === 'all'
-    ? ensureMtrOption(ranked, 12) : ranked.slice(0, 12);
+  let sorted, hiddenNoLive = 0;
+  const liveReady = !timed && state.jLiveCheckedFor === options;
+  if (liveReady) {
+    const sel = prioritizeLiveOptions(ranked, 12);
+    sorted = sel.shown; hiddenNoLive = sel.hiddenNoLive;
+    if (state.jModePref === 'all' && sorted.length &&
+        !sorted.some(optionHasMtr)) {
+      const mtr = ranked.find(o => optionHasMtr(o) &&
+        o._liveFirst !== false &&
+        o.total <= Math.min(...ranked.map(x => x.total)) + 20);
+      if (mtr && !sorted.includes(mtr))
+        sorted[sorted.length - 1] = mtr;
+    }
+  } else {
+    sorted = state.jModePref === 'all'
+      ? ensureMtrOption(ranked, 12) : ranked.slice(0, 12);
+  }
   state.jShown = sorted;
   if (state.jMapSel >= sorted.length) state.jMapSel = 0;
   const sortName = (SORT_MODES.find(m => m.key === state.sortMode) || {}).name;
@@ -6149,6 +6254,11 @@ function renderJourneyResults() {
       ? '；車費資料暫缺嘅搭法會排最後，唔會當 $0' : '') +
     (state.sortMode === 'access'
       ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
+    (!timed && liveReady
+      ? (hiddenNoLive
+          ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法，只顯示真係有車嘅'
+          : '。有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明')
+      : '') +
     '</p>' +
     (raining ? '<div class="rain-banner">' + T('rainPick') +
       '（天文台有雨／暴雨警告，搭法按少步行＋港鐵優先排；' +
@@ -6232,7 +6342,8 @@ function renderJourneyResults() {
       } else {
         // Now-mode: next bus at boarding stop minus walk to stop.
         const leg = o.legs[0];
-        const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+        const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
+        ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
         const mins = etas && etas.length && etas[0].mins != null
           ? etas[0].mins : leg.waitMin;
         departMs = Date.now() + mins * 60000 -
@@ -6290,9 +6401,21 @@ function renderJourneyResults() {
     }));
   updateJourneyTraffic(sorted, timed);
   if (timed) return;
-  sorted.slice(0, 8).forEach(o => {
+  if (state.jLiveCheckedFor !== options && !state.jLiveChecking) {
+    state.jLiveChecking = true;
+    const optsAtStart = options;
+    checkFirstLegLive(ranked.slice(0, 18)).then(() => {
+      state.jLiveChecking = false;
+      if (state.jOptions !== optsAtStart) return;
+      state.jLiveCheckedFor = optsAtStart;
+      state.jMapSel = 0;
+      renderJourneyResults();
+    }).catch(() => { state.jLiveChecking = false; });
+  }
+  sorted.forEach(o => {
     o.legs.forEach(async leg => {
-      const etas = await fetchEta(leg.route, leg.boardStop, leg.boardPos);
+      const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
+        ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
       const el = box.querySelector('[data-j-eta="' + leg.route + ':' +
         leg.boardStop + ':' + leg.boardPos + '"]');
       if (el && etas && etas.length && etas[0].mins != null)
@@ -6301,7 +6424,7 @@ function renderJourneyResults() {
           '</span>' + (etas[1] && etas[1].mins != null
             ? '<span class="eta-chip">再下一班 ' + etas[1].mins + ' 分鐘</span>' : '');
       else if (el)
-        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，等車約 ' +
+        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
           leg.waitMin + ' 分鐘（估計）</span>';
     });
   });
@@ -7300,7 +7423,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.55-web.1' +
+    foot.textContent = '米等車網站版 v2.56-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8685,7 +8808,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.55-web.1';
+    supportVer.textContent = '米等車網站版 v2.56-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
