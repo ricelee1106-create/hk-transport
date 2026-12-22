@@ -3978,7 +3978,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.54';
+const APP_VERSION = '2.55';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4100,6 +4100,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.55', '分享修復：設定「分享俾朋友」同行程分享，喺 App 入面會直接出系統分享俾你揀 WhatsApp 等平台，唔再淨係複製文字；網站版照用瀏覽器分享，唔支援先複製。連結只出現一次。',
+    '分享修复：设置「分享给朋友」和行程分享，在 App 里会直接出系统分享让你选 WhatsApp 等平台，不再只是复制文字；网站版照用浏览器分享，不支持才复制。链接只出现一次。',
+    'Share fixed: “Share with friends” in Settings and journey sharing now open the system share sheet in the app so you can pick WhatsApp or another app, instead of only copying text. The website uses browser sharing, with copy as fallback. The link appears only once.'],
   ['v2.54', '朋友意見三連改：① 地點搜尋識關鍵字，打「causeway bay donki」「causway bay sogo」都識去邊，熱門商場地標即出完整地址，串錯少少都得；② 城巴循環線車費補齊（例如 25A 寶馬山→會展站），唔再一邊有車費一邊暫缺；③ 步行段有「🧭 步行導航」掣睇 Google 地圖實際步行路線，地圖虛線加 🚶 標記。',
     '朋友意见三连改：① 地点搜索识关键字，打「causeway bay donki」「causway bay sogo」都识去哪里，热门商场地标即出完整地址，拼错少少都行；② 城巴循环线车费补齐（例如 25A 宝马山→会展站），不再一边有车费一边暂缺；③ 步行段有「🧭 步行导航」按钮看 Google 地图实际步行路线，地图虚线加 🚶 标记。',
     'Three friend-feedback fixes: ① place search understands keywords — “causeway bay donki” and even “causway bay sogo” now find the right branch with its full address; ② Citybus circular-route fares completed (e.g. 25A Braemar Hill → Exhibition Centre Station), no more fare one way and “unavailable” the other; ③ walking legs get a “🧭 Walking directions” button for the actual Google Maps walking route, and the map dotted line carries a 🚶 marker.'],
@@ -7297,7 +7300,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.54-web.1' +
+    foot.textContent = '米等車網站版 v2.55-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -7729,15 +7732,35 @@ function closeCountdown() {
   if (ov) ov.classList.add('hidden');
   if (countdownWake) { countdownWake.release().catch(() => {}); countdownWake = null; }
 }
+/* v2.55 share: Android WebView has no navigator.share, so the app
+   must go through the native bridge (Intent chooser) first; the
+   website uses navigator.share; clipboard is only the fallback.
+   Text passed here never contains the URL when url is given, so
+   the link appears exactly once however the receiver renders it. */
+async function systemShare(title, text, url) {
+  if (window.NativeBridge && NativeBridge.shareText) {
+    NativeBridge.shareText(title || '', text || '', url || '');
+    return true;
+  }
+  const payload = { title: title || '', text: text || '' };
+  if (url) payload.url = url;
+  if (navigator.share &&
+      (!navigator.canShare || navigator.canShare(payload))) {
+    await navigator.share(payload);
+    return true;
+  }
+  return false;
+}
 /* 4. share journey */
 async function shareJourney(from, to, option) {
   const fare = option._fare || optionFare(option, state.fareType);
   const text = shareJourneyText(from, to, option,
     fare && fare.known ? fare.total : null);
   try {
-    if (navigator.share) { await navigator.share({ text }); return; }
+    if (await systemShare('米等車', text, '')) return;
     throw new Error('no share');
   } catch (e) {
+    if (e && e.name === 'AbortError') return;
     try {
       await navigator.clipboard.writeText(text);
       toastMsg(T('copied'));
@@ -8101,11 +8124,8 @@ async function renderHomeCommon() {
 async function shareApp() {
   const text = shareAppText();
   try {
-    if (navigator.share) {
-      await navigator.share({ title: '米等車',
-        text: shareAppText(null, false), url: SHARE_APP_URL });
-      return;
-    }
+    if (await systemShare('米等車', shareAppText(null, false),
+        SHARE_APP_URL)) return;
     throw new Error('no share');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
@@ -8665,7 +8685,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.54-web.1';
+    supportVer.textContent = '米等車網站版 v2.55-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
