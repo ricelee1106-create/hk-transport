@@ -2647,8 +2647,8 @@ const I18N_PHRASES = [
 ['☕ 支持小弟（官方收款碼）','☕ 支持开发者（官方收款码）','☕ Support the developer (official codes)'],
 ['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺 app 入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在 app 里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live inside the app so they cannot be swapped in shared images.'],
 ['睇官方收款碼','看官方收款码','View official payment codes'],
-['👆 㩒圖付款（開 PayMe）','👆 点图付款（打开 PayMe）','👆 Tap the code to pay (opens PayMe)'],
-['👆 㩒圖付款（開支付寶HK）','👆 点图付款（打开支付宝HK）','👆 Tap the code to pay (opens Alipay HK)'],
+['PayMe 冇通用一㩒付款連結（瀏覽器開會出 Forbidden）：請長按儲存圖片，再喺 PayMe App 掃碼／由相簿識別；或者用另一部手機掃上面個碼。','PayMe 没有通用一键付款链接（浏览器打开会出 Forbidden）：请长按保存图片，再在 PayMe App 扫码／从相册识别；或用另一部手机扫上面的码。','PayMe has no universal tap-to-pay link (it shows Forbidden in a browser): long-press to save the image, then scan it or pick it from your album in the PayMe app — or scan the code above with another phone.'],
+['支付寶HK 冇通用一㩒付款連結：請長按儲存圖片，再喺支付寶HK App 掃碼／由相簿識別；或者用另一部手機掃上面個碼。','支付宝HK 没有通用一键付款链接：请长按保存图片，再在支付宝HK App 扫码／从相册识别；或用另一部手机扫上面的码。','Alipay HK has no universal tap-to-pay link: long-press to save the image, then scan it or pick it from your album in the Alipay HK app — or scan the code above with another phone.'],
 ['轉數快冇通用一㩒連結：請長按儲存圖片，再喺銀行 App 掃碼／由相簿識別；或者用另一部手機掃上面個碼。','转数快没有通用一键链接：请长按保存图片，再在银行 App 扫码／从相册识别；或用另一部手机扫上面的码。','FPS has no universal tap-to-pay link: long-press to save the image, then scan it or pick it from your album in your bank app — or scan the code above with another phone.'],
 ['📜 使用條款及免責聲明','📜 使用条款及免责声明','📜 Terms & disclaimer'],
 ['用之前請睇一睇：資料來源、估計性質、私隱同隨心支持嘅講法都寫喺入面。','用之前请看一看：资料来源、估计性质、私隐和随心支持的说法都写在里面。','Please read: data sources, estimates, privacy and voluntary support are explained inside.'],
@@ -4009,7 +4009,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.57';
+const APP_VERSION = '2.58';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4131,6 +4131,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.58', '收款碼提示修正：實測 PayMe 同支付寶HK 收款連結一㩒都唔可以直接付款（PayMe 瀏覽器開會出 Forbidden，支付寶HK 只去下載／掃碼頁），所以移除誤導嘅一㩒付款連結，三個碼（PayMe／轉數快／支付寶HK）統一提示長按儲存圖片，再喺對應 App 掃碼／由相簿識別。付款前照舊核對收款人 RICE LEE。',
+    '收款码提示修正：实测 PayMe 和支付宝HK 收款链接一键都不能直接付款（PayMe 浏览器打开会出 Forbidden，支付宝HK 只去下载／扫码页），所以移除误导的一键付款链接，三个码（PayMe／转数快／支付宝HK）统一提示长按保存图片，再在对应 App 扫码／从相册识别。付款前照旧核对收款人 RICE LEE。',
+    'Payment-code hints corrected: testing showed neither PayMe nor Alipay HK links can pay in one tap (PayMe shows Forbidden in a browser; Alipay HK only opens a download/scan page), so the misleading tap-to-pay links are removed. All three codes (PayMe / FPS / Alipay HK) now explain saving the image and scanning it in the matching app. Still check the recipient is RICE LEE before paying.'],
   ['v2.57', '支持頁收款碼一㩒付款：PayMe 同支付寶HK 收款圖㩒入去會直接開對應 App 付款；轉數快冇通用一㩒連結，頁面會提示長按儲存圖片再喺銀行 App 掃碼／由相簿識別。付款前照舊核對收款人 RICE LEE。',
     '支持页收款码一键付款：PayMe 和支付宝HK 收款图点进去会直接打开对应 App 付款；转数快没有通用一键链接，页面会提示长按保存图片再在银行 App 扫码／从相册识别。付款前照旧核对收款人 RICE LEE。',
     'Tap-to-pay on the support page: tapping the PayMe or Alipay HK code opens that app to pay. FPS has no universal tap-to-pay link, so the page explains saving the image and scanning it in your bank app instead. Still check the recipient is RICE LEE before paying.'],
@@ -7429,7 +7432,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.57-web.1' +
+    foot.textContent = '米等車網站版 v2.58-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8814,7 +8817,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.57-web.1';
+    supportVer.textContent = '米等車網站版 v2.58-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
