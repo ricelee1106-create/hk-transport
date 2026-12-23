@@ -4654,7 +4654,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.84';
+const APP_VERSION = '2.85';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4818,6 +4818,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.85', '㩒檢查更新即刻見到新版提示：米喺設定㩒「檢查同更新資料」，明明有 v2.84 新版都冇提示出嚟。原因係新版提示之前插喺頁面最頂，喺設定下面㩒掣根本睇唔到；如果開 App 嗰陣已經出咗提示喺頂，㩒掣嗰陣仲會因為「提示已經存在」直接唔再出。而家手動㩒掣會即刻喺掣下面顯示檢查結果：有新版就將下載提示搬去掣隔籬俾你㩒，已經最新會寫明，查唔到（例如冇網絡）亦會講明唔再靜雞雞。',
+    '按检查更新即刻见到新版提示：米在设置按「检查和更新资料」，明明有 v2.84 新版都没有提示出来。原因是新版提示之前插在页面最顶，在设置下面按按钮根本看不到；如果开 App 时已经出了提示在顶，按按钮时还会因为「提示已经存在」直接不再出。现在手动按按钮会即刻在按钮下面显示检查结果：有新版就将下载提示搬去按钮旁边给你按，已经最新会写明，查不到（例如没有网络）亦会讲明不再静悄悄。',
+    'Tapping check for updates now shows the result where you tapped: Mai tapped Check & update data in Settings and saw no prompt even though v2.84 existed. The new-version banner was inserted at the very top of the page, out of view from Settings, and if the launch check had already created it there, the manual check returned early because a banner already existed. A manual tap now reports right under the button: a newer version moves the download prompt next to the button, already-latest is stated, and a failed check (e.g. offline) is reported instead of staying silent.'],
   ['v2.84', '朋友五點意見逐樣改：① 英文地點名搜得到——之前打「Manulife Place」會俾地址搜尋篩走，而家英文大廈名照樣出到宏利廣場，宏利廣場亦加入地點資料即刻有建議；② 車費同服務提示唔再霸頭位，行程教學步驟行先，車費／提示／交通資料收去下面「參考資料」；③ 巴士密度有得睇——即時搭法每程都會顯示「每幾多分鐘一班」加下一班／再下一班，miss 咗都知要等幾耐；④ 落車前兩三個站寫明，教學入面會列「落車前經過：…→ 落車站」，站名唔同都對得返；⑤ 步行唔使跳去 Google——步行段可以喺本頁地圖睇（虛線直線近似，有標明），Google 步行導航保留做逐條街導航選項。',
     '朋友五点意见逐样改：① 英文地点名搜得到——之前打「Manulife Place」会被地址搜索筛走，现在英文大厦名照样出到宏利广场，宏利广场亦加入地点资料即刻有建议；② 车费和服务提示不再霸头位，行程教学步骤行先，车费／提示／交通资料收去下面「参考资料」；③ 巴士密度有得看——实时搭法每程都会显示「每几多分钟一班」加下一班／再下一班，错过了都知道要等多久；④ 落车前两三个站写明，教学里面会列「落车前经过：…→ 落车站」，站名不同都对得返；⑤ 步行不用跳去 Google——步行段可以在本页地图看（虚线直线近似，有标明），Google 步行导航保留做逐条街导航选项。',
     'Five friend-feedback fixes: ① English place names work — “Manulife Place” was being filtered out of address search; English building names now resolve (Manulife Place is also in the local place data for instant suggestions). ② Fares and service alerts no longer lead the detail view: step-by-step directions come first, with fare/alerts/traffic under Reference below. ③ Service frequency shown — every leg of a leave-now journey now shows the headway (“every X–Y min”) plus next and following departures, so a missed bus is not a mystery. ④ The 2–3 stops before yours are listed in the step guide (“Stops before yours: … → your stop”), so differing stop names still line up. ⑤ Walking without leaving the page — each walking leg can open an in-page map (dashed straight-line approximation, labelled), with Google walking directions kept for turn-by-turn streets.'],
@@ -4944,7 +4947,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8444,7 +8447,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.84-web.1');
+  lines.push('而家網站版本：v2.85-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8509,65 +8512,127 @@ function currentAppVersion() {
   return isNewerRelease(APP_VERSION, native) ? APP_VERSION
     : (native || APP_VERSION);
 }
-async function checkAppUpdate(force) {
-  if (!bridge || !bridge.appVersion) return;
+function appUpdateMsg(kind, ver, current) {
+  const lang = curLang();
+  const t = {
+    checking: ['⏳ 檢查緊有冇新版 App…', '⏳ 检查有没有新版 App…',
+      '⏳ Checking for a new app version…'],
+    latest: ['✅ 已經係最新版（v' + current + '），唔使更新。',
+      '✅ 已经是最新版（v' + current + '），不用更新。',
+      '✅ Already on the latest version (v' + current + ').'],
+    failed: ['⚠️ 而家查唔到新版（可能冇網絡），稍後再㩒一次；或者去網站睇最新版。',
+      '⚠️ 现在查不到新版（可能没有网络），稍后再按一次；或者去网站看最新版。',
+      '⚠️ Could not check for updates (maybe offline). Tap again later, or check the website.'],
+    newer: ['🆕 有新版 App v' + ver + '（你而家用 v' + current +
+        '）。㩒呢度即刻喺 App 入面下載安裝新版，版面同網站一樣，收藏保留。',
+      '🆕 有新版 App v' + ver + '（你现在用 v' + current +
+        '）。点这里即刻在 App 里面下载安装新版，版面跟网站一样，收藏保留。',
+      '🆕 A newer app version v' + ver + ' is available (you have v' +
+        current + '). Tap to download and install it inside the app; ' +
+        'favourites are kept.']
+  }[kind];
+  return lang === 'en' ? t[2] : lang === 'sc' ? t[1] : t[0];
+}
+function showAppUpdateStatus(text) {
+  const el = $('#app-update-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('hidden');
+}
+async function fetchLatestAppVersion() {
+  /* version.txt first, update.json as fallback — a manual check must
+     not fail silently just because one file was cached/missing. */
   try {
     const r = await fetch(
       'https://ricelee1106-create.github.io/hk-transport/version.txt?r=' +
       Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
-    const latest = (await r.text()).trim();
+    if (r.ok) {
+      const v = (await r.text()).trim();
+      if (parseReleaseVersion(v)) return v;
+    }
+  } catch (e) { /* try update.json */ }
+  const r2 = await fetch(
+    'https://ricelee1106-create.github.io/hk-transport/update.json?r=' +
+    Date.now(), { cache: 'no-store' });
+  if (!r2.ok) throw new Error('update check http ' + r2.status);
+  const j = await r2.json();
+  if (!j || !parseReleaseVersion(j.version))
+    throw new Error('update check bad version');
+  return String(j.version);
+}
+async function checkAppUpdate(force) {
+  if (!bridge || !bridge.appVersion) return;
+  /* v2.85: 米 tapped Check in Settings and saw nothing. The banner
+     was prepended to #main (top of page, out of view from Settings)
+     and an existing launch banner made the manual check return
+     early. Manual (force) checks now always report under the
+     button and move the banner next to it. */
+  if (force) showAppUpdateStatus(appUpdateMsg('checking'));
+  try {
+    const latest = await fetchLatestAppVersion();
     const current = currentAppVersion();
     if (!isNewerRelease(latest, current)) {
       const old = $('#app-update-banner');
       if (old) old.remove();
+      if (force) showAppUpdateStatus(appUpdateMsg('latest', '', current));
       return;
     }
     const ver = latest.replace(/-web\.\d+$/, '');
     if (!force && store.get('appUpdateDismissed') === ver) return;
-    if ($('#app-update-banner')) return;
-    const lang = curLang();
-    const msg = lang === 'en'
-      ? '🆕 A newer app version v' + ver + ' is available (you have v' +
-        current + '). Updating data does not update the app — tap to ' +
-        'download and install it inside the app; favourites are kept.'
-      : lang === 'sc'
-      ? '🆕 有新版 App v' + ver + '（你现在用 v' + current +
-        '）。更新资料不会更新 App 本身，点这里去网站下载新版覆盖安装，收藏保留。'
-      : '🆕 有新版 App v' + ver + '（你而家用 v' + current +
-        '）。㩒呢度即刻喺 App 入面下載安裝新版，版面同網站一樣，收藏保留。';
-    const bar = document.createElement('div');
-    bar.id = 'app-update-banner';
-    bar.className = 'app-update-banner';
-    bar.innerHTML = '<span></span>' +
-      '<button type="button" class="banner-toggle" id="app-update-dismiss">' +
-      (lang === 'en' ? 'Later' : lang === 'sc' ? '稍后' : '稍後') +
-      '</button>';
-    bar.querySelector('span').textContent = msg;
-    bar.addEventListener('click', e => {
-      if (e.target.id === 'app-update-dismiss') {
-        store.set('appUpdateDismissed', ver);
-        bar.remove();
-        return;
-      }
-      if (bridge && bridge.installUpdate) {
-        const span = bar.querySelector('span');
-        if (span) span.textContent = updateStatusText('checking', '');
-        bridge.installUpdate();
+    let bar = $('#app-update-banner');
+    if (!bar) {
+      const lang = curLang();
+      bar = document.createElement('div');
+      bar.id = 'app-update-banner';
+      bar.className = 'app-update-banner';
+      bar.innerHTML = '<span></span>' +
+        '<button type="button" class="banner-toggle" id="app-update-dismiss">' +
+        (lang === 'en' ? 'Later' : lang === 'sc' ? '稍后' : '稍後') +
+        '</button>';
+      bar.addEventListener('click', e => {
+        if (e.target.id === 'app-update-dismiss') {
+          store.set('appUpdateDismissed', ver);
+          bar.remove();
+          return;
+        }
+        if (bridge && bridge.installUpdate) {
+          const span = bar.querySelector('span');
+          if (span) span.textContent = updateStatusText('checking', '');
+          bridge.installUpdate();
+        } else {
+          openUrl('https://ricelee1106-create.github.io/hk-transport/');
+        }
+      });
+    }
+    const span = bar.querySelector('span');
+    if (span) span.textContent = appUpdateMsg('newer', ver, current);
+    if (force) {
+      /* Put it where the user just tapped and bring it into view. */
+      const status = $('#app-update-status');
+      if (status && status.parentNode) {
+        status.parentNode.insertBefore(bar, status.nextSibling);
+        showAppUpdateStatus(appUpdateMsg('newer', ver, current));
       } else {
-        openUrl('https://ricelee1106-create.github.io/hk-transport/');
+        const main = $('#main');
+        if (main) main.prepend(bar);
       }
-    });
-    const main = $('#main');
-    if (main) main.prepend(bar);
-  } catch (e) { /* offline: stay silent */ }
+      if (bar.scrollIntoView)
+        bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (!bar.parentNode) {
+      const main = $('#main');
+      if (main) main.prepend(bar);
+    }
+  } catch (e) {
+    if (force) showAppUpdateStatus(appUpdateMsg('failed'));
+    /* launch check offline: stay silent */
+  }
 }
 function renderDataStatus() {
   const el = $('#data-status');
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.84-web.1' +
+    foot.textContent = '米等車網站版 v2.85-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10130,7 +10195,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.84-web.1';
+    supportVer.textContent = '米等車網站版 v2.85-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
