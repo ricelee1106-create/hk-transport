@@ -546,6 +546,9 @@ input[type=text],input[type=search]{font-size:17px;padding:13px}
 .notice-summary.notice-severe{background:#991b1b;border:2px solid #fecaca}
 .notice-body .weather-strip,.notice-body .disruption-strip,.notice-body .festival-strip{margin-top:8px}
 
+.app-update-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#FFF4E5;color:#7A4A00;font-size:14.5px;font-weight:700;line-height:1.5;border:1px solid #F0D3A0;cursor:pointer;display:flex;gap:8px;align-items:center}
+.app-update-banner span{flex:1 1 auto}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

@@ -4637,7 +4637,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.79';
+const APP_VERSION = '2.80';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4779,6 +4779,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.80', 'App 同網站版面一致＋新版提示：米發現 App 更新咗資料之後，版面都仲同網站唔同（天氣／提示／聖誕安排冇合併一行）。原因係「更新資料」只更新路線資料，唔會更新 App 本身，舊版 App 版面唔會自己變新。而家 App 開啟嗰陣會自己向網站查有冇新版本，有新版會出提示，一㩒去網站下載新版覆蓋安裝（收藏保留）；設定「資料」亦講明更新資料唔等於更新 App。網站版照舊自動更新，唔使理。',
+    'App 与网站版面一致＋新版提示：米发现 App 更新了资料之后，版面都还与网站不同（天气／提示／圣诞安排没有合并一行）。原因是「更新资料」只更新路线资料，不会更新 App 本身，旧版 App 版面不会自己变新。现在 App 开启时会自己向网站查有没有新版本，有新版会出提示，一按去网站下载新版覆盖安装（收藏保留）；设置「资料」亦讲明更新资料不等于更新 App。网站版照旧自动更新，不用理。',
+    'App matches the website, with a new-version prompt: Mai found that after updating data in the app, the layout still differed from the website (weather/alerts/Christmas not merged into one line). “Update data” only refreshes route data — it never updates the app itself, so an old app keeps its old layout. The app now checks the website for a newer version on launch and shows a prompt linking to the download; installing over the old app keeps favourites. Settings now states plainly that updating data is not updating the app. The website still updates itself.'],
   ['v2.79', '公開前全面檢查修正：查路線入準確路線編號（例如 40）嗰陣，路線本身排最前，唔再俾地址有「40」嘅車站霸頭位；「海濱匯／海濱滙」加入地點資料，入名即刻有建議，唔使等地址搜尋。逐頁檢查過搜尋、附近、查路線、收藏、設定、主題、語言同分享，冇發現其他問題。',
     '公开前全面检查修正：查路线入准确路线编号（例如 40）的时候，路线本身排最前，不再被地址有「40」的车站霸头位；「海滨汇」加入地点资料，入名即刻有建议，不用等地址搜索。逐页检查过搜索、附近、查路线、收藏、设置、主题、语言和分享，没有发现其他问题。',
     'Pre-launch full check fixes: typing an exact route number (e.g. 40) in route search now puts the route itself first instead of stops whose address contains “40”; The Quayside （海濱匯） is now in the place data so it suggests instantly without waiting for address lookup. Search, Nearby, Routes, Favourites, Settings, themes, languages and sharing were all checked page by page with no other problems found.'],
@@ -4880,7 +4883,17 @@ const CHANGELOG = [
     'Share text fixed — the website link now appears only once.']
 ];
 
-const CHANGELOG_DATES = { 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+function parseReleaseVersion(text) {
+  const m = String(text || '').match(/(\d+)\.(\d+)/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+function isNewerRelease(candidate, current) {
+  const a = parseReleaseVersion(candidate);
+  const b = parseReleaseVersion(current);
+  if (!a || !b) return false;
+  return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
+}
+const CHANGELOG_DATES = { 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -4921,7 +4934,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
-    proactivePromptItems, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
+    proactivePromptItems, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -8319,17 +8332,68 @@ function dataStatusText() {
   lines.push('公眾假期清單：跟網站版本更新');
   lines.push('綠色小巴路線：運輸署雙週版（可能比營辦商遲一至三星期）；' +
     '班次頻率按路線對應保留，新路線用一般估計並會標明');
+  lines.push('注意：「檢查同更新資料」只更新路線資料，唔會更新 App 版面；App 有新版會喺開啟嗰陣提示下載。');
   if (meta && meta.updatedAt)
     lines.push('上次成功更新：' +
       new Date(meta.updatedAt).toLocaleString('zh-HK', { hour12: false }));
   return lines.join('\n');
+}
+
+/* v2.80: app self-check for a newer release. 米 updated route
+   data in an old app and the layout stayed old — data update is
+   not app update. On launch (Android bridge only; the website
+   auto-updates) fetch the site version.txt and, if newer than
+   this app, show a prompt to download the new APK. Dismiss is
+   remembered per version. */
+async function checkAppUpdate() {
+  if (!bridge || !bridge.appVersion) return;
+  try {
+    const r = await fetch(
+      'https://ricelee1106-create.github.io/hk-transport/version.txt?r=' +
+      Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const latest = (await r.text()).trim();
+    const current = bridge.appVersion() || APP_VERSION;
+    if (!isNewerRelease(latest, current)) return;
+    const ver = latest.replace(/-web\.\d+$/, '');
+    if (store.get('appUpdateDismissed') === ver) return;
+    if ($('#app-update-banner')) return;
+    const lang = curLang();
+    const msg = lang === 'en'
+      ? '🆕 A newer app version v' + ver + ' is available (you have v' +
+        current + '). Updating data does not update the app — tap to ' +
+        'download the new version; favourites are kept.'
+      : lang === 'sc'
+      ? '🆕 有新版 App v' + ver + '（你现在用 v' + current +
+        '）。更新资料不会更新 App 本身，点这里去网站下载新版覆盖安装，收藏保留。'
+      : '🆕 有新版 App v' + ver + '（你而家用 v' + current +
+        '）。更新資料唔會更新 App 本身，㩒呢度去網站下載新版覆蓋安裝，收藏保留。';
+    const bar = document.createElement('div');
+    bar.id = 'app-update-banner';
+    bar.className = 'app-update-banner';
+    bar.innerHTML = '<span></span>' +
+      '<button type="button" class="banner-toggle" id="app-update-dismiss">' +
+      (lang === 'en' ? 'Later' : lang === 'sc' ? '稍后' : '稍後') +
+      '</button>';
+    bar.querySelector('span').textContent = msg;
+    bar.addEventListener('click', e => {
+      if (e.target.id === 'app-update-dismiss') {
+        store.set('appUpdateDismissed', ver);
+        bar.remove();
+        return;
+      }
+      openUrl('https://ricelee1106-create.github.io/hk-transport/');
+    });
+    const main = $('#main');
+    if (main) main.prepend(bar);
+  } catch (e) { /* offline: stay silent */ }
 }
 function renderDataStatus() {
   const el = $('#data-status');
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.79-web.1' +
+    foot.textContent = '米等車網站版 v2.80-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9191,6 +9255,7 @@ function ensureCoreDatasets() {
     if (!trafficSegs.length) initTrafficSegments(window.TRAFFIC_SEGMENTS);
     if (curLang() !== 'tc') translateDom(document.body, curLang());
     renderDataStatus();
+  checkAppUpdate();
     return true;
   })();
   return _coreDataPromise;
@@ -9890,7 +9955,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.79-web.1';
+    supportVer.textContent = '米等車網站版 v2.80-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
