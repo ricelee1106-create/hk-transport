@@ -963,6 +963,41 @@ function evaluateArriveBy(option, targetMs) {
   return best;
 }
 
+/* v2.78: does this option actually run if leaving at nowMs?
+   true = every leg has a departure within a sensible wait;
+   false = some leg definitively has none (e.g. morning-peak-only
+   234D at 14:23); null = unknown (no freq data / fallback hours),
+   never punished. Sequential ready times, like approxAvailable. */
+function optionServiceNow(option, nowMs) {
+  if (!FREQ || !option || !option.legs || !option.legs.length) return null;
+  let t = (nowMs == null ? Date.now() : nowMs) +
+    walkMinutes(option.walk1) * 60000;
+  let unknown = false;
+  for (let i = 0; i < option.legs.length; i++) {
+    const leg = option.legs[i];
+    const nd = nextDeparture(leg.route, leg.boardPos, t,
+      i === 0 ? 120 : 90, leg.alightPos);
+    if (!nd) {
+      if (freqWindows(leg.route).fallback) { unknown = true; continue; }
+      return false;
+    }
+    if (nd.fallback) unknown = true;
+    t = nd.boardMs + leg.rideMin * 60000;
+    if (i < option.legs.length - 1)
+      t += walkMinutes(transferWalkAt(option, i)) * 60000;
+  }
+  return unknown ? null : true;
+}
+/* Stable partition: options running now (or unknown) first,
+   definitively-not-running last. Used for leave-now ranking so
+   morning-peak-only routes cannot lead an afternoon search. */
+function demoteNoServiceNow(sorted) {
+  const arr = sorted || [];
+  if (!arr.some(o => o._serviceNow === false)) return [...arr];
+  return [...arr.filter(o => o._serviceNow !== false),
+          ...arr.filter(o => o._serviceNow === false)];
+}
+
 /* Journey planner: direct + one transfer (incl. cross-mode, walk <=350m).
    opts.timed = { mode: 'depart'|'arrive', atMs } for departure-time
    planning; without it, existing live behaviour is unchanged. */
@@ -1187,28 +1222,58 @@ function planJourney(origin, dest, modes, opts) {
   // keeps route variants apart (e.g. 107 normal vs via Ocean Park run on
   // different days) and a bigger pool, since services not running at the
   // chosen time are filtered out afterwards.
-  const seen = new Set(), deduped = [];
+  const seen = new Set(), dedupedAll = [];
   const optionKey = o => o.legs.map(l => (timed ? l.route : routeMode(l.route) + '|' +
       routeCode(l.route)) + '|' + stopName(l.boardStop) + '|' +
       stopName(l.alightStop)).join('>');
+  /* v2.78: leave-now pool must look past peak-only variants.
+     麗城花園->海濱滙 at 14:23: the fastest 24 options were all
+     morning-peak-only 234D variants, so a plain top-30 pool held
+     no all-day simple option (40 direct ranked ~244th) and the
+     friend was shown morning buses in the afternoon. Dedupe a
+     wider pool, stamp service-now, running options first. */
+  const poolCap = timed ? Infinity
+    : (FREQ ? Math.max(maxResults, 300) : maxResults);
   for (const o of options) {
     const key = optionKey(o);
     if (seen.has(key)) continue;
-    seen.add(key); deduped.push(o);
-    if (!timed && deduped.length >= maxResults) break;
+    seen.add(key); dedupedAll.push(o);
+    if (!timed && dedupedAll.length >= poolCap) break;
+  }
+  let deduped = dedupedAll;
+  if (!timed && FREQ) {
+    const nowMs = (opts && opts.nowMs != null) ? opts.nowMs : Date.now();
+    for (const o of dedupedAll) o._serviceNow = optionServiceNow(o, nowMs);
+    deduped = demoteNoServiceNow(dedupedAll).slice(0, maxResults);
+  } else if (!timed) {
+    deduped = dedupedAll.slice(0, maxResults);
   }
   if (!timed) {
+    const nowMs2 = (opts && opts.nowMs != null) ? opts.nowMs : Date.now();
+    const serviceNowOf = o => o._serviceNow !== undefined ? o._serviceNow
+      : (o._serviceNow = FREQ ? optionServiceNow(o, nowMs2) : null);
     /* v2.62: reserve the fastest direct option in the candidate pool.
        Enterprise Square -> Tin Wan: direct 107 (~64 min) ranked below
        100 faster-looking transfers, so a plain top-30 pool dropped it
        entirely and only transfer options were ever shown. */
-    if (deduped.length && !deduped.some(o => o.legs.length === 1)) {
+    if (deduped.length &&
+        !deduped.some(o => o.legs.length === 1 &&
+          o._serviceNow !== false)) {
       const direct = options.find(o => o.legs.length === 1 &&
-        !seen.has(optionKey(o)));
+          serviceNowOf(o) !== false && !deduped.includes(o)) ||
+        (!deduped.some(o => o.legs.length === 1)
+          ? options.find(o => o.legs.length === 1 &&
+              !deduped.includes(o))
+          : null);
       if (direct) {
         direct._directPick = true;
         if (deduped.length < maxResults) deduped.push(direct);
-        else deduped[deduped.length - 1] = direct;
+        else {
+          let idx = deduped.findIndex(o => o.legs.length === 1 &&
+            o._serviceNow === false);
+          if (idx < 0) idx = deduped.length - 1;
+          deduped[idx] = direct;
+        }
       }
     }
     /* v2.67: reserve the fastest feeder-to-MTR option too, so a
@@ -1216,7 +1281,8 @@ function planJourney(origin, dest, modes, opts) {
        instead of only the long walk to the station. */
     if (deduped.length && !deduped.some(o => o._feederMtr)) {
       const feeder = options.find(o => o._feederMtr &&
-        !seen.has(optionKey(o)));
+          serviceNowOf(o) !== false && !deduped.includes(o)) ||
+        options.find(o => o._feederMtr && !deduped.includes(o));
       if (feeder) {
         feeder._feederPick = true;
         if (deduped.length < maxResults) deduped.push(feeder);
@@ -1238,7 +1304,7 @@ function planJourney(origin, dest, modes, opts) {
     if (deduped.length) {
       const bestByCode = new Map();
       for (const o of options) {
-        if (!isMinibusFeeder(o) ||
+        if (!isMinibusFeeder(o) || serviceNowOf(o) === false ||
             o.total > deduped[0].total + 25) continue;
         const code = routeCode(o.legs[0].route);
         if (!bestByCode.has(code)) bestByCode.set(code, o);
@@ -2154,13 +2220,20 @@ function applyModePref(sorted, pref) {
    timed options), however much slower than the transfers it is.
    Marks it so the card can carry a ⭐ 最快直達 tag. */
 function fastestDirectOption(pool) {
+  /* v2.78: a direct bus that is not running now (morning-peak-only
+     234D in the afternoon) must not take the ⭐最快直達 slot from
+     an all-day direct (40) that is. Live first, then service-now,
+     then any direct (still shown labelled when nothing runs). */
+  const tier = o => o._liveFirst === true ? 0
+    : (o._liveFirst === false || o._serviceNow === false) ? 2 : 1;
   let best = null;
   for (const o of pool || []) {
     if (!optionIsDirect(o)) continue;
     const score = o.arrivalMs != null ? o.arrivalMs : o.total;
     const bestScore = best == null ? null
       : (best.arrivalMs != null ? best.arrivalMs : best.total);
-    if (!best || score < bestScore) best = o;
+    if (!best || tier(o) < tier(best) ||
+        (tier(o) === tier(best) && score < bestScore)) best = o;
   }
   if (best) {
     (pool || []).forEach(o => { o._fastestDirect = o === best; });
@@ -2260,7 +2333,7 @@ function ensureDirectOption(sorted, limit) {
 /* Live-check pool: top N plus the fastest direct, so its live state
    is known even when it ranks below the checked slice. */
 function liveCheckPool(sorted, limit) {
-  const pool = sorted.slice(0, limit);
+  const pool = demoteNoServiceNow(sorted).slice(0, limit);
   const direct = fastestDirectOption(sorted);
   if (direct && !pool.includes(direct)) pool.push(direct);
   const feeder = fastestFeederOption(sorted);
@@ -4563,7 +4636,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.77';
+const APP_VERSION = '2.78';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4705,6 +4778,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.78', '唔再俾朝早先有嘅車你：朋友麗城花園去海濱滙，下晝搜尋出嚟頭幾架全部係朝早繁忙時間先有嘅 234D，最簡單而家有車嘅 40 直達反而冇出現。原因係「而家出發」搜尋之前冇計班次時間，朝早車排晒前面霸住名單。而家搜尋會先計邊啲搭法而家真係有車，嗰啲排前面同優先保留（包括直達車），朝早／繁忙時間先有嘅車唔會再霸位；如果真係冇車，照舊會顯示並標明暫無即時班次。另外地址建議清單而家可以手指拉上落捲動，唔會一觸碰就即時揀咗，放手㩒先算揀。',
+    '不再给你早上才有的车：朋友丽城花园去海滨汇，下午搜索出来头几架全部是早上繁忙时间才有的 234D，最简单现在有车的 40 直达反而没有出现。原因是「现在出发」搜索之前没有计班次时间，早上车排在前面霸住名单。现在搜索会先计哪些搭法现在真的有车，那些排前面和优先保留（包括直达车），早上／繁忙时间才有的车不会再霸位；如果真的没有车，照旧会显示并标明暂无即时班次。另外地址建议清单现在可以手指拉上落滚动，不会一触碰就即时选了，放手按才算选。',
+    'No more morning-only buses in the afternoon: a friend searching Belvedere Garden to The Quayside in the afternoon was shown morning-peak-only 234D options first, while the simple all-day direct 40 never appeared. Leave-now search did not check service hours, so peak-only variants filled the list. Search now checks which journeys actually run now and ranks and reserves those first (direct included); morning/peak-only services no longer take the slots. When nothing runs, options still show, labelled as having no live times. Address suggestion lists can now be scrolled with a finger drag instead of picking on first touch; a tap picks on release.'],
   ['v2.77', '港鐵轉綫車費計一程：米發現長沙灣去北角喺金鐘轉綫，之前車費逐段相加（$13.2+$7.4=$20.6），但港鐵站內轉綫唔出閘，實際只收一程 $15.8。而家所有港鐵站內轉綫（包括中環／香港、尖沙咀／尖東指定轉乘）都按起點站去終點站計一程車費，小童同長者優惠一樣跟一程計；教學入面第二段會寫「車費已計入港鐵一程」，唔再逐段顯示。巴士／小巴接駁港鐵再轉綫都一樣，港鐵部分只計一程。機場快綫車費照舊分開計。',
     '港铁转线车费计一程：米发现长沙湾去北角在金钟转线，之前车费逐段相加（$13.2+$7.4=$20.6），但港铁站内转线不出闸，实际只收一程 $15.8。现在所有港铁站内转线（包括中环／香港、尖沙咀／尖东指定转乘）都按起点站去终点站计一程车费，小童和长者优惠一样跟一程计；教学里面第二段会写「车费已计入港铁一程」，不再逐段显示。巴士／小巴接驳港铁再转线都一样，港铁部分只计一程。机场快线车费照旧分开计。',
     'MTR interchange fares charged as one journey: Mai found Cheung Sha Wan to North Point changing at Admiralty was priced per line ($13.2+$7.4=$20.6), but interchange inside the paid area is a single $15.8 fare. All MTR interchanges (including the designated Central/Hong Kong and Tsim Sha Tsui/East Tsim Sha Tsui transfers) now price origin station to destination station as one fare, child and concession fares included; the second leg in the step guide says the fare is included in the through MTR fare instead of showing a second amount. Bus/minibus feeder plus MTR interchange works the same way. Airport Express fares stay separate.'],
@@ -4800,7 +4876,7 @@ const CHANGELOG = [
     'Share text fixed — the website link now appears only once.']
 ];
 
-const CHANGELOG_DATES = { 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -4815,6 +4891,7 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
+    optionServiceNow, demoteNoServiceNow,
     optionIsFeederMtr, fastestFeederOption, transferWalkAt,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
@@ -5394,6 +5471,10 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
   if (!box._delegated) {
     box._delegated = true;
     const pickFromEvent = ev => {
+      /* v2.78: a finger drag scrolls the list, it must not pick.
+         Picking happens on click (after finger-up); if the finger
+         moved, suppress that click even if the WebView fires one. */
+      if (box._dragMoved) { box._dragMoved = false; return; }
       const clearBtn = ev.target.closest &&
         ev.target.closest('.suggest-clear');
       if (clearBtn) {
@@ -5429,7 +5510,21 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
       // （顯示唔到入去） instead of staying covered by suggestions.
       if (inp && inp.blur) inp.blur();
     };
-    const down = ev => { box._pointerDown = true; pickFromEvent(ev); };
+    const down = ev => {
+      // Freeze re-renders while the finger is down (v2.27), but do
+      // NOT pick yet: the user may be starting a scroll drag.
+      box._pointerDown = true;
+      const t = (ev.touches && ev.touches[0]) || ev;
+      box._downX = t.clientX; box._downY = t.clientY;
+      box._dragMoved = false;
+    };
+    const move = ev => {
+      if (!box._pointerDown) return;
+      const t = (ev.touches && ev.touches[0]) || ev;
+      if (Math.abs(t.clientY - (box._downY || 0)) > 10 ||
+          Math.abs(t.clientX - (box._downX || 0)) > 10)
+        box._dragMoved = true;
+    };
     const up = () => {
       box._pointerDown = false;
       const pending = box._pendingRender;
@@ -5438,8 +5533,9 @@ function renderSuggestBox(input, box, hits, onPick, opts) {
         setTimeout(() => renderSuggestBox(...pending), 30);
     };
     box.addEventListener('pointerdown', down);
-    box.addEventListener('touchstart', down, { passive: false });
-    box.addEventListener('mousedown', pickFromEvent);
+    box.addEventListener('touchstart', down, { passive: true });
+    box.addEventListener('pointermove', move);
+    box.addEventListener('touchmove', move, { passive: true });
     box.addEventListener('click', pickFromEvent);
     box.addEventListener('pointerup', up);
     box.addEventListener('pointercancel', up);
@@ -6549,9 +6645,9 @@ function renderInlineJourneyBox() {
   const { pool, to } = cached;
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
-  const sorted = applyModePref(raining
+  const sorted = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(pool, state.sortMode, state.fareType))
-    : sortOptions(pool, state.sortMode, state.fareType), state.jModePref);
+    : sortOptions(pool, state.sortMode, state.fareType), state.jModePref));
   let options, hiddenNoLive = 0;
   if (cached.liveChecked) {
     const sel = prioritizeLiveOptions(sorted, 3);
@@ -7033,9 +7129,9 @@ function renderJourneyResults() {
   });
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
-  const ranked = applyModePref(raining
+  const ranked = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(options, state.sortMode, state.fareType))
-    : sortOptions(options, state.sortMode, state.fareType), state.jModePref);
+    : sortOptions(options, state.sortMode, state.fareType), state.jModePref));
   let sorted, hiddenNoLive = 0;
   const liveReady = !timed && state.jLiveCheckedFor === options;
   if (liveReady) {
@@ -8222,7 +8318,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.77-web.1' +
+    foot.textContent = '米等車網站版 v2.78-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9783,7 +9879,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.77-web.1';
+    supportVer.textContent = '米等車網站版 v2.78-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
