@@ -76,7 +76,7 @@ const PLACES = [
    locally and instantly, with spelling tolerance; ALS still runs
    for everything else. [name, nameEn, lat, lng, address, aliases,
    district keywords] */
-const LANDMARKS = [["唐吉訶德銅鑼灣名珠城店","DON DON DONKI Causeway Bay",22.28088,114.18562,"灣仔區 · 記利佐治街25號","donki|don don donki|唐吉訶德|唐吉柯德","銅鑼灣 causeway bay"],["唐吉訶德尖沙咀美麗華店","DON DON DONKI Tsim Sha Tsui",22.30027,114.17243,"油尖旺區 · 彌敦道118號","donki|don don donki|唐吉訶德","尖沙咀 tsim sha tsui tst"],["唐吉訶德荃灣海之戀店","DON DON DONKI Tsuen Wan",22.36766,114.11017,"荃灣區 · 海之戀 · 大河道100號","donki|don don donki|唐吉訶德","荃灣 tsuen wan"],["唐吉訶德將軍澳店","DON DON DONKI Tseung Kwan O",22.3071,114.25819,"西貢區 · 將軍澳中心 · 唐德街9號","donki|don don donki|唐吉訶德","將軍澳 tseung kwan o tko"],["唐吉訶德黃埔店","DON DON DONKI Whampoa",22.30404,114.18985,"九龍城區 · 黃埔花園 · 船景街10號","donki|don don donki|唐吉訶德","黃埔 紅磡 whampoa hung hom"],["崇光百貨銅鑼灣店","SOGO Causeway Bay",22.28032,114.18446,"灣仔區 · 軒尼詩道555號","sogo|崇光","銅鑼灣 causeway bay"],["崇光百貨啟德店","SOGO Kai Tak",22.33262,114.20072,"九龍城區 · 雙子匯 · 協調道12號","sogo|崇光","啟德 kai tak"],["宜家家居銅鑼灣店","IKEA Causeway Bay",22.28125,114.18648,"灣仔區 · 告士打道310號","ikea|宜家","銅鑼灣 causeway bay"],["宜家家居沙田店","IKEA Sha Tin",22.38532,114.18758,"沙田區 · 新城市中央廣場 · 沙田鄉事會路138號","ikea|宜家","沙田 sha tin"],["宜家家居九龍灣店","IKEA Kowloon Bay",22.31957,114.20848,"觀塘區 · 企業廣場五期 · 宏照道38號","ikea|宜家|megabox","九龍灣 kowloon bay"],["宜家家居荃灣店","IKEA Tsuen Wan",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","ikea|宜家","荃灣 tsuen wan"],["海港城","Harbour City",22.29868,114.16783,"油尖旺區 · 海港城 · 廣東道21號","harbour city|海港城","尖沙咀 tsim sha tsui tst"],["時代廣場","Times Square",22.27821,114.18257,"灣仔區 · 勿地臣街1號","times square|時代廣場","銅鑼灣 causeway bay"],["希慎廣場","Hysan Place",22.27979,114.18382,"灣仔區 · 軒尼詩道500號","hysan|希慎","銅鑼灣 causeway bay"],["國際金融中心商場","IFC Mall",22.28602,114.15763,"中西區 · 國際金融中心 · 金融街8號","ifc|國際金融中心","中環 central"],["圓方","Elements",22.30406,114.16157,"油尖旺區 · UNION SQUARE · 柯士甸道西1號","elements|圓方|icc","尖沙咀 西九龍 tsim sha tsui west kowloon"],["K11 MUSEA","K11 MUSEA",22.29418,114.17393,"油尖旺區 · VICTORIA DOCKSIDE · 梳士巴利道18號","k11 musea|k11","尖沙咀 tsim sha tsui tst"],["又一城","Festival Walk",22.33705,114.17487,"深水埗區 · 達之路80號","festival walk|又一城","九龍塘 kowloon tong"],["朗豪坊","Langham Place",22.31883,114.16848,"油尖旺區 · 朗豪坊 · 亞皆老街8號","langham place|朗豪坊","旺角 mong kok"],["創紀之城五期 apm","apm",22.31322,114.222,"觀塘區 · 觀塘道392號","apm|創紀之城","觀塘 kwun tong"],["德福廣場","Telford Plaza",22.32285,114.21224,"觀塘區 · 德福花園 · 偉業街33號","telford|德福","九龍灣 kowloon bay"],["太古城中心","Cityplaza",22.28676,114.21734,"東區 · 太古城 · 太古城道18號","cityplaza|太古城中心","太古 鰂魚涌 taikoo quarry bay"],["新城市廣場","New Town Plaza",22.38192,114.18828,"沙田區 · 新城市廣場 · 沙田正街18號","new town plaza|新城市","沙田 sha tin"],["形點","YOHO Mall",22.44542,114.0377,"元朗區 · 朗日路9號","yoho|形點","元朗 yuen long"],["屯門市廣場","tmtplaza",22.39406,113.97625,"屯門區 · 屯門市廣場 · 屯隆街3號","tmt plaza|tmtplaza|屯門市廣場","屯門 tuen mun"],["荃灣廣場","Tsuen Wan Plaza",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","tsuen wan plaza|荃灣廣場","荃灣 tsuen wan"],["新都會廣場","Metroplaza",22.35754,114.12676,"葵青區 · 新都會廣場 · 興芳路223號","metroplaza|新都會","葵芳 kwai fong"],["青衣城","Maritime Square",22.35927,114.10771,"葵青區 · 盈翠半島 · 青敬路33號","maritime square|青衣城","青衣 tsing yi"],["東薈城名店倉","Citygate Outlets",22.29117,113.94233,"離島區 · 東薈城 · 文東路51號","citygate|東薈城","東涌 tung chung"],["東港城","East Point City",22.31654,114.26467,"西貢區 · 東港城 · 重華路8號","east point city|東港城","坑口 hang hau 將軍澳"],["PopCorn","PopCorn",22.30767,114.25994,"西貢區 · 天晉 · 唐賢街9號","popcorn","將軍澳 tseung kwan o tko"],["新都城中心","Metro City Plaza",22.32241,114.25686,"西貢區 · 新都城 · 貿業路8號","metro city|新都城","寶琳 po lam 將軍澳"],["荷里活廣場","Hollywood Plaza",22.34081,114.20178,"黃大仙區 · 星河明居 · 龍蟠街3號","hollywood plaza|荷里活","鑽石山 diamond hill"],["黃大仙中心","Temple Mall",22.34132,114.19417,"黃大仙區 · 黃大仙下邨(二區) · 正德街103號","temple mall|黃大仙中心","黃大仙 wong tai sin"],["樂富廣場","Lok Fu Place",22.33777,114.18651,"黃大仙區 · 樂富邨 · 聯合道198號","lok fu place|樂富廣場","樂富 lok fu"],["Mikiki","Mikiki",22.33355,114.19686,"黃大仙區 · 譽‧港灣 · 太子道東638號","mikiki","新蒲崗 san po kong"],["始創中心","Pioneer Centre",22.32277,114.16902,"油尖旺區 · 彌敦道750號","pioneer centre|始創","太子 prince edward"],["西九龍中心","Dragon Centre",22.3312,114.15988,"深水埗區 · 欽州街37K號","dragon centre|西九龍中心","深水埗 sham shui po"],["美麗華廣場","Mira Place",22.30027,114.17243,"油尖旺區 · 彌敦道118號","mira place|美麗華","尖沙咀 tsim sha tsui tst"],["iSQUARE 國際廣場","iSQUARE",22.29676,114.17187,"油尖旺區 · 彌敦道63號","isquare|i square","尖沙咀 tsim sha tsui tst"],["黃埔天地","The Whampoa",22.305,114.19076,"九龍城區 · 黃埔花園 · 德安街7號","the whampoa|黃埔天地","黃埔 紅磡 whampoa hung hom"],["大埔超級城","Tai Po Mega Mall",22.45286,114.17106,"大埔區 · 大埔中心 · 安邦路3號","tai po mega mall|大埔超級城","大埔 tai po"],["上水廣場","Landmark North",22.50254,114.12783,"北區 · 龍琛路39號","landmark north|上水廣場","上水 sheung shui"],["馬鞍山廣場","Ma On Shan Plaza",22.4255,114.23136,"沙田區 · 海栢花園 · 西沙路608號","ma on shan plaza|馬鞍山廣場","馬鞍山 ma on shan"],["海洋公園","Ocean Park",22.24571,114.17458,"南區 · 黃竹坑道180號","ocean park|海洋公園","黃竹坑 wong chuk hang"],["香港迪士尼樂園","Hong Kong Disneyland",22.31611,114.04575,"離島區 · 大嶼山迪士尼樂園","disneyland|迪士尼","大嶼山 lantau"],["山頂凌霄閣","The Peak Tower",22.27125,114.14988,"中西區 · 山頂道128號","the peak|peak tower|山頂|凌霄閣","山頂 peak"],["天壇大佛","Big Buddha",22.25552,113.90821,"離島區 · 昂坪寶蓮禪寺","big buddha|大佛|天壇大佛","昂坪 ngong ping 大嶼山"],["西九文化區","West Kowloon Cultural District",22.3012,114.1575,"油尖旺區 · 西九文化區","west kowloon|西九文化區|西九","西九龍 west kowloon"],["香港故宮文化博物館","Hong Kong Palace Museum",22.30157,114.1559,"油尖旺區 · 博物館道8號","palace museum|故宮","西九 west kowloon"],["M+ 博物館","M+ Museum",22.30086,114.15914,"油尖旺區 · 博物館道38號","m+|m plus","西九 west kowloon"],["香港會議展覽中心","HKCEC",22.28318,114.17307,"灣仔區 · 香港會議展覽中心 · 博覽道1號","hkcec|convention centre|會展","灣仔 wan chai"],["香港體育館（紅館）","Hong Kong Coliseum",22.30146,114.18206,"油尖旺區 · 暢運道9號","coliseum|紅館","紅磡 hung hom"],["啟德體育園","Kai Tak Sports Park",22.32536,114.19674,"九龍城區 · 啟德體育園 · 承啟道38號","kai tak sports park|啟德體育園","啟德 kai tak"],["香港大球場","Hong Kong Stadium",22.27411,114.18998,"灣仔區 · 東院道55號","hong kong stadium|大球場","掃桿埔 causeway bay"],["跑馬地馬場","Happy Valley Racecourse",22.27426,114.17997,"灣仔區 · 體育道1號","happy valley racecourse|跑馬地馬場","跑馬地 happy valley"],["沙田馬場","Sha Tin Racecourse",22.39902,114.20352,"沙田區 · 彭福公園","sha tin racecourse|沙田馬場","沙田 sha tin"],["香港科學館","Hong Kong Science Museum",22.30109,114.17766,"油尖旺區 · 科學館道2號","science museum|科學館","尖沙咀 tsim sha tsui"],["香港歷史博物館","Hong Kong Museum of History",22.30175,114.17741,"油尖旺區 · 香港歷史博物館 · 漆咸道南100號","museum of history|歷史博物館","尖沙咀 tsim sha tsui"],["香港太空館","Hong Kong Space Museum",22.29424,114.17187,"油尖旺區 · 梳士巴利道10號","space museum|太空館","尖沙咀 tsim sha tsui"],["大館","Tai Kwun",22.28179,114.15412,"中西區 · 大館古蹟及藝術館 · 荷李活道10號","tai kwun|大館","中環 central"],["廟街","Temple Street",22.31171,114.16996,"油尖旺區 · 廟街1號","temple street|廟街","油麻地 佐敦 yau ma tei jordan"],["女人街（通菜街）","Ladies Market",22.32597,114.16936,"油尖旺區 · 通菜街248號","ladies market|女人街","旺角 mong kok"],["黃大仙祠","Wong Tai Sin Temple",22.34295,114.19416,"黃大仙區 · 嗇色園 · 龍翔道","wong tai sin temple|黃大仙祠|黃大仙廟","黃大仙 wong tai sin"],["車公廟","Che Kung Temple",22.37475,114.18611,"沙田區 · 車公廟路8號","che kung temple|車公廟","沙田 大圍 sha tin tai wai"],["香港大學","The University of Hong Kong",22.28131,114.14016,"中西區 · 香港大學 · 大學徑1號","hku|香港大學|港大","西環 sai wan"],["香港中文大學","The Chinese University of Hong Kong",22.42754,114.20401,"沙田區 · 香港中文大學 · 大埔公路馬料水段","cuhk|中文大學|中大","沙田 大學 sha tin"],["香港科技大學","HKUST",22.33859,114.26203,"西貢區 · 清水灣大學道","hkust|科技大學|科大","清水灣 clear water bay"],["香港理工大學","PolyU",22.3027,114.1792,"油尖旺區 · 香港理工大學 · 育才道11號","polyu|理工大學|理大","紅磡 hung hom"],["香港城市大學","CityU",22.33741,114.17227,"深水埗區 · 香港城市大學 · 達之路81號","cityu|城市大學|城大","九龍塘 kowloon tong"],["香港浸會大學","HKBU",22.33539,114.18252,"九龍城區 · 香港浸會大學 · 浸會大學道5號","hkbu|浸會大學|浸大","九龍塘 kowloon tong"],["嶺南大學","Lingnan University",22.41056,113.98366,"屯門區 · 嶺南大學","lingnan|嶺南大學|嶺大","屯門 tuen mun"],["香港教育大學","EdUHK",22.46902,114.1943,"大埔區 · 香港教育大學 · 露屏路10號","eduhk|教育大學|教大","大埔 tai po"],["瑪麗醫院","Queen Mary Hospital",22.26867,114.13189,"南區 · 瑪麗醫院 · 薄扶林道102號","queen mary hospital|瑪麗醫院","薄扶林 pok fu lam"],["威爾斯親王醫院","Prince of Wales Hospital",22.37918,114.20098,"沙田區 · 威爾斯親王醫院 · 銀城街30號","prince of wales hospital|威爾斯醫院|威院","沙田 sha tin"],["伊利沙伯醫院","Queen Elizabeth Hospital",22.30824,114.17483,"油尖旺區 · 伊利沙伯醫院 · 加士居道30號","queen elizabeth hospital|伊利沙伯醫院|伊院","佐敦 油麻地 jordan"],["廣華醫院","Kwong Wah Hospital",22.31447,114.17188,"油尖旺區 · 窩打老道25號","kwong wah hospital|廣華醫院","油麻地 yau ma tei"],["屯門醫院","Tuen Mun Hospital",22.40827,113.97676,"屯門區 · 屯門醫院 · 青松觀路23號","tuen mun hospital|屯門醫院","屯門 tuen mun"],["將軍澳醫院","Tseung Kwan O Hospital",22.31796,114.27021,"西貢區 · 寶寧里2號","tseung kwan o hospital|將軍澳醫院","將軍澳 坑口 tseung kwan o"],["東區尤德夫人那打素醫院","Pamela Youde Nethersole Eastern Hospital",22.2693,114.23643,"東區 · 東區尤德夫人那打素醫院 · 樂民道3號","eastern hospital|東區醫院","柴灣 chai wan"],["香港國際機場","Hong Kong International Airport",22.31617,113.93595,"離島區 · 赤鱲角1號客運大樓","airport|hkia|機場","赤鱲角 chek lap kok"],["港珠澳大橋香港口岸","Hong Kong-Zhuhai-Macao Bridge Hong Kong Port",22.31807,113.95132,"離島區 · 順暉路33號","hzmb|港珠澳大橋|大橋口岸","赤鱲角 機場 airport"],["西九龍站","West Kowloon Station",22.2993,114.1579,"油尖旺區 · 柯士甸道西","west kowloon station|高鐵站|西九龍站","西九龍 west kowloon"],["Airside","AIRSIDE",22.3308,114.19804,"九龍城區 · 協調道2號","airside","啟德 kai tak"],["利園","Lee Garden",22.27845,114.1846,"灣仔區 · 利園一期 · 希慎道33號","lee garden|利園","銅鑼灣 causeway bay"],["利舞臺廣場","Lee Theatre Plaza",22.2784,114.18314,"灣仔區 · 波斯富街99號","lee theatre|利舞臺|利舞臺廣場","銅鑼灣 causeway bay"],["皇室堡","Windsor House",22.28027,114.18652,"灣仔區 · 告士打道311號","windsor house|皇室堡","銅鑼灣 causeway bay"],["世貿中心","World Trade Centre",22.28208,114.18388,"灣仔區 · 告士打道280號","world trade centre|wtc|世貿|世貿中心","銅鑼灣 causeway bay"],["名店坊","Fashion Walk",22.28088,114.18516,"灣仔區 · 記利佐治街19號","fashion walk|名店坊","銅鑼灣 causeway bay"],["金百利商場","Island Beverley",22.28051,114.18487,"灣仔區 · 記利佐治街1號","island beverley|金百利|金百利商場","銅鑼灣 causeway bay"],["太古廣場","Pacific Place",22.27699,114.16433,"中西區 · 金鐘道88號","pacific place|太古廣場","金鐘 admiralty"],["置地廣場","LANDMARK",22.28058,114.15789,"中西區 · 雪廠街12號","landmark|置地廣場","中環 central"],["中環街市","Central Market",22.28429,114.15578,"中西區 · 德輔道中80號","central market|中環街市","中環 central"],["信德中心","Shun Tak Centre",22.28806,114.15105,"中西區 · 干諾道中168號","shun tak centre|信德中心","上環 sheung wan"],["西港城","Western Market",22.28716,114.15032,"中西區 · 德輔道中323號","western market|西港城","上環 sheung wan"],["合和中心","Hopewell Centre",22.2745,114.1715,"灣仔區 · 堅尼地道17號","hopewell centre|合和中心","灣仔 wan chai"],["灣仔電腦城","Wan Chai Computer Centre",22.27738,114.17266,"灣仔區 · 修頓中心 · 軒尼詩道130號","wan chai computer centre|灣仔電腦城","灣仔 wan chai"],["北角匯","Harbour North",22.29286,114.19932,"東區 · 北角邨里1號","harbour north|北角匯","北角 north point"],["和富商場","Worfu",22.29242,114.19655,"東區 · 和富中心 · 和富道21號","worfu|和富|和富商場","北角 north point"],["康怡廣場","Kornhill Plaza",22.28502,114.21611,"東區 · 康怡花園 · 康山道1號","kornhill plaza|康怡廣場","鰂魚涌 太古 quarry bay taikoo"],["杏花新城","Paradise Mall",22.27653,114.24011,"東區 · 杏花邨 · 盛泰道100號","paradise mall|杏花新城","柴灣 杏花邨 chai wan"],["愛東商場","Oi Tung Shopping Centre",22.28086,114.22777,"東區 · 愛東邨 · 愛賢街18號","oi tung|愛東商場","筲箕灣 shau kei wan"],["新翠商場","New Jade Shopping Arcade",22.26369,114.23631,"東區 · 新翠花園 · 柴灣道233號","new jade|新翠商場","柴灣 chai wan"],["小西灣廣場","Siu Sai Wan Plaza",22.26266,114.24876,"東區 · 小西灣邨 · 小西灣道10號","siu sai wan plaza|小西灣廣場","小西灣 siu sai wan"],["赤柱廣場","Stanley Plaza",22.21969,114.20962,"南區 · 佳美道23號","stanley plaza|赤柱廣場","赤柱 stanley"],["淺水灣影灣園","The Pulse",22.23978,114.19541,"南區 · 影灣園 · 淺水灣道109號","the pulse|影灣園|淺水灣影灣園","淺水灣 repulse bay"],["香港仔中心","Aberdeen Centre",22.24913,114.15366,"南區 · 南寧街13號","aberdeen centre|香港仔中心","香港仔 aberdeen"],["THE SOUTHSIDE","THE SOUTHSIDE",22.24681,114.1678,"南區 · 香葉道11號","the southside|southside|THE SOUTHSIDE","黃竹坑 wong chuk hang"],["海怡廣場","Marina Square",22.24384,114.14685,"南區 · 海怡半島 · 海怡路12A號","marina square|海怡廣場","鴨脷洲 海怡半島 ap lei chau"],["利東商場","Lei Tung Commercial Centre",22.24107,114.15583,"南區 · 利東邨 · 利東邨道5號","lei tung|利東商場","鴨脷洲 ap lei chau"],["數碼港商場","The Arcade Cyberport",22.26258,114.12995,"南區 · 數碼港 · 數碼港道100號","cyberport|數碼港|數碼港商場","薄扶林 pok fu lam"],["置富南區廣場","Chi Fu Landmark",22.25792,114.1386,"南區 · 置富花園 · 置富道","chi fu landmark|置富南區|置富南區廣場","薄扶林 pok fu lam"],["西寶城","The Westwood",22.28504,114.13331,"中西區 · 寶翠園 · 卑路乍街8號","the westwood|西寶城","西環 sai wan"],["海運大廈","Ocean Terminal",22.29525,114.16804,"油尖旺區 · 海港城 · 廣東道3號","ocean terminal|海運大廈","尖沙咀 tsim sha tsui tst"],["K11購物藝術館","K11 Art Mall",22.29756,114.17363,"油尖旺區 · 河內道18號","k11 art mall|k11|K11購物藝術館","尖沙咀 tsim sha tsui tst"],["The ONE","The ONE",22.29982,114.17257,"油尖旺區 · 彌敦道100號","the one|The ONE","尖沙咀 tsim sha tsui tst"],["中港城","China Hong Kong City",22.29951,114.16716,"油尖旺區 · 廣東道33號","china hong kong city|中港城","尖沙咀 tsim sha tsui tst"],["新港中心","Silvercord",22.29755,114.16946,"油尖旺區 · 廣東道30號","silvercord|新港中心","尖沙咀 tsim sha tsui tst"],["港威商場","Gateway Arcade",22.29777,114.16853,"油尖旺區 · 海港城 · 廣東道13號","gateway arcade|港威商場","尖沙咀 tsim sha tsui tst"],["永安廣場","Wing On Plaza",22.29662,114.17643,"油尖旺區 · 麼地道62號","wing on plaza|永安廣場","尖沙咀東 tsim sha tsui east"],["MOKO新世紀廣場","MOKO",22.32295,114.17264,"油尖旺區 · 新世紀廣場 · 太子道西193號","moko|新世紀廣場|MOKO新世紀廣場","旺角東 旺角 mong kok"],["T.O.P This is Our Place","T.O.P",22.32055,114.16946,"油尖旺區 · 彌敦道700號","top this is our place|t.o.p|T.O.P This is Our Place","旺角 mong kok"],["旺角中心","Argyle Centre",22.31997,114.16962,"油尖旺區 · 亞皆老街65號","argyle centre|旺角中心","旺角 mong kok"],["裕民坊","Yue Man Square",22.31437,114.22271,"觀塘區 · 裕民中心 · 牛頭角道300號","yue man square|ym2|裕民坊","觀塘 kwun tong"],["MegaBox","MegaBox",22.31957,114.20848,"觀塘區 · 企業廣場五期 · 宏照道38號","megabox|MegaBox","九龍灣 kowloon bay"],["淘大商場","Amoy Plaza",22.32409,114.21643,"觀塘區 · 淘大花園 · 牛頭角道77號","amoy plaza|淘大商場","牛頭角 九龍灣 ngau tau kok kowloon bay"],["雙子匯","The Twins",22.33262,114.20072,"九龍城區 · 協調道12號","the twins|雙子匯","啟德 kai tak"],["啟德零售館","Kai Tak Mall",22.32657,114.19653,"九龍城區 · 啟德體育園 · 承啟道38號","kai tak mall|啟德零售館","啟德 kai tak"],["九龍城廣場","Kowloon City Plaza",22.33099,114.18783,"九龍城區 · 賈炳達道128號","kowloon city plaza|九龍城廣場","九龍城 kowloon city"],["置富都會","Fortune Metropolis",22.30229,114.18246,"油尖旺區 · 國際都會 · 都會道6號","fortune metropolis|置富都會","紅磡 hung hom"],["何文田廣場","Ho Man Tin Plaza",22.31621,114.18183,"九龍城區 · 何文田邨 · 佛光街80號","ho man tin plaza|何文田廣場","何文田 ho man tin"],["愛民廣場","Oi Man Plaza",22.31238,114.17901,"九龍城區 · 愛民邨 · 忠孝街60號","oi man plaza|愛民廣場","何文田 ho man tin"],["D2 Place","D2 Place",22.33611,114.14887,"深水埗區 · 長義街9號","d2 place|D2 Place","荔枝角 lai chi kok"],["長沙灣廣場","Cheung Sha Wan Plaza",22.3371,114.14871,"深水埗區 · 長沙灣道833號","cheung sha wan plaza|長沙灣廣場","長沙灣 cheung sha wan"],["V Walk","V Walk",22.32689,114.15381,"深水埗區 · 匯璽 · 深旺道28號","v walk|V Walk","南昌 nam cheong"],["奧海城","Olympian City",22.31879,114.15761,"油尖旺區 · 奧海城1期 · 海輝道11號","olympian city|奧海城","大角咀 奧運 tai kok tsui olympic"],["西九匯","West Kowloon Plaza",22.3186,114.1614,"油尖旺區 · 海桃灣 · 櫻桃街38號","west kowloon plaza|西九匯","長沙灣 cheung sha wan"],["黃金電腦商場","Golden Computer Arcade",22.33181,114.16229,"深水埗區 · 福華街146號","golden computer arcade|黃金商場|黃金電腦|黃金電腦商場","深水埗 sham shui po"],["慈雲山中心","Tsz Wan Shan Shopping Centre",22.34821,114.20061,"黃大仙區 · 毓華街23號","tsz wan shan shopping centre|慈雲山中心","慈雲山 tsz wan shan"],["龍翔廣場","Lung Cheung Plaza",22.34194,114.19281,"黃大仙區 · 黃大仙中心北館 · 龍翔道136號","lung cheung plaza|龍翔廣場","黃大仙 wong tai sin"],["大本型","Domain",22.29622,114.23862,"觀塘區 · 高超道38號","domain|大本型","油塘 yau tong"],["啟田商場","Kai Tin Shopping Centre",22.30867,114.23494,"觀塘區 · 啟田邨 · 啟田道50號","kai tin shopping centre|啟田商場","藍田 lam tin"],["匯景廣場","Sceneway Plaza",22.30696,114.23329,"觀塘區 · 滙景花園 · 匯景道8號","sceneway plaza|匯景廣場","藍田 lam tin"],["秀茂坪商場","Sau Mau Ping Shopping Centre",22.31962,114.23205,"觀塘區 · 秀茂坪邨 · 秀明道101號","sau mau ping shopping centre|秀茂坪商場","秀茂坪 sau mau ping"],["順利商場","Shun Lee Shopping Centre",22.33026,114.22607,"觀塘區 · 順利邨 · 利安道15號","shun lee shopping centre|順利商場","順利 shun lee"],["彩明商場","Choi Ming Shopping Centre",22.30686,114.2524,"西貢區 · 彩明苑 · 彩明街1號","choi ming shopping centre|彩明商場","調景嶺 tiu keng leng"],["將軍澳中心","Park Central",22.3071,114.25819,"西貢區 · 唐德街9號","park central|將軍澳中心","將軍澳 tseung kwan o tko"],["日出康城商場","The LOHAS",22.29454,114.2684,"西貢區 · 日出康城 · 康城路1號","the lohas|lohas park|日出康城|日出康城商場","康城 lohas park 將軍澳"],["尚德廣場","Sheung Tak Plaza",22.3104,114.25706,"西貢區 · 尚德邨 · 唐明街2號","sheung tak plaza|尚德廣場","將軍澳 tseung kwan o"],["厚德商場","Hau Tak Shopping Centre",22.31877,114.26482,"西貢區 · 厚德邨 · 常寧路2號","hau tak shopping centre|厚德商場","坑口 hang hau 將軍澳"],["圍方","The Wai",22.37303,114.17959,"沙田區 · 柏傲莊 · 車公廟路18號","the wai|圍方","大圍 tai wai"],["好運中心","Lucky Plaza",22.38345,114.19055,"沙田區 · 橫壆街1號","lucky plaza|好運中心","沙田 sha tin"],["沙田中心","Sha Tin Centre",22.38212,114.19041,"沙田區 · 橫壆街2號","sha tin centre|沙田中心","沙田 sha tin"],["連城廣場","Citylink Plaza",22.38219,114.18736,"沙田區 · 沙田車站 · 沙田車站圍1號","citylink plaza|連城廣場","沙田 sha tin"],["新港城中心","MOSTown",22.42273,114.23145,"沙田區 · 新港城 · 鞍誠街8號","mostown|新港城中心","馬鞍山 ma on shan"],["上水中心","Sheung Shui Centre",22.50105,114.12965,"北區 · 智昌路3號","sheung shui centre|上水中心","上水 sheung shui"],["粉嶺名都商場","Fanling Town Centre",22.49183,114.14014,"北區 · 粉嶺名都 · 粉嶺車站路18號","fanling town centre|粉嶺名都|粉嶺名都商場","粉嶺 fanling"],["粉嶺中心","Fanling Centre",22.48998,114.14255,"北區 · 新運路33號","fanling centre|粉嶺中心","粉嶺 fanling"],["荃新天地","Citywalk",22.37,114.11433,"荃灣區 · 萬景峯 · 楊屋道1號","citywalk|荃新天地","荃灣 tsuen wan"],["海之戀商場","OP Mall",22.36766,114.11017,"荃灣區 · 海之戀 · 大河道100號","op mall|海之戀|海之戀商場","荃灣 tsuen wan"],["如心廣場","Nina Mall",22.36878,114.11296,"荃灣區 · 楊屋道8號","nina mall|如心廣場","荃灣 tsuen wan"],["綠楊坊","Luk Yeung Galleria",22.37309,114.11911,"荃灣區 · 綠楊新邨 · 蕙荃路22號","luk yeung galleria|綠楊坊","荃灣 tsuen wan"],["千色匯","KOLOUR",22.37128,114.11867,"荃灣區 · 荃灣城市中心II · 荃灣街市街67號","kolour|千色匯","荃灣 tsuen wan"],["葵涌廣場","Kwai Chung Plaza",22.35824,114.12742,"葵青區 · 葵富路7號","kwai chung plaza|葵涌廣場","葵芳 kwai fong"],["V city","V city",22.39548,113.97396,"屯門區 · 瓏門 · 屯門鄉事會路83號","v city|V city","屯門 tuen mun"],["屯門時代廣場","Tuen Mun Times Square",22.39227,113.97583,"屯門區 · 時代廣場 · 屯合街2號","tuen mun times square|屯門時代廣場","屯門 tuen mun"],["卓爾廣場","Chelsea Heights",22.40217,113.97484,"屯門區 · 卓爾居 · 石排頭徑1號","chelsea heights|卓爾廣場","屯門 tuen mun"],["元朗廣場","Yuen Long Plaza",22.44495,114.02403,"元朗區 · 青山公路元朗段249號","yuen long plaza|元朗廣場","元朗 yuen long"],["元朗千色匯","KOLOUR Yuen Long",22.44263,114.02841,"元朗區 · 教育路1號","kolour yuen long|元朗千色匯|千色匯","元朗 yuen long"],["T Town","T Town",22.4615,113.99777,"元朗區 · 天頌苑 · 天華路30號","t town|T Town","天水圍 tin shui wai"],["天耀廣場","Tin Yiu Plaza",22.45146,114.00261,"元朗區 · 天耀邨","tin yiu plaza|天耀廣場","天水圍 tin shui wai"],["頌富廣場","Chung Fu Plaza",22.46243,113.99784,"元朗區 · T Town North · 天華路33號","chung fu plaza|頌富廣場","天水圍 tin shui wai"],["映灣園商場","Coastal Skyline Plaza",22.29206,113.94924,"離島區 · 映灣園 · 健東路1號","coastal skyline|映灣園商場","東涌 tung chung"],["愉景灣商場","D'Deck",22.29462,114.02352,"離島區 · 愉景灣 · 愉景灣道2號","ddeck|d'deck|愉景灣商場","愉景灣 discovery bay"],["珀麗灣商場","Park Island Commercial Centre",22.34995,114.06127,"荃灣區 · 珀麗灣 · 珀麗路8號","park island|珀麗灣商場","馬灣 ma wan"],["海濱匯","The Quayside",22.31661,114.21316,"觀塘區 · 海濱道77號","the quayside|海濱匯|海濱滙","觀塘 牛頭角 kwun tong ngau tau kok"]].map(p => ({
+const LANDMARKS = [["唐吉訶德銅鑼灣名珠城店","DON DON DONKI Causeway Bay",22.28088,114.18562,"灣仔區 · 記利佐治街25號","donki|don don donki|唐吉訶德|唐吉柯德","銅鑼灣 causeway bay"],["唐吉訶德尖沙咀美麗華店","DON DON DONKI Tsim Sha Tsui",22.30027,114.17243,"油尖旺區 · 彌敦道118號","donki|don don donki|唐吉訶德","尖沙咀 tsim sha tsui tst"],["唐吉訶德荃灣海之戀店","DON DON DONKI Tsuen Wan",22.36766,114.11017,"荃灣區 · 海之戀 · 大河道100號","donki|don don donki|唐吉訶德","荃灣 tsuen wan"],["唐吉訶德將軍澳店","DON DON DONKI Tseung Kwan O",22.3071,114.25819,"西貢區 · 將軍澳中心 · 唐德街9號","donki|don don donki|唐吉訶德","將軍澳 tseung kwan o tko"],["唐吉訶德黃埔店","DON DON DONKI Whampoa",22.30404,114.18985,"九龍城區 · 黃埔花園 · 船景街10號","donki|don don donki|唐吉訶德","黃埔 紅磡 whampoa hung hom"],["崇光百貨銅鑼灣店","SOGO Causeway Bay",22.28032,114.18446,"灣仔區 · 軒尼詩道555號","sogo|崇光","銅鑼灣 causeway bay"],["崇光百貨啟德店","SOGO Kai Tak",22.33262,114.20072,"九龍城區 · 雙子匯 · 協調道12號","sogo|崇光","啟德 kai tak"],["宜家家居銅鑼灣店","IKEA Causeway Bay",22.28125,114.18648,"灣仔區 · 告士打道310號","ikea|宜家","銅鑼灣 causeway bay"],["宜家家居沙田店","IKEA Sha Tin",22.38532,114.18758,"沙田區 · 新城市中央廣場 · 沙田鄉事會路138號","ikea|宜家","沙田 sha tin"],["宜家家居九龍灣店","IKEA Kowloon Bay",22.31957,114.20848,"觀塘區 · 企業廣場五期 · 宏照道38號","ikea|宜家|megabox","九龍灣 kowloon bay"],["宜家家居荃灣店","IKEA Tsuen Wan",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","ikea|宜家","荃灣 tsuen wan"],["海港城","Harbour City",22.29868,114.16783,"油尖旺區 · 海港城 · 廣東道21號","harbour city|海港城","尖沙咀 tsim sha tsui tst"],["時代廣場","Times Square",22.27821,114.18257,"灣仔區 · 勿地臣街1號","times square|時代廣場","銅鑼灣 causeway bay"],["希慎廣場","Hysan Place",22.27979,114.18382,"灣仔區 · 軒尼詩道500號","hysan|希慎","銅鑼灣 causeway bay"],["國際金融中心商場","IFC Mall",22.28602,114.15763,"中西區 · 國際金融中心 · 金融街8號","ifc|國際金融中心","中環 central"],["圓方","Elements",22.30406,114.16157,"油尖旺區 · UNION SQUARE · 柯士甸道西1號","elements|圓方|icc","尖沙咀 西九龍 tsim sha tsui west kowloon"],["K11 MUSEA","K11 MUSEA",22.29418,114.17393,"油尖旺區 · VICTORIA DOCKSIDE · 梳士巴利道18號","k11 musea|k11","尖沙咀 tsim sha tsui tst"],["又一城","Festival Walk",22.33705,114.17487,"深水埗區 · 達之路80號","festival walk|又一城","九龍塘 kowloon tong"],["朗豪坊","Langham Place",22.31883,114.16848,"油尖旺區 · 朗豪坊 · 亞皆老街8號","langham place|朗豪坊","旺角 mong kok"],["創紀之城五期 apm","apm",22.31322,114.222,"觀塘區 · 觀塘道392號","apm|創紀之城","觀塘 kwun tong"],["德福廣場","Telford Plaza",22.32285,114.21224,"觀塘區 · 德福花園 · 偉業街33號","telford|德福","九龍灣 kowloon bay"],["太古城中心","Cityplaza",22.28676,114.21734,"東區 · 太古城 · 太古城道18號","cityplaza|太古城中心","太古 鰂魚涌 taikoo quarry bay"],["新城市廣場","New Town Plaza",22.38192,114.18828,"沙田區 · 新城市廣場 · 沙田正街18號","new town plaza|新城市","沙田 sha tin"],["形點","YOHO Mall",22.44542,114.0377,"元朗區 · 朗日路9號","yoho|形點","元朗 yuen long"],["屯門市廣場","tmtplaza",22.39406,113.97625,"屯門區 · 屯門市廣場 · 屯隆街3號","tmt plaza|tmtplaza|屯門市廣場","屯門 tuen mun"],["荃灣廣場","Tsuen Wan Plaza",22.37085,114.1113,"荃灣區 · 荃灣廣場 · 大壩街4號","tsuen wan plaza|荃灣廣場","荃灣 tsuen wan"],["新都會廣場","Metroplaza",22.35754,114.12676,"葵青區 · 新都會廣場 · 興芳路223號","metroplaza|新都會","葵芳 kwai fong"],["青衣城","Maritime Square",22.35927,114.10771,"葵青區 · 盈翠半島 · 青敬路33號","maritime square|青衣城","青衣 tsing yi"],["東薈城名店倉","Citygate Outlets",22.29117,113.94233,"離島區 · 東薈城 · 文東路51號","citygate|東薈城","東涌 tung chung"],["東港城","East Point City",22.31654,114.26467,"西貢區 · 東港城 · 重華路8號","east point city|東港城","坑口 hang hau 將軍澳"],["PopCorn","PopCorn",22.30767,114.25994,"西貢區 · 天晉 · 唐賢街9號","popcorn","將軍澳 tseung kwan o tko"],["新都城中心","Metro City Plaza",22.32241,114.25686,"西貢區 · 新都城 · 貿業路8號","metro city|新都城","寶琳 po lam 將軍澳"],["荷里活廣場","Hollywood Plaza",22.34081,114.20178,"黃大仙區 · 星河明居 · 龍蟠街3號","hollywood plaza|荷里活","鑽石山 diamond hill"],["黃大仙中心","Temple Mall",22.34132,114.19417,"黃大仙區 · 黃大仙下邨(二區) · 正德街103號","temple mall|黃大仙中心","黃大仙 wong tai sin"],["樂富廣場","Lok Fu Place",22.33777,114.18651,"黃大仙區 · 樂富邨 · 聯合道198號","lok fu place|樂富廣場","樂富 lok fu"],["Mikiki","Mikiki",22.33355,114.19686,"黃大仙區 · 譽‧港灣 · 太子道東638號","mikiki","新蒲崗 san po kong"],["始創中心","Pioneer Centre",22.32277,114.16902,"油尖旺區 · 彌敦道750號","pioneer centre|始創","太子 prince edward"],["西九龍中心","Dragon Centre",22.3312,114.15988,"深水埗區 · 欽州街37K號","dragon centre|西九龍中心","深水埗 sham shui po"],["美麗華廣場","Mira Place",22.30027,114.17243,"油尖旺區 · 彌敦道118號","mira place|美麗華","尖沙咀 tsim sha tsui tst"],["iSQUARE 國際廣場","iSQUARE",22.29676,114.17187,"油尖旺區 · 彌敦道63號","isquare|i square","尖沙咀 tsim sha tsui tst"],["黃埔天地","The Whampoa",22.305,114.19076,"九龍城區 · 黃埔花園 · 德安街7號","the whampoa|黃埔天地","黃埔 紅磡 whampoa hung hom"],["大埔超級城","Tai Po Mega Mall",22.45286,114.17106,"大埔區 · 大埔中心 · 安邦路3號","tai po mega mall|大埔超級城","大埔 tai po"],["上水廣場","Landmark North",22.50254,114.12783,"北區 · 龍琛路39號","landmark north|上水廣場","上水 sheung shui"],["馬鞍山廣場","Ma On Shan Plaza",22.4255,114.23136,"沙田區 · 海栢花園 · 西沙路608號","ma on shan plaza|馬鞍山廣場","馬鞍山 ma on shan"],["海洋公園","Ocean Park",22.24571,114.17458,"南區 · 黃竹坑道180號","ocean park|海洋公園","黃竹坑 wong chuk hang"],["香港迪士尼樂園","Hong Kong Disneyland",22.31611,114.04575,"離島區 · 大嶼山迪士尼樂園","disneyland|迪士尼","大嶼山 lantau"],["山頂凌霄閣","The Peak Tower",22.27125,114.14988,"中西區 · 山頂道128號","the peak|peak tower|山頂|凌霄閣","山頂 peak"],["天壇大佛","Big Buddha",22.25552,113.90821,"離島區 · 昂坪寶蓮禪寺","big buddha|大佛|天壇大佛","昂坪 ngong ping 大嶼山"],["西九文化區","West Kowloon Cultural District",22.3012,114.1575,"油尖旺區 · 西九文化區","west kowloon|西九文化區|西九","西九龍 west kowloon"],["香港故宮文化博物館","Hong Kong Palace Museum",22.30157,114.1559,"油尖旺區 · 博物館道8號","palace museum|故宮","西九 west kowloon"],["M+ 博物館","M+ Museum",22.30086,114.15914,"油尖旺區 · 博物館道38號","m+|m plus","西九 west kowloon"],["香港會議展覽中心","HKCEC",22.28318,114.17307,"灣仔區 · 香港會議展覽中心 · 博覽道1號","hkcec|convention centre|會展","灣仔 wan chai"],["香港體育館（紅館）","Hong Kong Coliseum",22.30146,114.18206,"油尖旺區 · 暢運道9號","coliseum|紅館","紅磡 hung hom"],["啟德體育園","Kai Tak Sports Park",22.32536,114.19674,"九龍城區 · 啟德體育園 · 承啟道38號","kai tak sports park|啟德體育園","啟德 kai tak"],["香港大球場","Hong Kong Stadium",22.27411,114.18998,"灣仔區 · 東院道55號","hong kong stadium|大球場","掃桿埔 causeway bay"],["跑馬地馬場","Happy Valley Racecourse",22.27426,114.17997,"灣仔區 · 體育道1號","happy valley racecourse|跑馬地馬場","跑馬地 happy valley"],["沙田馬場","Sha Tin Racecourse",22.39902,114.20352,"沙田區 · 彭福公園","sha tin racecourse|沙田馬場","沙田 sha tin"],["香港科學館","Hong Kong Science Museum",22.30109,114.17766,"油尖旺區 · 科學館道2號","science museum|科學館","尖沙咀 tsim sha tsui"],["香港歷史博物館","Hong Kong Museum of History",22.30175,114.17741,"油尖旺區 · 香港歷史博物館 · 漆咸道南100號","museum of history|歷史博物館","尖沙咀 tsim sha tsui"],["香港太空館","Hong Kong Space Museum",22.29424,114.17187,"油尖旺區 · 梳士巴利道10號","space museum|太空館","尖沙咀 tsim sha tsui"],["大館","Tai Kwun",22.28179,114.15412,"中西區 · 大館古蹟及藝術館 · 荷李活道10號","tai kwun|大館","中環 central"],["廟街","Temple Street",22.31171,114.16996,"油尖旺區 · 廟街1號","temple street|廟街","油麻地 佐敦 yau ma tei jordan"],["女人街（通菜街）","Ladies Market",22.32597,114.16936,"油尖旺區 · 通菜街248號","ladies market|女人街","旺角 mong kok"],["黃大仙祠","Wong Tai Sin Temple",22.34295,114.19416,"黃大仙區 · 嗇色園 · 龍翔道","wong tai sin temple|黃大仙祠|黃大仙廟","黃大仙 wong tai sin"],["車公廟","Che Kung Temple",22.37475,114.18611,"沙田區 · 車公廟路8號","che kung temple|車公廟","沙田 大圍 sha tin tai wai"],["香港大學","The University of Hong Kong",22.28131,114.14016,"中西區 · 香港大學 · 大學徑1號","hku|香港大學|港大","西環 sai wan"],["香港中文大學","The Chinese University of Hong Kong",22.42754,114.20401,"沙田區 · 香港中文大學 · 大埔公路馬料水段","cuhk|中文大學|中大","沙田 大學 sha tin"],["香港科技大學","HKUST",22.33859,114.26203,"西貢區 · 清水灣大學道","hkust|科技大學|科大","清水灣 clear water bay"],["香港理工大學","PolyU",22.3027,114.1792,"油尖旺區 · 香港理工大學 · 育才道11號","polyu|理工大學|理大","紅磡 hung hom"],["香港城市大學","CityU",22.33741,114.17227,"深水埗區 · 香港城市大學 · 達之路81號","cityu|城市大學|城大","九龍塘 kowloon tong"],["香港浸會大學","HKBU",22.33539,114.18252,"九龍城區 · 香港浸會大學 · 浸會大學道5號","hkbu|浸會大學|浸大","九龍塘 kowloon tong"],["嶺南大學","Lingnan University",22.41056,113.98366,"屯門區 · 嶺南大學","lingnan|嶺南大學|嶺大","屯門 tuen mun"],["香港教育大學","EdUHK",22.46902,114.1943,"大埔區 · 香港教育大學 · 露屏路10號","eduhk|教育大學|教大","大埔 tai po"],["瑪麗醫院","Queen Mary Hospital",22.26867,114.13189,"南區 · 瑪麗醫院 · 薄扶林道102號","queen mary hospital|瑪麗醫院","薄扶林 pok fu lam"],["威爾斯親王醫院","Prince of Wales Hospital",22.37918,114.20098,"沙田區 · 威爾斯親王醫院 · 銀城街30號","prince of wales hospital|威爾斯醫院|威院","沙田 sha tin"],["伊利沙伯醫院","Queen Elizabeth Hospital",22.30824,114.17483,"油尖旺區 · 伊利沙伯醫院 · 加士居道30號","queen elizabeth hospital|伊利沙伯醫院|伊院","佐敦 油麻地 jordan"],["廣華醫院","Kwong Wah Hospital",22.31447,114.17188,"油尖旺區 · 窩打老道25號","kwong wah hospital|廣華醫院","油麻地 yau ma tei"],["屯門醫院","Tuen Mun Hospital",22.40827,113.97676,"屯門區 · 屯門醫院 · 青松觀路23號","tuen mun hospital|屯門醫院","屯門 tuen mun"],["將軍澳醫院","Tseung Kwan O Hospital",22.31796,114.27021,"西貢區 · 寶寧里2號","tseung kwan o hospital|將軍澳醫院","將軍澳 坑口 tseung kwan o"],["東區尤德夫人那打素醫院","Pamela Youde Nethersole Eastern Hospital",22.2693,114.23643,"東區 · 東區尤德夫人那打素醫院 · 樂民道3號","eastern hospital|東區醫院","柴灣 chai wan"],["香港國際機場","Hong Kong International Airport",22.31617,113.93595,"離島區 · 赤鱲角1號客運大樓","airport|hkia|機場","赤鱲角 chek lap kok"],["港珠澳大橋香港口岸","Hong Kong-Zhuhai-Macao Bridge Hong Kong Port",22.31807,113.95132,"離島區 · 順暉路33號","hzmb|港珠澳大橋|大橋口岸","赤鱲角 機場 airport"],["西九龍站","West Kowloon Station",22.2993,114.1579,"油尖旺區 · 柯士甸道西","west kowloon station|高鐵站|西九龍站","西九龍 west kowloon"],["Airside","AIRSIDE",22.3308,114.19804,"九龍城區 · 協調道2號","airside","啟德 kai tak"],["利園","Lee Garden",22.27845,114.1846,"灣仔區 · 利園一期 · 希慎道33號","lee garden|利園","銅鑼灣 causeway bay"],["利舞臺廣場","Lee Theatre Plaza",22.2784,114.18314,"灣仔區 · 波斯富街99號","lee theatre|利舞臺|利舞臺廣場","銅鑼灣 causeway bay"],["皇室堡","Windsor House",22.28027,114.18652,"灣仔區 · 告士打道311號","windsor house|皇室堡","銅鑼灣 causeway bay"],["世貿中心","World Trade Centre",22.28208,114.18388,"灣仔區 · 告士打道280號","world trade centre|wtc|世貿|世貿中心","銅鑼灣 causeway bay"],["名店坊","Fashion Walk",22.28088,114.18516,"灣仔區 · 記利佐治街19號","fashion walk|名店坊","銅鑼灣 causeway bay"],["金百利商場","Island Beverley",22.28051,114.18487,"灣仔區 · 記利佐治街1號","island beverley|金百利|金百利商場","銅鑼灣 causeway bay"],["太古廣場","Pacific Place",22.27699,114.16433,"中西區 · 金鐘道88號","pacific place|太古廣場","金鐘 admiralty"],["置地廣場","LANDMARK",22.28058,114.15789,"中西區 · 雪廠街12號","landmark|置地廣場","中環 central"],["中環街市","Central Market",22.28429,114.15578,"中西區 · 德輔道中80號","central market|中環街市","中環 central"],["信德中心","Shun Tak Centre",22.28806,114.15105,"中西區 · 干諾道中168號","shun tak centre|信德中心","上環 sheung wan"],["西港城","Western Market",22.28716,114.15032,"中西區 · 德輔道中323號","western market|西港城","上環 sheung wan"],["合和中心","Hopewell Centre",22.2745,114.1715,"灣仔區 · 堅尼地道17號","hopewell centre|合和中心","灣仔 wan chai"],["灣仔電腦城","Wan Chai Computer Centre",22.27738,114.17266,"灣仔區 · 修頓中心 · 軒尼詩道130號","wan chai computer centre|灣仔電腦城","灣仔 wan chai"],["北角匯","Harbour North",22.29286,114.19932,"東區 · 北角邨里1號","harbour north|北角匯","北角 north point"],["和富商場","Worfu",22.29242,114.19655,"東區 · 和富中心 · 和富道21號","worfu|和富|和富商場","北角 north point"],["康怡廣場","Kornhill Plaza",22.28502,114.21611,"東區 · 康怡花園 · 康山道1號","kornhill plaza|康怡廣場","鰂魚涌 太古 quarry bay taikoo"],["杏花新城","Paradise Mall",22.27653,114.24011,"東區 · 杏花邨 · 盛泰道100號","paradise mall|杏花新城","柴灣 杏花邨 chai wan"],["愛東商場","Oi Tung Shopping Centre",22.28086,114.22777,"東區 · 愛東邨 · 愛賢街18號","oi tung|愛東商場","筲箕灣 shau kei wan"],["新翠商場","New Jade Shopping Arcade",22.26369,114.23631,"東區 · 新翠花園 · 柴灣道233號","new jade|新翠商場","柴灣 chai wan"],["小西灣廣場","Siu Sai Wan Plaza",22.26266,114.24876,"東區 · 小西灣邨 · 小西灣道10號","siu sai wan plaza|小西灣廣場","小西灣 siu sai wan"],["赤柱廣場","Stanley Plaza",22.21969,114.20962,"南區 · 佳美道23號","stanley plaza|赤柱廣場","赤柱 stanley"],["淺水灣影灣園","The Pulse",22.23978,114.19541,"南區 · 影灣園 · 淺水灣道109號","the pulse|影灣園|淺水灣影灣園","淺水灣 repulse bay"],["香港仔中心","Aberdeen Centre",22.24913,114.15366,"南區 · 南寧街13號","aberdeen centre|香港仔中心","香港仔 aberdeen"],["THE SOUTHSIDE","THE SOUTHSIDE",22.24681,114.1678,"南區 · 香葉道11號","the southside|southside|THE SOUTHSIDE","黃竹坑 wong chuk hang"],["海怡廣場","Marina Square",22.24384,114.14685,"南區 · 海怡半島 · 海怡路12A號","marina square|海怡廣場","鴨脷洲 海怡半島 ap lei chau"],["利東商場","Lei Tung Commercial Centre",22.24107,114.15583,"南區 · 利東邨 · 利東邨道5號","lei tung|利東商場","鴨脷洲 ap lei chau"],["數碼港商場","The Arcade Cyberport",22.26258,114.12995,"南區 · 數碼港 · 數碼港道100號","cyberport|數碼港|數碼港商場","薄扶林 pok fu lam"],["置富南區廣場","Chi Fu Landmark",22.25792,114.1386,"南區 · 置富花園 · 置富道","chi fu landmark|置富南區|置富南區廣場","薄扶林 pok fu lam"],["西寶城","The Westwood",22.28504,114.13331,"中西區 · 寶翠園 · 卑路乍街8號","the westwood|西寶城","西環 sai wan"],["海運大廈","Ocean Terminal",22.29525,114.16804,"油尖旺區 · 海港城 · 廣東道3號","ocean terminal|海運大廈","尖沙咀 tsim sha tsui tst"],["K11購物藝術館","K11 Art Mall",22.29756,114.17363,"油尖旺區 · 河內道18號","k11 art mall|k11|K11購物藝術館","尖沙咀 tsim sha tsui tst"],["The ONE","The ONE",22.29982,114.17257,"油尖旺區 · 彌敦道100號","the one|The ONE","尖沙咀 tsim sha tsui tst"],["中港城","China Hong Kong City",22.29951,114.16716,"油尖旺區 · 廣東道33號","china hong kong city|中港城","尖沙咀 tsim sha tsui tst"],["新港中心","Silvercord",22.29755,114.16946,"油尖旺區 · 廣東道30號","silvercord|新港中心","尖沙咀 tsim sha tsui tst"],["港威商場","Gateway Arcade",22.29777,114.16853,"油尖旺區 · 海港城 · 廣東道13號","gateway arcade|港威商場","尖沙咀 tsim sha tsui tst"],["永安廣場","Wing On Plaza",22.29662,114.17643,"油尖旺區 · 麼地道62號","wing on plaza|永安廣場","尖沙咀東 tsim sha tsui east"],["MOKO新世紀廣場","MOKO",22.32295,114.17264,"油尖旺區 · 新世紀廣場 · 太子道西193號","moko|新世紀廣場|MOKO新世紀廣場","旺角東 旺角 mong kok"],["T.O.P This is Our Place","T.O.P",22.32055,114.16946,"油尖旺區 · 彌敦道700號","top this is our place|t.o.p|T.O.P This is Our Place","旺角 mong kok"],["旺角中心","Argyle Centre",22.31997,114.16962,"油尖旺區 · 亞皆老街65號","argyle centre|旺角中心","旺角 mong kok"],["裕民坊","Yue Man Square",22.31437,114.22271,"觀塘區 · 裕民中心 · 牛頭角道300號","yue man square|ym2|裕民坊","觀塘 kwun tong"],["MegaBox","MegaBox",22.31957,114.20848,"觀塘區 · 企業廣場五期 · 宏照道38號","megabox|MegaBox","九龍灣 kowloon bay"],["淘大商場","Amoy Plaza",22.32409,114.21643,"觀塘區 · 淘大花園 · 牛頭角道77號","amoy plaza|淘大商場","牛頭角 九龍灣 ngau tau kok kowloon bay"],["雙子匯","The Twins",22.33262,114.20072,"九龍城區 · 協調道12號","the twins|雙子匯","啟德 kai tak"],["啟德零售館","Kai Tak Mall",22.32657,114.19653,"九龍城區 · 啟德體育園 · 承啟道38號","kai tak mall|啟德零售館","啟德 kai tak"],["九龍城廣場","Kowloon City Plaza",22.33099,114.18783,"九龍城區 · 賈炳達道128號","kowloon city plaza|九龍城廣場","九龍城 kowloon city"],["置富都會","Fortune Metropolis",22.30229,114.18246,"油尖旺區 · 國際都會 · 都會道6號","fortune metropolis|置富都會","紅磡 hung hom"],["何文田廣場","Ho Man Tin Plaza",22.31621,114.18183,"九龍城區 · 何文田邨 · 佛光街80號","ho man tin plaza|何文田廣場","何文田 ho man tin"],["愛民廣場","Oi Man Plaza",22.31238,114.17901,"九龍城區 · 愛民邨 · 忠孝街60號","oi man plaza|愛民廣場","何文田 ho man tin"],["D2 Place","D2 Place",22.33611,114.14887,"深水埗區 · 長義街9號","d2 place|D2 Place","荔枝角 lai chi kok"],["長沙灣廣場","Cheung Sha Wan Plaza",22.3371,114.14871,"深水埗區 · 長沙灣道833號","cheung sha wan plaza|長沙灣廣場","長沙灣 cheung sha wan"],["V Walk","V Walk",22.32689,114.15381,"深水埗區 · 匯璽 · 深旺道28號","v walk|V Walk","南昌 nam cheong"],["奧海城","Olympian City",22.31879,114.15761,"油尖旺區 · 奧海城1期 · 海輝道11號","olympian city|奧海城","大角咀 奧運 tai kok tsui olympic"],["西九匯","West Kowloon Plaza",22.3186,114.1614,"油尖旺區 · 海桃灣 · 櫻桃街38號","west kowloon plaza|西九匯","長沙灣 cheung sha wan"],["黃金電腦商場","Golden Computer Arcade",22.33181,114.16229,"深水埗區 · 福華街146號","golden computer arcade|黃金商場|黃金電腦|黃金電腦商場","深水埗 sham shui po"],["慈雲山中心","Tsz Wan Shan Shopping Centre",22.34821,114.20061,"黃大仙區 · 毓華街23號","tsz wan shan shopping centre|慈雲山中心","慈雲山 tsz wan shan"],["龍翔廣場","Lung Cheung Plaza",22.34194,114.19281,"黃大仙區 · 黃大仙中心北館 · 龍翔道136號","lung cheung plaza|龍翔廣場","黃大仙 wong tai sin"],["大本型","Domain",22.29622,114.23862,"觀塘區 · 高超道38號","domain|大本型","油塘 yau tong"],["啟田商場","Kai Tin Shopping Centre",22.30867,114.23494,"觀塘區 · 啟田邨 · 啟田道50號","kai tin shopping centre|啟田商場","藍田 lam tin"],["匯景廣場","Sceneway Plaza",22.30696,114.23329,"觀塘區 · 滙景花園 · 匯景道8號","sceneway plaza|匯景廣場","藍田 lam tin"],["秀茂坪商場","Sau Mau Ping Shopping Centre",22.31962,114.23205,"觀塘區 · 秀茂坪邨 · 秀明道101號","sau mau ping shopping centre|秀茂坪商場","秀茂坪 sau mau ping"],["順利商場","Shun Lee Shopping Centre",22.33026,114.22607,"觀塘區 · 順利邨 · 利安道15號","shun lee shopping centre|順利商場","順利 shun lee"],["彩明商場","Choi Ming Shopping Centre",22.30686,114.2524,"西貢區 · 彩明苑 · 彩明街1號","choi ming shopping centre|彩明商場","調景嶺 tiu keng leng"],["將軍澳中心","Park Central",22.3071,114.25819,"西貢區 · 唐德街9號","park central|將軍澳中心","將軍澳 tseung kwan o tko"],["日出康城商場","The LOHAS",22.29454,114.2684,"西貢區 · 日出康城 · 康城路1號","the lohas|lohas park|日出康城|日出康城商場","康城 lohas park 將軍澳"],["尚德廣場","Sheung Tak Plaza",22.3104,114.25706,"西貢區 · 尚德邨 · 唐明街2號","sheung tak plaza|尚德廣場","將軍澳 tseung kwan o"],["厚德商場","Hau Tak Shopping Centre",22.31877,114.26482,"西貢區 · 厚德邨 · 常寧路2號","hau tak shopping centre|厚德商場","坑口 hang hau 將軍澳"],["圍方","The Wai",22.37303,114.17959,"沙田區 · 柏傲莊 · 車公廟路18號","the wai|圍方","大圍 tai wai"],["好運中心","Lucky Plaza",22.38345,114.19055,"沙田區 · 橫壆街1號","lucky plaza|好運中心","沙田 sha tin"],["沙田中心","Sha Tin Centre",22.38212,114.19041,"沙田區 · 橫壆街2號","sha tin centre|沙田中心","沙田 sha tin"],["連城廣場","Citylink Plaza",22.38219,114.18736,"沙田區 · 沙田車站 · 沙田車站圍1號","citylink plaza|連城廣場","沙田 sha tin"],["新港城中心","MOSTown",22.42273,114.23145,"沙田區 · 新港城 · 鞍誠街8號","mostown|新港城中心","馬鞍山 ma on shan"],["上水中心","Sheung Shui Centre",22.50105,114.12965,"北區 · 智昌路3號","sheung shui centre|上水中心","上水 sheung shui"],["粉嶺名都商場","Fanling Town Centre",22.49183,114.14014,"北區 · 粉嶺名都 · 粉嶺車站路18號","fanling town centre|粉嶺名都|粉嶺名都商場","粉嶺 fanling"],["粉嶺中心","Fanling Centre",22.48998,114.14255,"北區 · 新運路33號","fanling centre|粉嶺中心","粉嶺 fanling"],["荃新天地","Citywalk",22.37,114.11433,"荃灣區 · 萬景峯 · 楊屋道1號","citywalk|荃新天地","荃灣 tsuen wan"],["海之戀商場","OP Mall",22.36766,114.11017,"荃灣區 · 海之戀 · 大河道100號","op mall|海之戀|海之戀商場","荃灣 tsuen wan"],["如心廣場","Nina Mall",22.36878,114.11296,"荃灣區 · 楊屋道8號","nina mall|如心廣場","荃灣 tsuen wan"],["綠楊坊","Luk Yeung Galleria",22.37309,114.11911,"荃灣區 · 綠楊新邨 · 蕙荃路22號","luk yeung galleria|綠楊坊","荃灣 tsuen wan"],["千色匯","KOLOUR",22.37128,114.11867,"荃灣區 · 荃灣城市中心II · 荃灣街市街67號","kolour|千色匯","荃灣 tsuen wan"],["葵涌廣場","Kwai Chung Plaza",22.35824,114.12742,"葵青區 · 葵富路7號","kwai chung plaza|葵涌廣場","葵芳 kwai fong"],["V city","V city",22.39548,113.97396,"屯門區 · 瓏門 · 屯門鄉事會路83號","v city|V city","屯門 tuen mun"],["屯門時代廣場","Tuen Mun Times Square",22.39227,113.97583,"屯門區 · 時代廣場 · 屯合街2號","tuen mun times square|屯門時代廣場","屯門 tuen mun"],["卓爾廣場","Chelsea Heights",22.40217,113.97484,"屯門區 · 卓爾居 · 石排頭徑1號","chelsea heights|卓爾廣場","屯門 tuen mun"],["元朗廣場","Yuen Long Plaza",22.44495,114.02403,"元朗區 · 青山公路元朗段249號","yuen long plaza|元朗廣場","元朗 yuen long"],["元朗千色匯","KOLOUR Yuen Long",22.44263,114.02841,"元朗區 · 教育路1號","kolour yuen long|元朗千色匯|千色匯","元朗 yuen long"],["T Town","T Town",22.4615,113.99777,"元朗區 · 天頌苑 · 天華路30號","t town|T Town","天水圍 tin shui wai"],["天耀廣場","Tin Yiu Plaza",22.45146,114.00261,"元朗區 · 天耀邨","tin yiu plaza|天耀廣場","天水圍 tin shui wai"],["頌富廣場","Chung Fu Plaza",22.46243,113.99784,"元朗區 · T Town North · 天華路33號","chung fu plaza|頌富廣場","天水圍 tin shui wai"],["映灣園商場","Coastal Skyline Plaza",22.29206,113.94924,"離島區 · 映灣園 · 健東路1號","coastal skyline|映灣園商場","東涌 tung chung"],["愉景灣商場","D'Deck",22.29462,114.02352,"離島區 · 愉景灣 · 愉景灣道2號","ddeck|d'deck|愉景灣商場","愉景灣 discovery bay"],["珀麗灣商場","Park Island Commercial Centre",22.34995,114.06127,"荃灣區 · 珀麗灣 · 珀麗路8號","park island|珀麗灣商場","馬灣 ma wan"],["海濱匯","The Quayside",22.31661,114.21316,"觀塘區 · 海濱道77號","the quayside|海濱匯|海濱滙","觀塘 牛頭角 kwun tong ngau tau kok"],["宏利廣場","Manulife Place",22.315,114.2171,"觀塘區 · 觀塘道348號","manulife place|manulife|宏利廣場|宏利","觀塘 kwun tong"]].map(p => ({
   name: p[0], nameEn: p[1], lat: p[2], lng: p[3], kind: '地標／商場',
   sub: '地標／商場 · ' + p[4], subEn: p[1],
   aliases: p[5].split('|'), districtKw: p[6], landmark: true
@@ -557,7 +557,12 @@ function parseAls(json, query) {
     const lat = parseFloat(geo.Latitude), lng = parseFloat(geo.Longitude);
     if (!isFinite(lat) || !isFinite(lng)) continue;
     if (lat < 22.1 || lat > 22.6 || lng < 113.8 || lng > 114.5) continue;
-    const quality = alsQuality(q, building, estate, street, streetNo);
+    /* v2.84: English building names ("Manulife Place") were
+       dropped because quality only compared the query with the
+       Chinese premises fields. Score English fields too. */
+    const quality = Math.max(
+      alsQuality(q, building, estate, street, streetNo),
+      alsQuality(q, engBuilding, engEstate, engStreet, engStreetNo));
     if (quality < 2) continue;
     const streetAddr = street ? street + (streetNo ? streetNo + '號' : '') : '';
     const streetAddrEn = engStreet
@@ -4066,6 +4071,16 @@ const I18N_PHRASES_V254 = [
 ['虛線係直線近似；實際步行路線㩒搭法入面「🧭 步行導航」。','虚线是直线近似；实际步行路线点击路线里面的「🧭 步行导航」。','The dotted line is a straight-line approximation; tap “🧭 Walking directions” in the option for the actual walking route.'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V254);
+/* v2.84 friend feedback five points */
+const I18N_PHRASES_V284 = [
+['落車前經過：','落车前经过：','Stops before yours: '],
+['（落車）','（落车）',' (get off here)'],
+['🗺 本頁地圖睇步行段','🗺 本页地图看步行段','🗺 Walking leg on this page'],
+['收起步行地圖 ▴','收起步行地图 ▴','Hide walking map ▴'],
+['🧭 Google 步行導航 ›','🧭 Google 步行导航 ›','🧭 Google walking directions ›'],
+['虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。','虚线是直线近似，实际街道怎么走看 Google 步行导航。地图：地政总署。','Dotted line is a straight-line approximation; for actual streets use Google walking directions. Map: Lands Department.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V284);
 
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
@@ -4639,7 +4654,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.83';
+const APP_VERSION = '2.84';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4693,9 +4708,31 @@ const stopCoord = stopIdx => ({ lat: stopLat(stopIdx), lng: stopLng(stopIdx) });
 function walkNavHtml(from, to, distM) {
   if (!from || !to || from.lat == null || to.lat == null ||
       distM == null || distM < 30) return '';
-  return ' <a class="map-link walk-nav" href="#" data-walk-nav="' +
-    from.lat + ',' + from.lng + ',' + to.lat + ',' + to.lng +
-    '">🧭 步行導航 ›</a>';
+  /* v2.84: friend said walking always redirects to Google Maps.
+     Offer an in-page Lands Department map of the walking leg first
+     (dashed straight-line approximation, labelled); Google walking
+     directions stay as the turn-by-turn option. */
+  const coords = from.lat + ',' + from.lng + ',' + to.lat + ',' + to.lng;
+  return ' <button type="button" class="map-link walk-map-btn" ' +
+    'data-walk-map="' + coords + '">🗺 本頁地圖睇步行段</button>' +
+    ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
+    '">🧭 Google 步行導航 ›</a>' +
+    '<span class="walk-map-wrap hidden"><span class="walk-map"></span>' +
+    '<span class="hint walk-map-note">' +
+    '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
+    '</span></span>';
+}
+/* v2.84: the 2-3 stops before the alighting stop, so riders can
+   recognise their stop coming up even when stop names differ
+   between operators. Excludes the boarding stop. */
+function alightPrevStopNames(leg, count) {
+  const stops = routeStops(leg.route);
+  const out = [];
+  const start = Math.max(leg.boardPos + 1,
+    leg.alightPos - (count || 3));
+  for (let pos = start; pos < leg.alightPos; pos++)
+    out.push(stopName(stops[pos]));
+  return out;
 }
 /* v2.44 pure helpers */
 const SHARE_APP_URL = 'https://ricelee1106-create.github.io/hk-transport/';
@@ -4781,6 +4818,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.84', '朋友五點意見逐樣改：① 英文地點名搜得到——之前打「Manulife Place」會俾地址搜尋篩走，而家英文大廈名照樣出到宏利廣場，宏利廣場亦加入地點資料即刻有建議；② 車費同服務提示唔再霸頭位，行程教學步驟行先，車費／提示／交通資料收去下面「參考資料」；③ 巴士密度有得睇——即時搭法每程都會顯示「每幾多分鐘一班」加下一班／再下一班，miss 咗都知要等幾耐；④ 落車前兩三個站寫明，教學入面會列「落車前經過：…→ 落車站」，站名唔同都對得返；⑤ 步行唔使跳去 Google——步行段可以喺本頁地圖睇（虛線直線近似，有標明），Google 步行導航保留做逐條街導航選項。',
+    '朋友五点意见逐样改：① 英文地点名搜得到——之前打「Manulife Place」会被地址搜索筛走，现在英文大厦名照样出到宏利广场，宏利广场亦加入地点资料即刻有建议；② 车费和服务提示不再霸头位，行程教学步骤行先，车费／提示／交通资料收去下面「参考资料」；③ 巴士密度有得看——实时搭法每程都会显示「每几多分钟一班」加下一班／再下一班，错过了都知道要等多久；④ 落车前两三个站写明，教学里面会列「落车前经过：…→ 落车站」，站名不同都对得返；⑤ 步行不用跳去 Google——步行段可以在本页地图看（虚线直线近似，有标明），Google 步行导航保留做逐条街导航选项。',
+    'Five friend-feedback fixes: ① English place names work — “Manulife Place” was being filtered out of address search; English building names now resolve (Manulife Place is also in the local place data for instant suggestions). ② Fares and service alerts no longer lead the detail view: step-by-step directions come first, with fare/alerts/traffic under Reference below. ③ Service frequency shown — every leg of a leave-now journey now shows the headway (“every X–Y min”) plus next and following departures, so a missed bus is not a mystery. ④ The 2–3 stops before yours are listed in the step guide (“Stops before yours: … → your stop”), so differing stop names still line up. ⑤ Walking without leaving the page — each walking leg can open an in-page map (dashed straight-line approximation, labelled), with Google walking directions kept for turn-by-turn streets.'],
   ['v2.83', '頁頂顯示版本：米想一眼知自己用緊邊版，而家頁頂「路線資料」下面加咗一行「米等車 v2.83版本」，App 同網站都顯示而家版本，唔使入設定先睇到。更新完開返，睇頁頂就知係咪最新。',
     '页顶显示版本：米想一眼知自己用紧哪版，现在页顶「路线资料」下面加了一行「米等车 v2.83版本」，App 和网站都显示现在版本，不用入设置才看到。更新完打开，看页顶就知是不是最新。',
     'Version shown in the header: Mai wanted to see at a glance which version is running, so a third line under the route data date now reads “Mai Dang Che v2.83” in both the app and the website — no need to open Settings. After updating, the header tells you if you are on the latest.'],
@@ -4904,7 +4944,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -4940,7 +4980,8 @@ if (typeof module !== 'undefined' && module.exports) {
     etaCountdownText, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
-    LANDMARKS, landmarkHits, DISTRICT_EN,
+    LANDMARKS, landmarkHits, DISTRICT_EN, alightPrevStopNames,
+    walkNavHtml,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -5426,6 +5467,13 @@ function renderModeChips() {
   });
 }
 document.addEventListener('click', e => {
+  const walkMapBtn = e.target.closest &&
+    e.target.closest('[data-walk-map]');
+  if (walkMapBtn) {
+    e.preventDefault(); e.stopPropagation();
+    toggleWalkMap(walkMapBtn);
+    return;
+  }
   const walkNav = e.target.closest && e.target.closest('[data-walk-nav]');
   if (walkNav) {
     e.preventDefault(); e.stopPropagation();
@@ -6395,6 +6443,47 @@ function initJourneyMap(panelId, option, from, to) {
       entry.map.fitBounds(bounds, { padding: [30, 30] });
   }, 30);
 }
+/* v2.84: in-page walking-leg map (Lands Department tiles, dashed
+   straight-line approximation between the two ends). */
+function toggleWalkMap(btn) {
+  const wrap = btn.parentElement &&
+    btn.parentElement.querySelector('.walk-map-wrap');
+  if (!wrap) return;
+  const open = wrap.classList.toggle('hidden') === false;
+  btn.textContent = open ? '收起步行地圖 ▴' : '🗺 本頁地圖睇步行段';
+  if (!open) return;
+  const el = wrap.querySelector('.walk-map');
+  const [a, b, c, d] = btn.dataset.walkMap.split(',').map(Number);
+  const draw = () => {
+    if (typeof L === 'undefined' || !el) return;
+    if (!el._walkMap) {
+      const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
+      L.tileLayer(MAP_TILES.base, {
+        minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+      }).addTo(map);
+      L.tileLayer(MAP_TILES.label, {
+        minZoom: 10, maxZoom: 20, attribution: ''
+      }).addTo(map);
+      L.polyline([[a, b], [c, d]], {
+        color: '#047857', weight: 4, dashArray: '2 7', lineCap: 'round'
+      }).addTo(map);
+      L.circleMarker([a, b], {
+        radius: 8, color: '#065f46', weight: 3,
+        fillColor: '#a7f3d0', fillOpacity: 1
+      }).addTo(map);
+      L.circleMarker([c, d], {
+        radius: 8, color: '#b45309', weight: 3,
+        fillColor: '#fde68a', fillOpacity: 1
+      }).addTo(map);
+      el._walkMap = map;
+    }
+    el._walkMap.invalidateSize();
+    el._walkMap.fitBounds([[a, b], [c, d]], { padding: [30, 30] });
+  };
+  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
+    ensureLeaflet().then(draw);
+  else setTimeout(draw, 30);
+}
 /* Wire chips + map toggle + card selection for one panel.
    getSel/setSel own the selected index; cardAttr marks result cards. */
 function wireJourneyMapPanel(box, panelId, options, from, to,
@@ -6519,12 +6608,11 @@ function inlineJourneyCardHtml(o, from, to, idx) {
   return '<div class="result-card static inline-journey-card" ' +
     'data-inline-card="' + idx + '">' +
     journeySummaryHtml(o, null) +
-    '<div class="j-detail hidden">' + fareLineHtml(o) +
+    '<div class="j-detail hidden">' +
     journeyStepsHtml(o, from, to, null) +
-    (disruptionHtml(o)
-      ? '<div class="j-ref"><div class="j-ref-label">' +
-        'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) + '</div>'
-      : '') +
+    '<div class="j-ref"><div class="j-ref-label">' +
+    'ℹ️ 參考資料（唔係步驟）</div>' + fareLineHtml(o) +
+    disruptionHtml(o) + '</div>' +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
     idx + '">' + T('share') + '</button></div></div></div>';
 }
@@ -6853,6 +6941,22 @@ function freqText(leg) {
   const lo = Math.round(leg.headwayLow), hi = Math.round(leg.headwayHigh);
   return '每' + (hi > lo ? lo + '–' + hi : '約 ' + lo) + ' 分鐘一班';
 }
+/* v2.84: leave-now legs show service frequency too (friend: no
+   density info, fear of missing a bus not knowing the next one).
+   Headway from the frequency snapshot for right now; generic
+   fallback headways are labelled as estimates. */
+function legFreqChipHtml(leg) {
+  let nd = leg.headwayLow != null ? leg : null;
+  if (!nd) {
+    try {
+      nd = nextDeparture(leg.route, leg.boardPos, Date.now(), 240,
+        leg.alightPos);
+    } catch (e) { nd = null; }
+  }
+  if (!nd || nd.headwayLow == null) return '';
+  return '<span class="freq-chip">' + freqText(nd) +
+    (nd.fallback ? '（估計）' : '') + '</span>';
+}
 function legBodyHtml(leg, isFirst, timed, fareObj) {
   const r = leg.route;
   const clock = timed
@@ -6868,9 +6972,10 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
       (leg.festival
         ? '<span class="eta-rmk">' + esc(leg.festival) + '</span>' : '') +
       '</div>'
-    : '<div class="eta-row" data-j-eta="' + r + ':' + leg.boardStop + ':' +
+    : '<div class="eta-row">' + legFreqChipHtml(leg) +
+      '<span data-j-eta="' + r + ':' + leg.boardStop + ':' +
       leg.boardPos + '"><span class="eta-chip none">等車約 ' + leg.waitMin +
-      ' 分鐘（估計）</span></div>';
+      ' 分鐘（估計）</span></span></div>';
   return '<button type="button" class="leg-route" data-open-route="' + r +
     '" data-detail-source="journey" data-board-pos="' + leg.boardPos +
     '" data-alight-pos="' + leg.alightPos + '"' +
@@ -6883,6 +6988,11 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
     esc(stopName(leg.boardStop)) + ' 上車 → ' + esc(stopName(leg.alightStop)) +
     ' 落車（' + (leg.alightPos - leg.boardPos) + ' 個站，約 ' +
     Math.round(leg.rideMin) + ' 分鐘）' +
+    (alightPrevStopNames(leg).length
+      ? '<br><span class="prev-stops">落車前經過：' +
+        alightPrevStopNames(leg).map(n => esc(n)).join(' → ') +
+        ' → <b>' + esc(stopName(leg.alightStop)) + '（落車）</b></span>'
+      : '') +
     (fareObj && fareObj.includedInMtrThrough
       ? ' <span class="leg-fare">車費已計入港鐵一程</span>'
       : fareObj ? ' <span class="leg-fare">車費 ' + fareText(fareObj.fare) +
@@ -7206,13 +7316,13 @@ function renderJourneyResults() {
     '<div class="result-card static" data-j-card="' + idx + '">' +
     journeySummaryHtml(o, timed) +
     '<div class="j-detail hidden">' +
-    fareLineHtml(o) +
     (state.sortMode === 'access'
       ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
       : '') +
     journeyStepsHtml(o, from, to, timed) +
     '<div class="j-ref"><div class="j-ref-label">' +
-    'ℹ️ 參考資料（唔係步驟）</div>' + disruptionHtml(o) +
+    'ℹ️ 參考資料（唔係步驟）</div>' + fareLineHtml(o) +
+    disruptionHtml(o) +
     '<div class="traffic-box" data-traffic="' + idx + '">' +
     '<span class="traffic-loading">🚗 攞緊路面交通…</span></div></div>' +
     '<div class="action-row">' +
@@ -8334,7 +8444,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.83-web.1');
+  lines.push('而家網站版本：v2.84-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8457,7 +8567,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.83-web.1' +
+    foot.textContent = '米等車網站版 v2.84-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10020,7 +10130,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.83-web.1';
+    supportVer.textContent = '米等車網站版 v2.84-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

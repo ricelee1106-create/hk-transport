@@ -549,6 +549,13 @@ input[type=text],input[type=search]{font-size:17px;padding:13px}
 .app-update-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#FFF4E5;color:#7A4A00;font-size:14.5px;font-weight:700;line-height:1.5;border:1px solid #F0D3A0;cursor:pointer;display:flex;gap:8px;align-items:center}
 .app-update-banner span{flex:1 1 auto}
 
+/* v2.84 friend feedback: prev stops + in-page walking map */
+.prev-stops{color:var(--muted);font-size:15px}
+.walk-map-btn{background:none;border:0;padding:0;cursor:pointer;font:inherit}
+.walk-map-wrap{display:block;margin-top:8px}
+.walk-map{display:block;height:220px;border-radius:12px;background:#dcebe4;overflow:hidden;z-index:1}
+.walk-map-note{display:block;margin-top:6px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
