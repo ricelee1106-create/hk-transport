@@ -3531,6 +3531,8 @@ const I18N_PHRASES = [
 ['路線線條按車站位置直線連接（近似，唔係實際行車路線）；','路线线条按车站位置直线连接（近似，不是实际行车路线）；','Route line is straight between stops (approximate, not actual road path); '],
 ['路線車站對應有誤','路线车站对应有误','Route-stop mapping error'],
 ['路線／車站資料：','路线／车站资料：','Route/stop data: '],
+['而家 App 版本：','现在 App 版本：','Current app version: '],
+['而家網站版本：','现在网站版本：','Current website version: '],
 ['路面交通路段幾何：','路面交通路段几何：','Traffic segment geometry: '],
 ['車站座標不足','车站坐标不足','Insufficient stop coordinates'],
 ['車站數目太少（','车站数目太少（','Too few stops ('],
@@ -4637,7 +4639,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.81';
+const APP_VERSION = '2.82';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4779,6 +4781,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.82', '更新提示唔再留低＋顯示而家版本：米㩒完更新，提示仲喺度，仲寫住「你而家用 v2.0」。原因係 App 入面有個版本號由 v2.0 起寫死咗冇跟住更新，App 以為自己永遠係舊版，所以提示唔消失。而家 App 會讀返真正安裝咗嘅版本，更新成功之後提示自動消失；設定「資料」入面路線資料下面亦會顯示「而家 App 版本：vX.XX」，一眼知自己用緊邊版。',
+    '更新提示不再留低＋显示现在版本：米按完更新，提示还在，还写着「你现在用 v2.0」。原因是 App 里面有个版本号由 v2.0 起写死了没有跟着更新，App 以为自己永远是旧版，所以提示不消失。现在 App 会读回真正安装了的版本，更新成功之后提示自动消失；设置「资料」里面路线资料下面亦会显示「现在 App 版本：vX.XX」，一眼知自己用紧哪版。',
+    'Update prompt clears itself, current version shown: after updating, Mai still saw the prompt claiming “you have v2.0”. A version string inside the app had been hard-coded since v2.0 and never bumped, so the app always thought it was out of date. The app now reads the actually installed version, the prompt disappears once you are up to date, and Settings → Data shows “Current app version: vX.XX” under the route data line.'],
   ['v2.81', '㩒檢查更新，App 自己同步新版：米問可唔可以㩒「檢查更新」就所有嘢跟網站一樣。而家 App 發現有新版嗰陣，㩒提示就會喺 App 入面直接下載新版並彈出系統安裝畫面，唔使再去網站㩒下載；設定「檢查同更新資料」亦會同時檢查 App 新版。Android 規定安裝新版一定要你㩒「安裝」確認，第一次仲要容許米等車安裝更新，之後就順。覆蓋安裝收藏同設定保留。網站版照舊自動更新。',
     '按检查更新，App 自己同步新版：米问可不可以按「检查更新」就所有东西跟网站一样。现在 App 发现有新版时，按提示就会在 App 里面直接下载新版并弹出系统安装画面，不用再去网站按下载；设置「检查和更新资料」亦会同时检查 App 新版。Android 规定安装新版一定要你按「安装」确认，第一次还要容许米等车安装更新，之后就顺。覆盖安装收藏和设置保留。网站版照旧自动更新。',
     'Tap check for updates and the app syncs itself: Mai asked whether one tap could make everything match the website. Now when a newer version exists, tapping the prompt downloads it inside the app and opens the system install screen — no trip to the website download button. Check & update data in Settings also checks for a new app version. Android still requires you to tap Install to confirm, and the first time you must allow Mai Dang Che to install updates; after that it is smooth. Installing over keeps favourites and settings. The website still updates itself.'],
@@ -4896,7 +4901,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8326,6 +8331,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
+  lines.push('而家網站版本：v2.82-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8380,6 +8386,16 @@ if (typeof window !== 'undefined') {
     }
   };
 }
+function currentAppVersion() {
+  /* v2.82: bridge.appVersion() was hard-coded "2.0" in Java, so the
+     update prompt never cleared. Trust the newer of the installed
+     versionName and the bundled APP_VERSION. */
+  let native = '';
+  try { native = (bridge && bridge.appVersion && bridge.appVersion()) || ''; }
+  catch (e) { native = ''; }
+  return isNewerRelease(APP_VERSION, native) ? APP_VERSION
+    : (native || APP_VERSION);
+}
 async function checkAppUpdate(force) {
   if (!bridge || !bridge.appVersion) return;
   try {
@@ -8388,8 +8404,12 @@ async function checkAppUpdate(force) {
       Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     const latest = (await r.text()).trim();
-    const current = bridge.appVersion() || APP_VERSION;
-    if (!isNewerRelease(latest, current)) return;
+    const current = currentAppVersion();
+    if (!isNewerRelease(latest, current)) {
+      const old = $('#app-update-banner');
+      if (old) old.remove();
+      return;
+    }
     const ver = latest.replace(/-web\.\d+$/, '');
     if (!force && store.get('appUpdateDismissed') === ver) return;
     if ($('#app-update-banner')) return;
@@ -8434,7 +8454,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.81-web.1' +
+    foot.textContent = '米等車網站版 v2.82-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9996,7 +10016,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.81-web.1';
+    supportVer.textContent = '米等車網站版 v2.82-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
