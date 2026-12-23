@@ -10,7 +10,7 @@
      fallback, so fresh code is never masked by an old cache;
      data/images stale-while-revalidate; version.txt/sw.js/APK
      chunks network-only. */
-const VERSION = '2.80-web.1';
+const VERSION = '2.81-web.1';
 const CACHE = 'hk-transport-' + VERSION;
 const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "names.js", "fares.js", "access.js", "exits.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => {

@@ -4637,7 +4637,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.80';
+const APP_VERSION = '2.81';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4779,6 +4779,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.81', '㩒檢查更新，App 自己同步新版：米問可唔可以㩒「檢查更新」就所有嘢跟網站一樣。而家 App 發現有新版嗰陣，㩒提示就會喺 App 入面直接下載新版並彈出系統安裝畫面，唔使再去網站㩒下載；設定「檢查同更新資料」亦會同時檢查 App 新版。Android 規定安裝新版一定要你㩒「安裝」確認，第一次仲要容許米等車安裝更新，之後就順。覆蓋安裝收藏同設定保留。網站版照舊自動更新。',
+    '按检查更新，App 自己同步新版：米问可不可以按「检查更新」就所有东西跟网站一样。现在 App 发现有新版时，按提示就会在 App 里面直接下载新版并弹出系统安装画面，不用再去网站按下载；设置「检查和更新资料」亦会同时检查 App 新版。Android 规定安装新版一定要你按「安装」确认，第一次还要容许米等车安装更新，之后就顺。覆盖安装收藏和设置保留。网站版照旧自动更新。',
+    'Tap check for updates and the app syncs itself: Mai asked whether one tap could make everything match the website. Now when a newer version exists, tapping the prompt downloads it inside the app and opens the system install screen — no trip to the website download button. Check & update data in Settings also checks for a new app version. Android still requires you to tap Install to confirm, and the first time you must allow Mai Dang Che to install updates; after that it is smooth. Installing over keeps favourites and settings. The website still updates itself.'],
   ['v2.80', 'App 同網站版面一致＋新版提示：米發現 App 更新咗資料之後，版面都仲同網站唔同（天氣／提示／聖誕安排冇合併一行）。原因係「更新資料」只更新路線資料，唔會更新 App 本身，舊版 App 版面唔會自己變新。而家 App 開啟嗰陣會自己向網站查有冇新版本，有新版會出提示，一㩒去網站下載新版覆蓋安裝（收藏保留）；設定「資料」亦講明更新資料唔等於更新 App。網站版照舊自動更新，唔使理。',
     'App 与网站版面一致＋新版提示：米发现 App 更新了资料之后，版面都还与网站不同（天气／提示／圣诞安排没有合并一行）。原因是「更新资料」只更新路线资料，不会更新 App 本身，旧版 App 版面不会自己变新。现在 App 开启时会自己向网站查有没有新版本，有新版会出提示，一按去网站下载新版覆盖安装（收藏保留）；设置「资料」亦讲明更新资料不等于更新 App。网站版照旧自动更新，不用理。',
     'App matches the website, with a new-version prompt: Mai found that after updating data in the app, the layout still differed from the website (weather/alerts/Christmas not merged into one line). “Update data” only refreshes route data — it never updates the app itself, so an old app keeps its old layout. The app now checks the website for a newer version on launch and shows a prompt linking to the download; installing over the old app keeps favourites. Settings now states plainly that updating data is not updating the app. The website still updates itself.'],
@@ -4893,7 +4896,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8332,7 +8335,7 @@ function dataStatusText() {
   lines.push('公眾假期清單：跟網站版本更新');
   lines.push('綠色小巴路線：運輸署雙週版（可能比營辦商遲一至三星期）；' +
     '班次頻率按路線對應保留，新路線用一般估計並會標明');
-  lines.push('注意：「檢查同更新資料」只更新路線資料，唔會更新 App 版面；App 有新版會喺開啟嗰陣提示下載。');
+  lines.push('注意：「檢查同更新資料」更新路線資料，同時檢查 App 新版；有新版會出提示，㩒一下喺 App 入面下載安裝，版面就同網站一樣。');
   if (meta && meta.updatedAt)
     lines.push('上次成功更新：' +
       new Date(meta.updatedAt).toLocaleString('zh-HK', { hour12: false }));
@@ -8345,7 +8348,39 @@ function dataStatusText() {
    auto-updates) fetch the site version.txt and, if newer than
    this app, show a prompt to download the new APK. Dismiss is
    remembered per version. */
-async function checkAppUpdate() {
+
+/* v2.81: native in-app update progress callback. */
+function updateStatusText(state, detail) {
+  const lang = curLang();
+  const t = {
+    checking: ['⏳ 檢查緊新版…', '⏳ 检查新版中…', '⏳ Checking for the new version…'],
+    downloading: ['⬇️ 下載緊新版（' + detail + '）…唔好閂 App',
+      '⬇️ 下载新版中（' + detail + '）…不要关 App',
+      '⬇️ Downloading the new version (' + detail + ')… keep the app open'],
+    verifying: ['🔒 核對緊檔案…', '🔒 核对档案中…', '🔒 Verifying the file…'],
+    installing: ['📦 下載完成，彈出安裝畫面嗰陣㩒「安裝」就得，收藏保留。',
+      '📦 下载完成，弹出安装画面时按「安装」就可以，收藏保留。',
+      '📦 Downloaded — tap Install on the system screen; favourites are kept.'],
+    needPermission: ['⚙️ 第一次要容許米等車安裝更新：喺彈出嘅設定頁開「容許」，返嚟再㩒一次提示。',
+      '⚙️ 第一次要容许米等车安装更新：在弹出的设置页开「容许」，回来再按一次提示。',
+      '⚙️ First time only: allow Mai Dang Che to install updates on the settings screen, then tap the prompt again.'],
+    error: ['⚠️ 更新唔到（' + detail + '），檢查網絡再㩒一次；或者去網站下載新版。',
+      '⚠️ 更新不到（' + detail + '），检查网络再按一次；或者去网站下载新版。',
+      '⚠️ Update failed (' + detail + '). Check the network and tap again, or download from the website.']
+  }[state] || [state, state, state];
+  return lang === 'en' ? t[2] : lang === 'sc' ? t[1] : t[0];
+}
+if (typeof window !== 'undefined') {
+  window.__updateStatus = (state, detail) => {
+    const bar = $('#app-update-banner');
+    const span = bar && bar.querySelector('span');
+    if (span) span.textContent = updateStatusText(state, detail);
+    if (state === 'error' && bar) {
+      bar.onclick = null;
+    }
+  };
+}
+async function checkAppUpdate(force) {
   if (!bridge || !bridge.appVersion) return;
   try {
     const r = await fetch(
@@ -8356,18 +8391,18 @@ async function checkAppUpdate() {
     const current = bridge.appVersion() || APP_VERSION;
     if (!isNewerRelease(latest, current)) return;
     const ver = latest.replace(/-web\.\d+$/, '');
-    if (store.get('appUpdateDismissed') === ver) return;
+    if (!force && store.get('appUpdateDismissed') === ver) return;
     if ($('#app-update-banner')) return;
     const lang = curLang();
     const msg = lang === 'en'
       ? '🆕 A newer app version v' + ver + ' is available (you have v' +
         current + '). Updating data does not update the app — tap to ' +
-        'download the new version; favourites are kept.'
+        'download and install it inside the app; favourites are kept.'
       : lang === 'sc'
       ? '🆕 有新版 App v' + ver + '（你现在用 v' + current +
         '）。更新资料不会更新 App 本身，点这里去网站下载新版覆盖安装，收藏保留。'
       : '🆕 有新版 App v' + ver + '（你而家用 v' + current +
-        '）。更新資料唔會更新 App 本身，㩒呢度去網站下載新版覆蓋安裝，收藏保留。';
+        '）。㩒呢度即刻喺 App 入面下載安裝新版，版面同網站一樣，收藏保留。';
     const bar = document.createElement('div');
     bar.id = 'app-update-banner';
     bar.className = 'app-update-banner';
@@ -8382,7 +8417,13 @@ async function checkAppUpdate() {
         bar.remove();
         return;
       }
-      openUrl('https://ricelee1106-create.github.io/hk-transport/');
+      if (bridge && bridge.installUpdate) {
+        const span = bar.querySelector('span');
+        if (span) span.textContent = updateStatusText('checking', '');
+        bridge.installUpdate();
+      } else {
+        openUrl('https://ricelee1106-create.github.io/hk-transport/');
+      }
     });
     const main = $('#main');
     if (main) main.prepend(bar);
@@ -8393,7 +8434,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.80-web.1' +
+    foot.textContent = '米等車網站版 v2.81-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9955,7 +9996,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.80-web.1';
+    supportVer.textContent = '米等車網站版 v2.81-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
