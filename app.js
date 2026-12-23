@@ -3954,7 +3954,7 @@ const I18N_PHRASES = [
 ['個 App 完全免費。如果覺得好用，歡迎隨心支持，請我飲杯茶、食個包。官方收款碼放喺呢個官方網站入面，唔怕俾人改圖換碼。','这个 App 完全免费。如果觉得好用，欢迎随心支持，请我喝杯茶、吃个包。官方收款码放在这个官方网站里面，不怕被人改图换码。','The app is completely free. If it helps, voluntary support (a cup of tea and a bun) is welcome. Official payment codes live on this official website so they cannot be swapped in shared images.'],
 ['呢一頁係官方收款碼嘅正式來源：如果宣傳海報上面嘅碼掃出嚟收款人唔同，以呢個官方網站呢頁為準，唔好俾錢俾其他人。','这一页是官方收款码的正式来源：如果宣传海报上面的码扫出来收款人不同，以这个官方网站这一页为准，不要给钱给其他人。','This page is the official source of the payment codes: if a poster code shows a different recipient, trust this official website page and do not pay anyone else.'],
 ['米等車網站版 v','米等车网站版 v','Mai Dang Che website v'],
-['網站版','网站版','website version'],
+['網站版','网站版','website version'],['版本','版本',''],
 ['㩒「偵測位置」睇你附近嘅車，或者搜尋目的地，即刻列出由你位置去嗰度嘅唔同交通。','点击「定位」看你附近的车，或者搜索目的地，即刻列出从你位置到那里的不同交通。','Tap “Locate me” for buses near you, or search a destination to see transport options from your location.'],
 ['入路線編號（例：1、6、40、68X）','输入路线编号（例：1、6、40、68X）','Enter a route number (e.g. 1, 6, 40, 68X)'],['港九新界各站名或總站名搜尋。','港九新界各站名或总站名搜索。','or search by station/terminus across HK, Kowloon & NT.'],
 ['旺角','旺角','Mong Kok'],['尖沙咀','尖沙咀','Tsim Sha Tsui'],
@@ -4639,7 +4639,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.82';
+const APP_VERSION = '2.83';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4781,6 +4781,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.83', '頁頂顯示版本：米想一眼知自己用緊邊版，而家頁頂「路線資料」下面加咗一行「米等車 v2.83版本」，App 同網站都顯示而家版本，唔使入設定先睇到。更新完開返，睇頁頂就知係咪最新。',
+    '页顶显示版本：米想一眼知自己用紧哪版，现在页顶「路线资料」下面加了一行「米等车 v2.83版本」，App 和网站都显示现在版本，不用入设置才看到。更新完打开，看页顶就知是不是最新。',
+    'Version shown in the header: Mai wanted to see at a glance which version is running, so a third line under the route data date now reads “Mai Dang Che v2.83” in both the app and the website — no need to open Settings. After updating, the header tells you if you are on the latest.'],
   ['v2.82', '更新提示唔再留低＋顯示而家版本：米㩒完更新，提示仲喺度，仲寫住「你而家用 v2.0」。原因係 App 入面有個版本號由 v2.0 起寫死咗冇跟住更新，App 以為自己永遠係舊版，所以提示唔消失。而家 App 會讀返真正安裝咗嘅版本，更新成功之後提示自動消失；設定「資料」入面路線資料下面亦會顯示「而家 App 版本：vX.XX」，一眼知自己用緊邊版。',
     '更新提示不再留低＋显示现在版本：米按完更新，提示还在，还写着「你现在用 v2.0」。原因是 App 里面有个版本号由 v2.0 起写死了没有跟着更新，App 以为自己永远是旧版，所以提示不消失。现在 App 会读回真正安装了的版本，更新成功之后提示自动消失；设置「资料」里面路线资料下面亦会显示「现在 App 版本：vX.XX」，一眼知自己用紧哪版。',
     'Update prompt clears itself, current version shown: after updating, Mai still saw the prompt claiming “you have v2.0”. A version string inside the app had been hard-coded since v2.0 and never bumped, so the app always thought it was out of date. The app now reads the actually installed version, the prompt disappears once you are up to date, and Settings → Data shows “Current app version: vX.XX” under the route data line.'],
@@ -4901,7 +4904,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8331,7 +8334,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.82-web.1');
+  lines.push('而家網站版本：v2.83-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8454,7 +8457,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.82-web.1' +
+    foot.textContent = '米等車網站版 v2.83-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -8464,7 +8467,8 @@ function renderDataStatus() {
   }
   const dd = $('#data-date');
   if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 綠色小巴</span>' +
-    '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>';
+    '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>' +
+    '<span class="appbar-sub-line">米等車 v' + currentAppVersion() + '版本</span>';
 }
 function resetDataUpdate() {
   if (!bridge || !bridge.fileWrite) return;
@@ -10016,7 +10020,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.82-web.1';
+    supportVer.textContent = '米等車網站版 v2.83-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
