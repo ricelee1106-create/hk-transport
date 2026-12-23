@@ -1981,19 +1981,82 @@ function transferDiscount(legA, legB, fareB, fareType) {
   return best;
 }
 
-/* Whole-option fare: {legs:[fareObj|null], discount, total|null,
-   known:boolean}. total is null if any leg fare unknown. */
+/* MTR interchange inside the paid area is ONE journey fare from the
+   first boarding station to the final alighting station — never the
+   sum of per-line fares (米 2026-12-23: 長沙灣→北角 via 金鐘 is
+   $15.8, not $13.2+$7.4=$20.6). Same-station interchange plus the
+   designated Central/Hong Kong and Tsim Sha Tsui/East Tsim Sha Tsui
+   interchanges count as through journeys. Walking out to a different
+   station is a new fare, and Airport Express stays separate (its
+   fares are not in the through matrix). */
+const MTR_THROUGH_PAIRS = new Set(
+  ['CEN|HOK', 'HOK|CEN', 'TST|ETS', 'ETS|TST']);
+function mtrThroughTransfer(legA, legB) {
+  return routeMode(legA.route) === 3 && routeMode(legB.route) === 3 &&
+    routeCode(legA.route) !== '機場快綫' &&
+    routeCode(legB.route) !== '機場快綫' &&
+    (legA.alightStop === legB.boardStop ||
+     MTR_THROUGH_PAIRS.has(stopId(legA.alightStop) + '|' +
+       stopId(legB.boardStop)));
+}
+/* Whole-option fare: {legs:[fareObj|null] aligned with option.legs
+   for step display, components:[fareObj|null] actually charged,
+   discount, total|null, known:boolean}. Consecutive through-MTR
+   legs form one component priced origin→destination; later legs in
+   the group carry includedInMtrThrough instead of a second fare.
+   total is null if any component fare unknown. */
 function optionFare(option, fareType) {
-  const legs = option.legs.map(leg => legFare(leg, fareType));
+  const legs = new Array(option.legs.length).fill(null);
+  const components = [];
+  for (let i = 0; i < option.legs.length;) {
+    let j = i;
+    while (j + 1 < option.legs.length &&
+           mtrThroughTransfer(option.legs[j], option.legs[j + 1])) j++;
+    let grouped = null;
+    if (j > i) {
+      const first = option.legs[i], last = option.legs[j];
+      grouped = legFare({ route: first.route,
+        boardStop: first.boardStop, boardPos: first.boardPos,
+        alightStop: last.alightStop, alightPos: last.alightPos },
+        fareType);
+    }
+    if (grouped) {
+      const comp = Object.assign({}, grouped,
+        { mtrThrough: true, legCount: j - i + 1,
+          _firstLeg: option.legs[i], _lastLeg: option.legs[j] });
+      components.push(comp);
+      legs[i] = comp;
+      for (let k = i + 1; k <= j; k++)
+        legs[k] = { fare: null, includedInMtrThrough: true,
+          source: grouped.source, estimated: false };
+      i = j + 1;
+    } else {
+      // Single leg, or through fare unknown in the matrix: price
+      // this leg on its own rather than guessing a through fare.
+      const f = legFare(option.legs[i], fareType);
+      legs[i] = f;
+      components.push(f && Object.assign({}, f,
+        { _firstLeg: option.legs[i], _lastLeg: option.legs[i] }));
+      i++;
+    }
+  }
   let discount = null;
-  if (legs.length === 2 && legs[0] && legs[1])
-    discount = transferDiscount(option.legs[0], option.legs[1],
-      legs[1].fare, fareType);
-  const known = legs.every(l => l != null);
+  for (let c = 1; c < components.length; c++) {
+    if (!components[c - 1] || !components[c]) continue;
+    const d = transferDiscount(components[c - 1]._lastLeg,
+      components[c]._firstLeg, components[c].fare, fareType);
+    if (!d) continue;
+    if (!discount) discount = { discount: 0, notes: [] };
+    discount.discount += d.discount;
+    if (!discount.notes.includes(d.note)) discount.notes.push(d.note);
+  }
+  if (discount) discount.note = discount.notes.join('＋');
+  const known = components.every(l => l != null);
   const total = known
-    ? legs.reduce((s, l) => s + l.fare, 0) - (discount ? discount.discount : 0)
+    ? components.reduce((s, l) => s + l.fare, 0) -
+      (discount ? discount.discount : 0)
     : null;
-  return { legs, discount, total, known };
+  return { legs, components, discount, total, known };
 }
 
 /* ---------- personalised sorting ---------- */
@@ -3072,7 +3135,9 @@ const I18N_PHRASES = [
 ['揀你鍾意嘅顏色，即刻生效，選擇會記喺呢部機。港鐵線路顏色同巴士公司徽章唔受主題影響，照跟官方顏色。','选你喜欢的颜色，即时生效，选择会记在这部手机。港铁线路颜色和巴士公司徽章不受主题影响，照跟官方颜色。','Pick a colour — it applies instantly and is remembered on this device. MTR line colours and operator badges always stay official.'],
 ['成人八達通','成人八达通','Adult Octopus'],['小童','小童','Child'],
 ['長者／合資格 $2','长者／合资格 $2','Elderly / eligible $2'],
-['車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。','车费来源：运输署／港铁公司开放数据（DATA.GOV.HK），按上落车站分段计算。转乘优惠只计港铁公布的港铁↔绿色小巴和指定路线优惠，巴士转巴士优惠没有公开电子资料，未能计入，总车费可能高于实际。没有资料的路线会写「车费资料暂缺」，不会估。','Fares from Transport Department / MTR open data (DATA.GOV.HK), by boarding/alighting section. Only published MTR↔green-minibus and specified interchange discounts are counted; bus-to-bus discounts have no public dataset, so totals may exceed the actual charge. Routes without fare data are labelled, never guessed.'],
+['車費已計入港鐵一程','车费已计入港铁一程','Fare included in the through MTR fare'],
+['（港鐵轉綫一程計）','（港铁转线一程计）',' (MTR interchange charged as one journey)'],
+['車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算；港鐵站內轉綫唔出閘，車費按起點站去終點站計一程，唔會逐段相加。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。','车费来源：运输署／港铁公司开放数据（DATA.GOV.HK），按上落车站分段计算；港铁站内转线不出闸，车费按起点站去终点站计一程，不会逐段相加。转乘优惠只计港铁公布的港铁↔绿色小巴和指定路线优惠，巴士转巴士优惠没有公开电子资料，未能计入，总车费可能高于实际。没有资料的路线会写「车费资料暂缺」，不会估。','Fares from Transport Department / MTR open data (DATA.GOV.HK), by boarding/alighting section; MTR interchange within the paid area is charged as one journey from origin to destination station, never summed per line. Only published MTR↔green-minibus and specified interchange discounts are counted; bus-to-bus discounts have no public dataset, so totals may exceed the actual charge. Routes without fare data are labelled, never guessed.'],
 ['預設提早幾耐提醒出門','默认提前多久提醒出门','Default leave-home reminder lead time'],
 ['通知狀態載入中…','通知状态载入中…','Loading notification status…'],
 ['開啟通知權限','开启通知权限','Enable notifications'],
@@ -4498,7 +4563,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.76';
+const APP_VERSION = '2.77';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4640,6 +4705,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.77', '港鐵轉綫車費計一程：米發現長沙灣去北角喺金鐘轉綫，之前車費逐段相加（$13.2+$7.4=$20.6），但港鐵站內轉綫唔出閘，實際只收一程 $15.8。而家所有港鐵站內轉綫（包括中環／香港、尖沙咀／尖東指定轉乘）都按起點站去終點站計一程車費，小童同長者優惠一樣跟一程計；教學入面第二段會寫「車費已計入港鐵一程」，唔再逐段顯示。巴士／小巴接駁港鐵再轉綫都一樣，港鐵部分只計一程。機場快綫車費照舊分開計。',
+    '港铁转线车费计一程：米发现长沙湾去北角在金钟转线，之前车费逐段相加（$13.2+$7.4=$20.6），但港铁站内转线不出闸，实际只收一程 $15.8。现在所有港铁站内转线（包括中环／香港、尖沙咀／尖东指定转乘）都按起点站去终点站计一程车费，小童和长者优惠一样跟一程计；教学里面第二段会写「车费已计入港铁一程」，不再逐段显示。巴士／小巴接驳港铁再转线都一样，港铁部分只计一程。机场快线车费照旧分开计。',
+    'MTR interchange fares charged as one journey: Mai found Cheung Sha Wan to North Point changing at Admiralty was priced per line ($13.2+$7.4=$20.6), but interchange inside the paid area is a single $15.8 fare. All MTR interchanges (including the designated Central/Hong Kong and Tsim Sha Tsui/East Tsim Sha Tsui transfers) now price origin station to destination station as one fare, child and concession fares included; the second leg in the step guide says the fare is included in the through MTR fare instead of showing a second amount. Bus/minibus feeder plus MTR interchange works the same way. Airport Express fares stay separate.'],
   ['v2.76', '首頁通知合併一行：天氣、服務／交通提示同聖誕新年港鐵安排唔再各佔一條，合併做頂欄一行摘要（例如「🌤 19°C · ⚠️ 1 則提示 · 🎄 聖誕安排」），預設收起，㩒「展開」先見三項詳情，等版面主力落喺交通搜尋度。嚴重事故／打風紅色提示同落雨塞車提示照舊獨立醒目顯示，唔會收埋。',
     '首页通知合并一行：天气、服务／交通提示和圣诞新年港铁安排不再各占一条，合并做顶栏一行摘要（例如「🌤 19°C · ⚠️ 1 则提示 · 🎄 圣诞安排」），默认收起，按「展开」才见三项详情，让版面主力落在交通搜索。严重事故／台风红色提示和落雨塞车提示照旧独立醒目显示，不会收起。',
     'Home notices merged into one line: weather, service/traffic alerts and Christmas/New Year MTR arrangements no longer take a banner each. They now share one summary line in the header (e.g. “🌤 19°C · ⚠️ 1 alert · 🎄 Christmas arrangements”), collapsed by default — tap Expand for the three details, so transport search leads the page. Serious-incident/typhoon red alerts and rain/congestion prompts still show separately and are never hidden.'],
@@ -4732,7 +4800,7 @@ const CHANGELOG = [
     'Share text fixed — the website link now appears only once.']
 ];
 
-const CHANGELOG_DATES = { 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -4754,6 +4822,7 @@ if (typeof module !== 'undefined' && module.exports) {
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
     MTR_LINE_COLOURS, mtrLineColour, badgeStyleFor,
     initFares, initAccess, legFare, optionFare, transferDiscount, fareText,
+    mtrThroughTransfer,
     FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
     addRecent, toggleFavJourney, journeyKey,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
@@ -6690,8 +6759,11 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
     esc(stopName(leg.boardStop)) + ' 上車 → ' + esc(stopName(leg.alightStop)) +
     ' 落車（' + (leg.alightPos - leg.boardPos) + ' 個站，約 ' +
     Math.round(leg.rideMin) + ' 分鐘）' +
-    (fareObj ? ' <span class="leg-fare">車費 ' + fareText(fareObj.fare) +
-      (fareObj.estimated ? '（估計）' : '') + '</span>'
+    (fareObj && fareObj.includedInMtrThrough
+      ? ' <span class="leg-fare">車費已計入港鐵一程</span>'
+      : fareObj ? ' <span class="leg-fare">車費 ' + fareText(fareObj.fare) +
+        (fareObj.mtrThrough ? '（港鐵轉綫一程計）' : '') +
+        (fareObj.estimated ? '（估計）' : '') + '</span>'
       : ' <span class="fare-unknown">車費資料暫缺</span>') +
     clock + etaRow + lastBusHtml(r, leg.boardPos) +
     mtrHintHtml(leg, state.jToPlace ||
@@ -6916,17 +6988,18 @@ async function renderJourney() {
 function fareLineHtml(option) {
   const f = option._fare || (option._fare = optionFare(option, state.fareType));
   const typeName = (FARE_TYPES.find(t => t.key === state.fareType) || {}).name;
+  const comps = f.components || f.legs;
   if (!f.known) {
-    const knownPart = f.legs.filter(Boolean)
+    const knownPart = comps.filter(Boolean)
       .map(l => fareText(l.fare)).join(' + ');
     return '<div class="fare-line">💰 車費（' + esc(typeName) + '）：' +
       '<span class="fare-unknown">車費資料暫缺' +
       (knownPart ? '（已知部分 ' + knownPart + '）' : '') +
       '</span></div>';
   }
-  const parts = f.legs.map(l => '<span class="nowrap">' + fareText(l.fare) + '</span>').join(' + ');
+  const parts = comps.map(l => '<span class="nowrap">' + fareText(l.fare) + '</span>').join(' + ');
   return '<div class="fare-line">💰 車費（' + esc(typeName) + '）：' +
-    (f.legs.length > 1 ? parts + ' ' : '') +
+    (comps.length > 1 ? parts + ' ' : '') +
     (f.discount
       ? '− 轉乘優惠 ' + fareText(f.discount.discount) + '（' +
         esc(f.discount.note) + '）' : '') +
@@ -8149,7 +8222,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.76-web.1' +
+    foot.textContent = '米等車網站版 v2.77-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9710,7 +9783,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.76-web.1';
+    supportVer.textContent = '米等車網站版 v2.77-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
