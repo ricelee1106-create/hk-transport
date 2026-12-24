@@ -2616,6 +2616,37 @@ function planJourneyDiverse(origin, dest, modes, opts) {
   return applyWalkOnly(out, origin, dest, opts);
 }
 
+/* ---------- v3.00 font size + home destination ETA (pure) ---------- */
+const FONT_SIZES = [
+  { key: 'standard', name: '標準', scale: 1 },
+  { key: 'large', name: '大', scale: 1.15 },
+  { key: 'xl', name: '特大', scale: 1.3 }
+];
+function fontSizeOf(key) {
+  return FONT_SIZES.find(f => f.key === key) || FONT_SIZES[0];
+}
+/* Fastest estimated minutes origin -> destination place, from the
+   same planner the journey search uses (scheduled/frequency wait
+   estimates, no live API calls). Walk-only rule applies: within
+   a 3-minute walk the only option is walking. Returns
+   { mins, walk } or null when no sensible option exists — the
+   home button then shows no estimate rather than a made-up one. */
+function destEtaEstimate(origin, place) {
+  if (!origin || !place || origin.lat == null || place.lat == null)
+    return null;
+  try {
+    const opts = planJourneyDiverse(
+      { name: origin.name || '', lat: origin.lat, lng: origin.lng },
+      { name: place.name || '', lat: place.lat, lng: place.lng },
+      new Set([0, 1, 2, 3]), { maxResults: 12 })
+      .filter(o => !o._absurdWalk && isFinite(o.total));
+    if (!opts.length) return null;
+    const best = opts.reduce((a, b) => (b.total < a.total ? b : a));
+    return { mins: Math.max(1, Math.round(best.total)),
+             walk: !!best._walkOnly };
+  } catch (e) { return null; }
+}
+
 /* ---------- saved places / recents / favourite journeys (pure) ---------- */
 function addRecent(list, entry, max) {
   const key = entry.from.name + '→' + entry.to.name;
@@ -4563,6 +4594,16 @@ const I18N_PHRASES_V296 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V296);
 
+/* v3.00 font size + home destination ETA */
+const I18N_PHRASES_V300 = [
+['🔤 字體大小','🔤 字体大小','🔤 Font size'],
+['字體大小','字体大小','Font size'],
+['成個 App 嘅字一齊放大，即刻生效，選擇會記喺呢部機。睇字吃力可以揀「特大」。','整个 App 的字一起放大，即刻生效，选择会记在这部机。看字吃力可以选「特大」。','Scales every word in the app at once, applies immediately and is remembered on this device. Pick “Extra large” if reading is a strain.'],
+['分鐘到','分钟到',' min'],
+['㩒入查時間','点入查时间','Tap to check time'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V300);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -5135,7 +5176,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.99';
+const APP_VERSION = '3.00';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5324,6 +5365,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.00', '字體大小可以揀特大，首頁目的地有預計時間：米問仲有咩可以優化，揀咗兩樣。第一，設定加咗「🔤 字體大小」，標準／大／特大任揀，成個 App 嘅字一齊放大，即刻生效，選擇會記喺呢部機；老人家睇字吃力，揀「特大」就唔使戴眼鏡都睇到，特大嗰陣版面照樣企理，唔會擠爆或者要橫拉。第二，首頁 HOME／工作等目的地大掣下面，而家會寫埋預計時間，例「約 25 分鐘到」，朝早趕時間一眼就知要幾耐，唔使㩒入去先知；目的地好近就寫「🚶 步行約 X 分鐘」；未偵測到位置就寫「㩒入查時間」，唔會亂估。預計時間用返平時搜尋搭法嘅最快估計（按班次頻率，唔係即時班次），實際以即時等車時間為準。多謝米俾意見🙏',
+    '字体大小可以选特大，首页目的地有预计时间：米问还有什么可以优化，选了两样。第一，设置加了「🔤 字体大小」，标准／大／特大任选，整个 App 的字一起放大，即刻生效，选择会记在这部机；老人家看字吃力，选「特大」就不用戴眼镜都看到，特大时版面照样企理，不会挤爆或者要横拉。第二，首页 HOME／工作等目的地大按钮下面，现在会写埋预计时间，例「约 25 分钟到」，早上赶时间一眼就知要几耐，不用点进去才知；目的地好近就写「🚶 步行约 X 分钟」；未侦测到位置就写「点入查时间」，不会乱估。预计时间用回平时搜索路线的最快估计（按班次频率，不是实时班次），实际以实时等车时间为准。多谢米给意见🙏',
+    'Font size up to extra large, and Home destinations show estimated time: Mai asked what else could be improved and picked two. First, Settings gains “🔤 Font size” — Standard / Large / Extra large scales every word in the app at once, applies immediately and is remembered on this device; older eyes can pick Extra large and read without glasses, and the layout stays tidy at that size with no squeezing or sideways scrolling. Second, the Home destination buttons (HOME, work and friends) now show the estimated journey time underneath, e.g. “About 25 min”, so a rushed morning needs one glance, not a tap; a very close destination reads “🚶 About X min walk”, and before your position is known it honestly says “Tap to check time” instead of guessing. The estimate uses the same fastest-journey estimate as search (frequency-based, not live departures); live waiting times remain the real check. Thank you for the ideas 🙏'],
   ['v2.99', '車費類型一次過顯示晒：米影相話我知，設定入面「車費類型」第三個掣「長者／合資格 $2」俾畫面切走一半，要拉過去先睇到。而家三個車費掣分兩行排列，成人八達通、小童、長者／合資格 $2 全部一次過顯示晒，唔使拉嚟拉去，掣仲大粒咗易㩒。順便檢查晒全 App 所有選擇掣（語言、主題、出發時間、優先、篩選、提醒、意見類型等等）喺窄屏同英文版會唔會切走或者重疊：出發時間三個掣同行程時間掣都改成分行顯示，唔再要拉過去先睇得晒。多謝米即刻影相話我知🙏',
     '车费类型一次过显示完：米拍照告诉我，设置里面「车费类型」第三个按钮「长者／合资格 $2」被画面切走一半，要拉过去才看到。现在三个车费按钮分两行排列，成人八达通、小童、长者／合资格 $2 全部一次过显示完，不用拉来拉去，按钮还大粒了易点。顺便检查完整个 App 所有选择按钮（语言、主题、出发时间、优先、筛选、提醒、意见类型等等）在窄屏和英文版会不会切走或者重叠：出发时间三个按钮和行程时间按钮都改成分行显示，不再要拉过去才看得完。谢谢米即刻拍照告诉我🙏',
     'Fare type fully visible at once: Mai photographed Settings — the third fare-type button, “Elderly / eligible $2”, was cut off by the screen edge and needed a sideways scroll to see. The three fare buttons now sit in two rows — Adult Octopus, Child and Elderly / eligible $2 all fully visible at once, no sideways scrolling, with larger tap targets. Every selector in the app (language, themes, departure time, priority, filters, reminder, feedback type and more) was also audited at narrow widths in Chinese and English for clipping or overlap: the departure-time buttons and journey time chips now wrap into rows too, so nothing needs a sideways scroll to read. Thank you for the instant photo 🙏'],
@@ -5495,7 +5539,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5509,6 +5553,7 @@ if (typeof module !== 'undefined' && module.exports) {
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, walkOnlyOption, applyWalkOnly, isAbsurdTransit,
+    FONT_SIZES, fontSizeOf, destEtaEstimate,
     WALK_ONLY_NEAR_MIN, WALK_OPTION_MAX_M, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
     optionServiceNow, demoteNoServiceNow,
@@ -5636,6 +5681,33 @@ function applyTheme(id) {
   if (typeof updateSettingsSummaries === 'function')
     updateSettingsSummaries();
 }
+/* --- v3.00 font size （標準／大／特大）: --fs scales every px
+   font-size in style.css; applies immediately, remembered here. */
+const FONT_LABELS = {
+  tc: { standard: '標準', large: '大', xl: '特大' },
+  sc: { standard: '标准', large: '大', xl: '特大' },
+  en: { standard: 'Standard', large: 'Large', xl: 'Extra large' }
+};
+function currentFontSize() {
+  return fontSizeOf(store.get('fontSize')).key;
+}
+function applyFontSize(key) {
+  const f = fontSizeOf(key);
+  document.documentElement.dataset.font = f.key;
+  store.set('fontSize', f.key);
+  const labels = FONT_LABELS[curLang()] || FONT_LABELS.tc;
+  $$('#font-size-seg button').forEach(b => {
+    b.classList.toggle('on', b.dataset.fs === f.key);
+    b.textContent = labels[b.dataset.fs] || b.textContent;
+  });
+  if (typeof updateSettingsSummaries === 'function')
+    updateSettingsSummaries();
+}
+function initFontSize() {
+  applyFontSize(currentFontSize());
+  $$('#font-size-seg button').forEach(b =>
+    b.addEventListener('click', () => applyFontSize(b.dataset.fs)));
+}
 function renderThemePicker() {
   const box = $('#theme-picker');
   if (!box) return;
@@ -5663,7 +5735,8 @@ const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
   ['資料', 'data'], ['主畫面', 'home'],
   ['Android App', 'apk'], ['關於米等車', 'about'], ['支持小弟', 'support'],
-  ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback'],
+  ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
+  ['意見收集箱', 'feedback'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog']
 ];
 function settingsSummary(key) {
@@ -5694,6 +5767,8 @@ function settingsSummary(key) {
     if (key === 'terms') return '資料來源 · 私隱';
     if (key === 'feedback') return '話俾開發者知';
     if (key === 'lang') return (LANGS.find(x => x.key === curLang()) || {}).name || '';
+    if (key === 'font')
+      return (FONT_LABELS[curLang()] || FONT_LABELS.tc)[currentFontSize()];
     if (key === 'share') return '一㩒轉發';
     if (key === 'changelog') return 'v' + APP_VERSION;
   } catch (e) { /* summary is decorative; never break settings */ }
@@ -6427,9 +6502,12 @@ function requestLocation() {
       clearTimeout(timer);
       // Remember the fix for this session only (route detail uses it
       // to highlight the user's own boarding stop). Never persisted.
-      if (res && res.lat != null)
+      if (res && res.lat != null) {
         state.lastGps = { lat: res.lat, lng: res.lng,
                           accuracy: res.accuracy, at: Date.now() };
+        // v3.00: home destination ETAs follow the fresh position.
+        if (typeof renderHomeCommon === 'function') renderHomeCommon();
+      }
       resolve(res);
     };
     if (bridge) {
@@ -10068,7 +10146,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.99-web.1' +
+    foot.textContent = '米等車網站版 v3.00-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10468,6 +10546,7 @@ function applyLanguage(lang) {
   updateSettingsSummaries();
   renderCommuteCard();
   translateDom(document.body, lang);
+  applyFontSize(currentFontSize()); // seg labels follow language
   if (!i18nObserver && typeof MutationObserver !== 'undefined') {
     i18nObserver = new MutationObserver(muts => {
       if (i18nApplying || curLang() === 'tc') return;
@@ -11007,6 +11086,44 @@ function ensureLeaflet() {
 }
 
 /* 1. 首頁「我嘅常用」 */
+/* v3.00 home destination ETA: fastest-estimate minutes under each
+   quick button, computed async after render from the last known
+   position (session GPS, else the manually chosen centre) with
+   the normal planner — frequency estimates only, no live API
+   calls. Cached 5 min per destination + ~100 m position cell.
+   Unknown position / no sensible option keeps 「㩒入查時間」. */
+const homeDestEtaCache = new Map();
+function homeDestOrigin() {
+  if (state.lastGps) return state.lastGps;
+  if (state.centre && state.centre.lat != null) return state.centre;
+  return null;
+}
+function fillHomeDestEtas(box, dests) {
+  const origin = homeDestOrigin();
+  if (!origin) return;
+  dests.forEach((d, i) => {
+    const el = box.querySelector('[data-home-dest-eta="' +
+      (window.CSS && CSS.escape ? CSS.escape(d.id) : d.id) + '"]');
+    if (!el) return;
+    const key = d.id + '|' + origin.lat.toFixed(3) + ',' +
+      origin.lng.toFixed(3);
+    const hit = homeDestEtaCache.get(key);
+    const show = est => {
+      if (!el.isConnected || !est) return;
+      el.textContent = est.walk
+        ? '🚶 步行約 ' + est.mins + ' 分鐘'
+        : '約 ' + est.mins + ' 分鐘到';
+    };
+    if (hit && Date.now() - hit.at < 300000) { show(hit.est); return; }
+    // Yield between destinations so home render never blocks;
+    // start after any tap-search + auto-scroll has settled.
+    setTimeout(() => {
+      const est = destEtaEstimate(origin, d.place);
+      homeDestEtaCache.set(key, { at: Date.now(), est });
+      show(est);
+    }, 700 + i * 50);
+  });
+}
 async function renderHomeCommon() {
   const box = $('#home-common');
   if (!box) return;
@@ -11014,10 +11131,12 @@ async function renderHomeCommon() {
   const sp = state.savedPlaces || {};
   const favs = (state.favs || []).slice(0, 6);
   let body = '';
+  let homeDests = [];
   if (!collapsed) {
     // v2.90: one-tap destinations (max 4, most-used first) replace
     // the old home/work pair — home/work migrated into the list.
     const dests = sortDestinations(state.favDests).slice(0, 4);
+    homeDests = dests;
     if (dests.length) {
       body += '<p class="hint home-common-sub">一㩒查點去嘅目的地</p>' +
         '<div class="home-common-actions">' +
@@ -11025,7 +11144,9 @@ async function renderHomeCommon() {
           '<button type="button" class="btn primary home-common-go" ' +
           'data-home-dest="' + esc(d.id) + '">' + d.icon + ' ' +
           esc(d.label) + '<span class="home-dest-sub">' +
-          esc(d.place.name) + '</span></button>').join('') +
+          esc(d.place.name) + '</span>' +
+          '<span class="home-dest-eta" data-home-dest-eta="' +
+          esc(d.id) + '">㩒入查時間</span></button>').join('') +
         '</div>';
     } else {
       body += '<p class="hint">未有收藏目的地：加屋企、公司等等，' +
@@ -11074,6 +11195,7 @@ async function renderHomeCommon() {
     switchTab('favs'));
   const addBtn = box.querySelector('[data-home-add-fav]');
   if (addBtn) addBtn.addEventListener('click', () => switchTab('routes'));
+  if (!collapsed && homeDests.length) fillHomeDestEtas(box, homeDests);
   if (!collapsed) {
     favs.forEach(async (f, i) => {
       const resolved = favKeyIndex.get(f.key);
@@ -11372,6 +11494,7 @@ async function init() {
   initAccess(window.ACCESS);
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
   renderThemePicker();
+  initFontSize();
   applyChristmas();
   initSettingsCollapse();
   initV217();
@@ -11790,7 +11913,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.99-web.1';
+    supportVer.textContent = '米等車網站版 v3.00-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
