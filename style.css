@@ -57,6 +57,8 @@ input:focus{outline:2px solid var(--green);border-color:transparent}
 .result-card.static{cursor:default}
 .rc-top{display:flex;align-items:center;gap:9px}
 .badge{min-width:52px;text-align:center;color:#fff;font-weight:800;border-radius:8px;padding:5px 7px;font-size:16px;letter-spacing:.5px}
+.wc-badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;margin-left:5px;padding:0 3px;border-radius:7px;background:#0057a8;color:#fff;font-size:16px;line-height:1;vertical-align:middle;flex:none}
+.wc-legend{line-height:1.6}
 .badge.kmb{background:#c8102e}.badge.ctb{background:#0057a8}.badge.gmb{background:#009444}.badge.mtr{background:#0369a1}/* MTR badge bg/fg set inline per line colour (app.js MTR_LINE_COLOURS) */
 .rc-dest{font-weight:700;font-size:16px;flex:1;line-height:1.35}
 .rc-sub{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.5}

@@ -2161,10 +2161,36 @@ function stepFreeInfo(option) {
   let label;
   if (bad) label = '♿ 有港鐵站未確認無障礙通道';
   else if (known && !unknownLegs) label = '♿ 港鐵站有無障礙出入口';
-  else if (known) label = '♿ 港鐵站有無障礙出入口；巴士／小巴站無障礙資料不詳';
-  else label = '♿ 無障礙資料不詳';
+  else if (known) label = '♿ 港鐵站有無障礙出入口；巴士低地台，車站路面無障礙資料不詳';
+  else label = option.legs.some(l => routeMode(l.route) === 0 ||
+    routeMode(l.route) === 1)
+    ? '♿ 巴士低地台可供輪椅上落；車站路面無障礙資料不詳'
+    : '♿ 無障礙資料不詳';
   return { score, label, known, unknownLegs };
 }
+/* v2.86 wheelchair badge (user feedback: mark accessible buses/
+   routes clearly for wheelchair users). Data actually available:
+   - KMB/LWB (mode 0) and Citybus (mode 1) fleets are low-floor
+     wheelchair-accessible (government yearbook: whole fleets);
+     badge is operator/fleet level, actual vehicle/space varies.
+   - MTR (mode 3): badge only when boarding (and alighting, when
+     given) stations are confirmed step-free in ACCESS_DATA
+     (MTR facilities snapshot, not live lift status).
+   - Green minibus (mode 2): no reliable accessible data -> no
+     badge, never guessed. Unknown = no badge. */
+function wheelchairInfo(routeIdx, boardStop, alightStop) {
+  const mode = routeMode(routeIdx);
+  if (mode === 0 || mode === 1) return { badge: true, kind: 'bus' };
+  if (mode === 3 && boardStop != null && ACCESS_DATA &&
+      ACCESS_DATA.stations) {
+    const a = ACCESS_DATA.stations[stopId(boardStop)];
+    const b = alightStop == null ? true
+      : ACCESS_DATA.stations[stopId(alightStop)];
+    if (a === true && b === true) return { badge: true, kind: 'mtr' };
+  }
+  return { badge: false, kind: null };
+}
+const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
 /* Sort journey options. fareType needed for 'cheap'; disruption penalty
    (option.disruptionSeverity 0..2) always deprioritises severe options
    except it never hides them. Unknown-fare options go last in 'cheap'
@@ -3359,7 +3385,11 @@ const I18N_PHRASES = [
 ['有無障礙出入口（港鐵設施資料，唔係升降機即時狀態）；出口位置請跟站內指示牌。','有无障碍出入口（港铁设施资料，不是升降机实时状态）；出口位置请跟站内指示牌。',' has a step-free entrance (MTR facilities data, not live lift status); follow station signs for exits.'],
 ['未確認有無障礙出入口，出口位置請跟站內指示牌。','未确认有无障碍出入口，出口位置请跟站内指示牌。',' step-free entrance not confirmed; follow station signs for exits.'],
 ['♿ 有港鐵站未確認無障礙通道','♿ 有港铁站未确认无障碍通道','♿ Some MTR stations have unconfirmed step-free access'],
-['♿ 港鐵站有無障礙出入口；巴士／小巴站無障礙資料不詳','♿ 港铁站有无障碍出入口；巴士／小巴站无障碍资料不详','♿ MTR stations step-free; bus/minibus stop access unknown'],
+['♿ 港鐵站有無障礙出入口；巴士低地台，車站路面無障礙資料不詳','♿ 港铁站有无障碍出入口；巴士低地台，车站路面无障碍资料不详','♿ MTR stations step-free; buses low-floor; stop surface access unknown'],
+['♿ 巴士低地台可供輪椅上落；車站路面無障礙資料不詳','♿ 巴士低地台可供轮椅上落；车站路面无障碍资料不详','♿ Low-floor bus, wheelchair boarding; stop surface access unknown'],
+['低地台巴士，可供輪椅上落','低地台巴士，可供轮椅上落','Low-floor bus, wheelchair boarding'],
+['無障礙出入口','无障碍出入口','Step-free entrance'],
+['♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。','♿ 轮椅标志：九巴／龙运、城巴路线牌旁有 ♿，代表营办商车队属低地台巴士，可供轮椅上落（实际车辆和轮椅位以到站车辆为准）；港铁有 ♿ 代表上落车站按港铁设施资料有无障碍出入口（不是升降机实时状态）。绿色小巴没有可靠无障碍资料，所以不标；没有标不等于一定上不到，路面和车站环境请以现场为准。','♿ Wheelchair badge: ♿ beside a KMB/LWB or Citybus route means the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). ♿ on MTR means boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). Green minibuses have no reliable accessibility data, so they are not badged; no badge does not always mean boarding is impossible — check conditions on site.'],
 ['♿ 港鐵站有無障礙出入口','♿ 港铁站有无障碍出入口','♿ MTR stations have step-free entrances'],
 ['♿ 無障礙資料不詳','♿ 无障碍资料不详','♿ Step-free data unknown'],
 ['⚠️ 服務提示','⚠️ 服务提示','⚠️ Service alerts'],
@@ -3602,7 +3632,7 @@ const I18N_PHRASES = [
 ['；按班次頻率估計，唔係確實開車時間）','；按班次频率估计，不是确切开车时间）','; frequency estimate, not exact departure)'],
 ['；最慢 ','；最慢 ','; slowest '],
 ['；準時提醒：','；准时提醒：','; exact reminders: '],
-['；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳','；无障碍资料主要来自港铁站设施，巴士／小巴站不详','; step-free data mainly from MTR facilities, bus/minibus stops unknown'],
+['；♿ 巴士＝低地台可上輪椅，港鐵＝站有無障礙出入口，車站路面資料不詳','；无障碍资料主要来自港铁站设施，巴士／小巴站不详','; step-free data mainly from MTR facilities, bus/minibus stops unknown'],
 ['；詳情見運輸署通告）','；详情见运输署通告）','; see TD notice)'],
 ['；車費資料暫缺嘅搭法會排最後，唔會當 $0','；车费资料暂缺的路线会排最后，不会当 $0','; options without fare data sort last, never as $0'],
 ['🆕 官方交通資料有更新，去「設定」㩒「檢查同更新資料」就可以更新路線／車站資料（建議用 Wi-Fi）。','🆕 官方交通资料有更新，去「设置」点击「检查和更新资料」就可以更新路线／车站资料（建议用 Wi-Fi）。','🆕 Official transport data updated — in Settings tap Check & update data (Wi-Fi recommended).'],
@@ -4654,7 +4684,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.85';
+const APP_VERSION = '2.86';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4818,6 +4848,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.86', '加輪椅標誌 ♿：有用戶建議標示邊啲巴士同路線無障礙，方便輪椅人士睇清楚。而家九巴／龍運、城巴路線牌旁邊會加 ♿，代表營辦商車隊屬低地台巴士、可供輪椅上落（實際車輛同輪椅位以到站嗰架為準）；港鐵上落車站按港鐵設施資料有無障礙出入口先會加 ♿（唔係升降機即時狀態）。行程列表、教學步驟、附近路線、查路線、路線詳情同車站頁都睇到，行程參考資料同設定「關於米等車」有圖例講明。綠色小巴冇可靠無障礙資料，所以唔標，唔會亂估；冇標唔等於一定上唔到，路面同車站環境以現場為準。多謝用戶意見🙏',
+    '加轮椅标志 ♿：有用户建议标示哪些巴士和路线无障碍，方便轮椅人士看清楚。现在九巴／龙运、城巴路线牌旁边会加 ♿，代表营办商车队属低地台巴士、可供轮椅上落（实际车辆和轮椅位以到站那架为准）；港铁上落车站按港铁设施资料有无障碍出入口才会加 ♿（不是升降机实时状态）。行程列表、教学步骤、附近路线、查路线、路线详情和车站页都看到，行程参考资料和设置「关于米等车」有图例讲明。绿色小巴没有可靠无障碍资料，所以不标，不会乱估；没有标不等于一定上不到，路面和车站环境以现场为准。多谢用户意见🙏',
+    'Wheelchair badge ♿ added: a user suggested marking which buses and routes are accessible so wheelchair users can see clearly. KMB/LWB and Citybus route badges now carry ♿, meaning the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). MTR legs carry ♿ only when boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). It shows in journey lists, step guides, Nearby, route search, route details and station pages, with a legend in journey reference material and Settings → About. Green minibuses have no reliable accessibility data, so they are not badged rather than guessed; no badge does not always mean boarding is impossible — check conditions on site. Thank you for the feedback 🙏'],
   ['v2.85', '㩒檢查更新即刻見到新版提示：米喺設定㩒「檢查同更新資料」，明明有 v2.84 新版都冇提示出嚟。原因係新版提示之前插喺頁面最頂，喺設定下面㩒掣根本睇唔到；如果開 App 嗰陣已經出咗提示喺頂，㩒掣嗰陣仲會因為「提示已經存在」直接唔再出。而家手動㩒掣會即刻喺掣下面顯示檢查結果：有新版就將下載提示搬去掣隔籬俾你㩒，已經最新會寫明，查唔到（例如冇網絡）亦會講明唔再靜雞雞。',
     '按检查更新即刻见到新版提示：米在设置按「检查和更新资料」，明明有 v2.84 新版都没有提示出来。原因是新版提示之前插在页面最顶，在设置下面按按钮根本看不到；如果开 App 时已经出了提示在顶，按按钮时还会因为「提示已经存在」直接不再出。现在手动按按钮会即刻在按钮下面显示检查结果：有新版就将下载提示搬去按钮旁边给你按，已经最新会写明，查不到（例如没有网络）亦会讲明不再静悄悄。',
     'Tapping check for updates now shows the result where you tapped: Mai tapped Check & update data in Settings and saw no prompt even though v2.84 existed. The new-version banner was inserted at the very top of the page, out of view from Settings, and if the launch check had already created it there, the manual check returned early because a banner already existed. A manual tap now reports right under the button: a newer version moves the download prompt next to the button, already-latest is stated, and a failed check (e.g. offline) is reported instead of staying silent.'],
@@ -4947,7 +4980,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -4972,6 +5005,7 @@ if (typeof module !== 'undefined' && module.exports) {
     initFares, initAccess, legFare, optionFare, transferDiscount, fareText,
     mtrThroughTransfer,
     FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
+    wheelchairInfo, WHEELCHAIR_LEGEND,
     addRecent, toggleFavJourney, journeyKey,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
@@ -5448,10 +5482,19 @@ async function fetchEta(routeIdx, stopIdx, pos) {
   if (!json) return null;
   return parseEta(routeIdx, json);
 }
-function badgeHtml(routeIdx) {
+function wheelchairBadgeHtml(routeIdx, boardStop, alightStop) {
+  const info = wheelchairInfo(routeIdx, boardStop, alightStop);
+  if (!info.badge) return '';
+  const label = info.kind === 'mtr' ? '無障礙出入口'
+    : '低地台巴士，可供輪椅上落';
+  return '<span class="wc-badge" role="img" aria-label="' + label +
+    '" title="' + label + '">♿</span>';
+}
+function badgeHtml(routeIdx, boardStop, alightStop) {
   return '<span class="badge ' + MODE_KEYS[routeMode(routeIdx)] + '"' +
     badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
-    esc(routeCode(routeIdx)) + '</span>';
+    esc(routeCode(routeIdx)) + '</span>' +
+    wheelchairBadgeHtml(routeIdx, boardStop, alightStop);
 }
 function starHtml(routeIdx, stopIdx) {
   const on = favSet().has(favKey(routeIdx, stopIdx));
@@ -6574,7 +6617,7 @@ function journeySummaryHtml(o, timed) {
   const seq = [walkSeg(o.walk1)];
   o.legs.forEach((leg, i) => {
     if (i) seq.push(walkSeg(transferWalkAt(o, i - 1)));
-    seq.push(badgeHtml(leg.route));
+    seq.push(badgeHtml(leg.route, leg.boardStop, leg.alightStop));
   });
   seq.push(walkSeg(o.walk2));
   const seqHtml = seq.filter(Boolean).join('<span class="j-seq-arrow">›</span>');
@@ -6896,7 +6939,7 @@ async function renderNearby(fetchEtas) {
       const r = item.route;
       return '<div class="result-card" data-open-route="' + r +
         '" data-board-pos="' + item.pos + '" data-detail-source="nearby">' +
-        '<div class="rc-top">' + badgeHtml(r) +
+        '<div class="rc-top">' + badgeHtml(r, item.stop) +
         '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
@@ -6984,7 +7027,7 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
     '" data-alight-pos="' + leg.alightPos + '"' +
     (timed ? ' data-timed="1"' : '') +
     ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
-    badgeHtml(r) + ' <b>往 ' + esc(routeDest(r)) + '</b> ' +
+    badgeHtml(r, leg.boardStop, leg.alightStop) + ' <b>往 ' + esc(routeDest(r)) + '</b> ' +
     '<span class="rc-sub">' + MODE_NAMES[routeMode(r)] +
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') + '</span>' +
     '<span class="leg-route-hint">睇全線等車時間 ›</span></button><br>' +
@@ -7305,7 +7348,7 @@ function renderJourneyResults() {
     (state.sortMode === 'cheap'
       ? '；車費資料暫缺嘅搭法會排最後，唔會當 $0' : '') +
     (state.sortMode === 'access'
-      ? '；無障礙資料主要嚟自港鐵站設施，巴士／小巴站不詳' : '') +
+      ? '；♿ 巴士＝低地台可上輪椅，港鐵＝站有無障礙出入口，車站路面資料不詳' : '') +
     (!timed && liveReady
       ? (hiddenNoLive
           ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明'
@@ -7326,6 +7369,7 @@ function renderJourneyResults() {
     '<div class="j-ref"><div class="j-ref-label">' +
     'ℹ️ 參考資料（唔係步驟）</div>' + fareLineHtml(o) +
     disruptionHtml(o) +
+    '<p class="hint wc-legend">' + esc(WHEELCHAIR_LEGEND) + '</p>' +
     '<div class="traffic-box" data-traffic="' + idx + '">' +
     '<span class="traffic-loading">🚗 攞緊路面交通…</span></div></div>' +
     '<div class="action-row">' +
@@ -8012,6 +8056,8 @@ function openDetail(routeIdx, opts) {
       if (isSecondary)
         tags += '<span class="stop-tag nearby">' + searchedLabel + '</span>';
       if (isAlight) tags += '<span class="stop-tag alight">落車站</span>';
+      if (routeMode(routeIdx) === 3)
+        tags += wheelchairBadgeHtml(routeIdx, stopIdx);
       return '<div class="stop-row' +
         (isPrimary ? ' highlight-board' : '') +
         (isSecondary ? ' highlight-nearby' : '') +
@@ -8447,7 +8493,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.85-web.1');
+  lines.push('而家網站版本：v2.86-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8632,7 +8678,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.85-web.1' +
+    foot.textContent = '米等車網站版 v2.86-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9678,7 +9724,7 @@ function openStation(stopIdx) {
       const r = item.route;
       return '<div class="result-card" data-open-route="' + r +
         '" data-board-pos="' + item.pos + '" data-detail-source="station">' +
-        '<div class="rc-top">' + badgeHtml(r) +
+        '<div class="rc-top">' + badgeHtml(r, item.stop) +
         '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
@@ -10195,7 +10241,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.85-web.1';
+    supportVer.textContent = '米等車網站版 v2.86-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
