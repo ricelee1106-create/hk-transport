@@ -692,6 +692,50 @@ body.route-typing #route-results .route-big-row .badge{min-width:64px;font-size:
   .keypad-display{font-size:29px}
 }
 
+/* v2.93 horizontal overflow fix (米 website screenshot 2026-12-24
+   22:24: 收藏 page wider than screen, shifted left/right, right
+   side cut off, 刪除 wrapped vertically). Root cause: .dest-go
+   was flex:1 with default min-width:auto, so the nowrap ellipsis
+   address inside could never shrink and pushed the whole row
+   (and page) wider than the viewport. Fix the flex min-width
+   chain everywhere, not just overflow-x:hidden (kept as guard). */
+html,body{overflow-x:hidden;max-width:100%}
+img,svg,video,canvas{max-width:100%}
+input,select,textarea{max-width:100%;min-width:0}
+.btn,.chip{max-width:100%}
+.chip{overflow-wrap:anywhere}
+.card,.result-card,.empty,.overlay,#main,#detail-body,#support-body{min-width:0}
+.overlay{overflow-x:hidden}
+.grow,.wx-main,.centre-actions .btn,.home-work-row .btn,
+.quick-start-btn,.home-common-go,.seg-wide button,
+.time-picker input,#tabbar button,.app-update-banner span,
+.walk-popup-foot .walk-map-note,.reminder-item>*,
+.changelog-row>*,.fnd-row>*,.commute-head>*,
+.route-nearby-title,.keypad-display,.dest-text{min-width:0}
+.keypad-digits{grid-template-columns:repeat(3,minmax(0,1fr));min-width:0}
+.keypad-btn{min-width:0}
+.theme-picker,.wx-grid{grid-template-columns:repeat(auto-fill,minmax(min(96px,100%),1fr))}
+.leg-route{margin-left:0}
+html.xmas #appbar{overflow:hidden}
+.journey-map,.walk-map,.map-box,.suggest{max-width:100%}
+.home-dest-sub{overflow-wrap:anywhere}
+.dest-row{max-width:100%}
+.dest-go{flex:1 1 auto;min-width:0}
+.dest-icon{flex:none}
+.dest-text{flex:1 1 auto}
+.dest-text b{overflow-wrap:anywhere}
+.dest-edit,.dest-del{flex:0 0 auto;white-space:nowrap;min-width:48px}
+.dest-del{min-width:56px}
+@media (max-width:380px){
+  .dest-go{gap:10px;padding:12px 10px}
+  .dest-icon{font-size:26px}
+  .dest-text b{font-size:19px}
+  .dest-edit,.dest-del{padding:6px 8px}
+}
+@media (max-width:340px){
+  .appbar-sub-line{white-space:normal}
+}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

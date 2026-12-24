@@ -4954,7 +4954,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.92';
+const APP_VERSION = '2.93';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5142,6 +5142,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.93', '版面唔再左右移：米夜晚用網站版影相話我知，收藏頁畫面會移左移右、一次過顯示唔晒，右邊俾切走，「刪除」掣仲擠到直排。原因係目的地大掣入面地址太長，成行俾撐闊過畫面。而家目的地名同地址會自己縮同省略，改／刪除掣固定大細唔再直排；其他頁（去邊度、附近、查路線鍵盤、設定、行程結果、路線詳情）亦逐頁檢查過窄屏，成版唔會再左右移，唔使拉嚟拉去先睇晒。多謝米即刻影相話我知🙏',
+    '版面不再左右移：米夜晚用网站版拍照告诉我，收藏页画面会移左移右、一次过显示不完，右边被切走，「删除」按钮还挤到直排。原因是目的地大按钮里面地址太长，整行被撑宽过画面。现在目的地名和地址会自己缩和省略，改／删除按钮固定大小不再直排；其他页（去哪里、附近、查路线键盘、设置、行程结果、路线详情）亦逐页检查过窄屏，整版不会再左右移，不用拉来拉去才看完。多谢米即刻拍照告诉我🙏',
+    'No more sideways shifting: Mai photographed the website at night — the Favourites page was wider than the screen, shifting left and right with the right side cut off and the Delete button squeezed vertical. The long address inside the destination button was stretching the whole row past the viewport. Destination names and addresses now shrink and ellipsis properly, Edit/Delete keep a fixed size, and every other tab (Journey, Nearby, Routes keypad, Settings, journey results, route detail) was checked at narrow widths, so nothing shifts sideways any more. Thank you for the instant photo 🙏'],
   ['v2.92', '查路線鍵盤唔再遮住輸入：米夜晚出街試 v2.91，截圖話輸入唔錯，但鍵盤太大，入咗咩數字、結果係咩都要拉落先睇到。而家開住鍵盤嗰陣頁頂會縮細，入咗嘅編號大字顯示喺鍵盤正上面，結果喺中間自己碌，數字掣、字母掣、結果同編號同一版面睇晒，唔使拉上拉落。鍵盤掣仍然大粒易㩒，字母照樣跟數字變（入 6 出 A、C、D、E、F、P、R、X），附近嘅車喺未入數字前照樣自動顯示。收起鍵盤就回復平時版面。多謝米即刻截圖話我知🙏',
     '查路线键盘不再遮住输入：米夜晚出街试 v2.91，截图说输入不错，但键盘太大，入了什么数字、结果是什么都要拉下才看到。现在开着键盘时页顶会缩细，入了的编号大字显示在键盘正上面，结果在中间自己滚，数字按钮、字母按钮、结果和编号同一版面看完，不用拉上拉下。键盘按钮仍然大粒易点，字母照样跟数字变（入 6 出 A、C、D、E、F、P、R、X），附近的车在未入数字前照样自动显示。收起键盘就回复平时版面。多谢米即刻截图告诉我🙏',
     'Route keypad no longer hides what you typed: Mai tried v2.91 out at night and sent a screenshot — typing felt good, but the keypad filled the screen and the entered number and results were off-screen above. Now, while the keypad is open the header shrinks, the number you entered shows in large text directly above the keypad, and results scroll in their own area between them, so digits, letters, results and your entry are all visible together with no page scrolling. Buttons stay large and easy to tap, letters still follow your digits (type 6 for A, C, D, E, F, P, R, X), and nearby buses still show automatically before you type. Hiding the keypad restores the usual layout. Thank you for the instant screenshot 🙏'],
@@ -5292,7 +5295,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6637,9 +6640,9 @@ function renderFavDestinations() {
       '<span class="dest-sub">' + esc(d.place.name) +
       (d.place.sub ? ' · ' + esc(d.place.sub) : '') +
       '</span></span></button>' +
-      '<button type="button" class="btn small" data-dest-edit="' +
+      '<button type="button" class="btn small dest-edit" data-dest-edit="' +
       esc(d.id) + '">改</button>' +
-      '<button type="button" class="btn small" data-dest-del="' +
+      '<button type="button" class="btn small dest-del" data-dest-del="' +
       esc(d.id) + '">刪除</button></div>').join('');
   } else {
     h += '<p class="hint">未有收藏目的地。加屋企、公司、' +
@@ -9426,7 +9429,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.92-web.1');
+  lines.push('而家網站版本：v2.93-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -9611,7 +9614,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.92-web.1' +
+    foot.textContent = '米等車網站版 v2.93-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -11268,7 +11271,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.92-web.1';
+    supportVer.textContent = '米等車網站版 v2.93-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
