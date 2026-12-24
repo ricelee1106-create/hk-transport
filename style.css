@@ -558,6 +558,28 @@ input[type=text],input[type=search]{font-size:17px;padding:13px}
 .walk-map{display:block;height:220px;border-radius:12px;background:#dcebe4;overflow:hidden;z-index:1}
 .walk-map-note{display:block;margin-top:6px}
 
+/* v2.87 Christmas: red/green/gold scene theme (optional, never
+   forced) + Dec 24-26 Santa hat and snow. Decoration stays
+   behind opaque cards, pointer-events none; MTR official line
+   colours and operator badges unchanged. */
+html[data-theme="xmas"]{--green:#15803d;--green-dark:#14532d;--green-soft:#dcf2e3;--blue:#b91c1c;--blue-dark:#7f1d1d;--blue-soft:#fde8e8;--bg:#f4f8f1;--ink:#1d2b1a;--muted:#5a6b52;--line:#d3e2c8;--grad:linear-gradient(120deg,#14532d 0%,#166534 42%,#991b1b 78%,#b45309 100%);--seg-bg:#e3eedb;--surface-2:#f8fbf4;--input-bg:#fdfff9}
+html[data-theme="xmas"] body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27150%27%20height%3D%27150%27%20viewBox%3D%270%200%20150%20150%27%3E%3Cg%20fill%3D%27rgba%28185%2C28%2C28%2C0.08%29%27%3E%3Cpath%20d%3D%27M38%2014%20L52%2042%20H44%20L56%2064%20H20%20L32%2042%20H24%20Z%27%2F%3E%3Crect%20x%3D%2734%27%20y%3D%2764%27%20width%3D%278%27%20height%3D%279%27%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%27rgba%28217%2C119%2C6%2C0.12%29%27%3E%3Cpath%20d%3D%27M112%2088%20L115%2097%20L124%2097%20L117%20103%20L119%20112%20L112%20106%20L105%20112%20L107%20103%20L100%2097%20L109%2097%20Z%27%2F%3E%3Ccircle%20cx%3D%27120%27%20cy%3D%27128%27%20r%3D%273%27%2F%3E%3Ccircle%20cx%3D%2728%27%20cy%3D%27116%27%20r%3D%273%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");background-size:150px 150px}
+html[data-theme="xmas"] #main{position:relative;z-index:1}
+html[data-theme="xmas"] #appbar{overflow:hidden}
+html[data-theme="xmas"] #appbar::after{content:"";position:absolute;right:-8px;top:-14px;width:104px;height:104px;background-repeat:no-repeat;background-size:contain;opacity:.16;pointer-events:none;z-index:0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27120%27%20height%3D%27120%27%20viewBox%3D%270%200%20120%20120%27%3E%3Cg%20fill%3D%27%23ffffff%27%3E%3Cpath%20d%3D%27M60%208%20L84%2052%20H72%20L92%2086%20H28%20L48%2052%20H36%20Z%27%2F%3E%3Crect%20x%3D%2754%27%20y%3D%2786%27%20width%3D%2712%27%20height%3D%2716%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+html[data-theme="xmas"] #appbar>*{position:relative;z-index:1}
+/* Santa hat overlay on header logo (Dec 24-26, class added by JS) */
+html.xmas .logo{position:relative}
+.santa-hat{position:absolute;top:-4px;right:-6px;width:58px;line-height:0;pointer-events:none;transform:rotate(10deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.santa-hat svg{width:100%;height:auto;display:block}
+@media (max-width:380px){.santa-hat{width:54px;top:-3px;right:-5px}}
+/* Gentle snow behind opaque cards */
+.xmas-snow{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+html.xmas #main{position:relative;z-index:1}
+.xmas-snow span{position:absolute;top:-12px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 4px rgba(90,140,180,.65);opacity:.85;animation-name:xmas-fall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+@keyframes xmas-fall{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(var(--sway,12px),52vh,0)}100%{transform:translate3d(0,104vh,0)}}
+@media (prefers-reduced-motion:reduce){.xmas-snow{display:none}}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
