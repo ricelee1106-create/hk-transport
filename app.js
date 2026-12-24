@@ -793,7 +793,8 @@ const walkMinutes = distM => distM / 75; // ~4.5 km/h
    transferWalk stays as the sum for older display/sort code. */
 const transferWalkAt = (o, i) => Array.isArray(o.transferWalks)
   ? (o.transferWalks[i] || 0) : (o.transferWalk || 0);
-const transferCountText = o => o.legs.length === 1 ? '直達'
+const transferCountText = o => o._walkOnly ? '🚶 步行直達'
+  : o.legs.length === 1 ? '直達'
   : o.legs.length === 2 ? '轉一次車' : '轉兩次車';
 
 /* ---------- Departure-time planning (frequency snapshot) ----------
@@ -2205,6 +2206,9 @@ const optionWalkM = o => o.walk1 + o.transferWalk + o.walk2;
    0 when unknown (bus/GMB stops: no reliable data — labelled unknown).
    Returns {score, label}. */
 function stepFreeInfo(option) {
+  if (option._walkOnly)
+    return { score: 0, label: '♿ 步行路段無障礙資料不詳（路面情況以現場為準）',
+             known: 0, unknownLegs: 0 };
   let score = 0, known = 0, bad = 0, unknownLegs = 0;
   for (const leg of option.legs) {
     if (routeMode(leg.route) !== 3 || !ACCESS_DATA || !ACCESS_DATA.stations) {
@@ -2300,13 +2304,22 @@ const JOURNEY_MODE_PREFS = [
   { key: 'road', name: '🚌 巴士／小巴優先' }
 ];
 function applyModePref(sorted, pref) {
+  /* v2.97: a short walk that clearly beats every ride stays first
+     whatever mode preference is tapped. */
+  const walkFirst = sorted.find(o => o._walkOnly && o._walkFirst);
+  if (walkFirst && sorted[0] !== walkFirst)
+    sorted = [walkFirst, ...sorted.filter(o => o !== walkFirst)];
   if (pref === 'direct')
-    return [...sorted.filter(optionIsDirect),
-            ...sorted.filter(o => !optionIsDirect(o))];
+    return [...sorted.filter(o => optionIsDirect(o) ||
+              (o._walkOnly && o._walkFirst)),
+            ...sorted.filter(o => !optionIsDirect(o) &&
+              !(o._walkOnly && o._walkFirst))];
   if (pref !== 'mtr' && pref !== 'road') return [...sorted];
   const want = pref === 'mtr';
-  return [...sorted.filter(o => optionHasMtr(o) === want),
-          ...sorted.filter(o => optionHasMtr(o) !== want)];
+  return [...sorted.filter(o => optionHasMtr(o) === want ||
+            (o._walkOnly && o._walkFirst)),
+          ...sorted.filter(o => optionHasMtr(o) !== want &&
+            !(o._walkOnly && o._walkFirst))];
 }
 /* v2.62: fastest direct option in a pool (by total, or arrival for
    timed options), however much slower than the transfers it is.
@@ -2393,6 +2406,8 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
   const shown = sorted.slice(0, limit);
   if (!shown.length) return shown;
   const required = [];
+  const walkFirst = sorted.find(o => o._walkOnly && o._walkFirst);
+  if (walkFirst) required.push(walkFirst);
   const direct = fastestDirectOption(sorted);
   if (direct) required.push(direct);
   for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1))
@@ -2425,7 +2440,7 @@ function ensureDirectOption(sorted, limit) {
 /* Live-check pool: top N plus the fastest direct, so its live state
    is known even when it ranks below the checked slice. */
 function liveCheckPool(sorted, limit) {
-  const pool = demoteNoServiceNow(sorted).slice(0, limit);
+  const pool = demoteNoServiceNow(sorted.filter(o => !o._walkOnly)).slice(0, limit);
   const direct = fastestDirectOption(sorted);
   if (direct && !pool.includes(direct)) pool.push(direct);
   const feeder = fastestFeederOption(sorted);
@@ -2484,7 +2499,7 @@ function prioritizeLiveOptions(sorted, limit) {
     if (shown.length < limit) shown.push(mini);
     else {
       let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx] === direct ||
+      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
              shown[idx]._fastestDirect ||
              shown[idx]._minibusFeederPick)) idx--;
       if (idx <= 0) break;
@@ -2498,7 +2513,7 @@ function prioritizeLiveOptions(sorted, limit) {
     if (shown.length < limit) shown.push(feeder);
     else {
       let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx] === direct ||
+      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
              shown[idx]._fastestDirect ||
              shown[idx]._minibusFeederPick)) idx--;
       if (idx > 0) shown[idx] = feeder;
@@ -2513,20 +2528,92 @@ function prioritizeLiveOptions(sorted, limit) {
    so a pure-MTR journey （長沙灣站荃灣綫→太子轉觀塘綫→黃大仙站）
    is always in the pool when one exists, even if slower buses
    crowd the top results. */
+/* v2.97 walk-only option + absurd-loop suppression.
+   米 screenshot 2026-12-25 02:48: origin already <1 min walk from
+   青山道438號, yet results taught N122+N241, 19 min, 489 m of
+   walking, $28.1, ending near where he started. 米's rule:
+   「正常如果步行3分鐘內既路程，應該唔使出車程，只出步行
+   地圖就可以」. Walking speed is walkMinutes (75 m/min), so
+   3 min = 225 m straight-line. Thresholds:
+   - walk <= 3 min (<=225 m): ONLY the walk option, no transit.
+   - walk <= 1000 m: walk option included; <=300 m pinned first.
+   - transit whose total walking >= the direct walk, or whose
+     alighting stop is farther from the destination than the
+     origin is, is absurd: demoted below everything sensible,
+     labelled, capped at 3 shown when direct walk <=500 m.
+   Guarantees (direct/MTR/feeder) still apply above 3 min, but a
+   guaranteed pick that is absurd sits below the walk option. */
+const WALK_ONLY_NEAR_MIN = 3;
+const WALK_OPTION_MAX_M = 1000;
+const WALK_FIRST_M = 300;
+const WALK_ABSURD_CAP_M = 500;
+function walkOnlyOption(origin, dest, opts) {
+  if (!origin || !dest || origin.lat == null || dest.lat == null)
+    return null;
+  const dist = haversine(origin.lat, origin.lng, dest.lat, dest.lng);
+  if (dist > WALK_OPTION_MAX_M) return null;
+  const total = Math.max(0.5, walkMinutes(dist));
+  const o = {
+    legs: [], walk1: dist, walk2: 0, transferWalk: 0, total,
+    _walkOnly: true, _walkDist: dist,
+    _walkNear: total <= WALK_ONLY_NEAR_MIN,
+    _walkFirst: dist <= WALK_FIRST_M,
+    _serviceNow: true, _liveFirst: true
+  };
+  const timed = opts && opts.timed;
+  if (timed) {
+    o.timed = true;
+    if (timed.mode === 'arrive') {
+      o.arrivalMs = timed.atMs;
+      o.departMs = timed.atMs - total * 60000;
+    } else {
+      o.departMs = timed.atMs;
+      o.arrivalMs = timed.atMs + total * 60000;
+    }
+  }
+  return o;
+}
+function isAbsurdTransit(option, origin, dest, directDist) {
+  if (!option.legs.length) return false;
+  if (optionWalkM(option) >= directDist) return true;
+  const last = option.legs[option.legs.length - 1];
+  if (stopLat(last.alightStop) != null &&
+      haversine(stopLat(last.alightStop), stopLng(last.alightStop),
+        dest.lat, dest.lng) > directDist + 30) return true;
+  return false;
+}
+function applyWalkOnly(options, origin, dest, opts) {
+  const walk = walkOnlyOption(origin, dest, opts);
+  if (!walk) return options;
+  if (walk._walkNear) return [walk];
+  const sensible = [], absurd = [];
+  for (const o of options) {
+    if (isAbsurdTransit(o, origin, dest, walk._walkDist)) {
+      o._absurdWalk = true;
+      absurd.push(o);
+    } else sensible.push(o);
+  }
+  const capped = walk._walkDist <= WALK_ABSURD_CAP_M
+    ? absurd.slice(0, 3) : absurd;
+  return [walk, ...sensible, ...capped];
+}
 function planJourneyDiverse(origin, dest, modes, opts) {
   const main = planJourney(origin, dest, modes, opts);
-  if (!modes || !modes.has(3) || modes.size < 2) return main;
-  const mtrOnly = planJourney(origin, dest, new Set([3]),
-    { ...(opts || {}), maxResults: 6 });
-  if (!mtrOnly.length) return main;
-  const keyOf = o => o.legs.map(l => routeMode(l.route) + '|' +
-    routeCode(l.route) + '|' + stopName(l.boardStop) + '|' +
-    stopName(l.alightStop)).join('>');
-  const seen = new Set(main.map(keyOf));
-  const out = [...main];
-  for (const o of mtrOnly)
-    if (!seen.has(keyOf(o))) { seen.add(keyOf(o)); out.push(o); }
-  return out;
+  let out = main;
+  if (modes && modes.has(3) && modes.size >= 2) {
+    const mtrOnly = planJourney(origin, dest, new Set([3]),
+      { ...(opts || {}), maxResults: 6 });
+    if (mtrOnly.length) {
+      const keyOf = o => o.legs.map(l => routeMode(l.route) + '|' +
+        routeCode(l.route) + '|' + stopName(l.boardStop) + '|' +
+        stopName(l.alightStop)).join('>');
+      const seen = new Set(main.map(keyOf));
+      out = [...main];
+      for (const o of mtrOnly)
+        if (!seen.has(keyOf(o))) { seen.add(keyOf(o)); out.push(o); }
+    }
+  }
+  return applyWalkOnly(out, origin, dest, opts);
 }
 
 /* ---------- saved places / recents / favourite journeys (pure) ---------- */
@@ -3328,6 +3415,9 @@ function shareJourneyText(from, to, option, fareTotal) {
     '全程約 ' + Math.round(option.total) + ' 分鐘' +
     (fareTotal != null ? ' · 車費約 $' + fareTotal : '') +
     ' · 步行約 ' + Math.round(optionWalkM(option)) + ' 米'];
+  if (option._walkOnly)
+    lines.push('🚶 步行直達，約 ' + Math.round(option._walkDist) +
+      ' 米，唔使搭車');
   option.legs.forEach((leg, i) => {
     lines.push((i ? '轉車：' : '') + routeCode(leg.route) + ' 往' +
       routeDest(leg.route) + '，' + stopName(leg.boardStop) + '上車 → ' +
@@ -3930,6 +4020,16 @@ const I18N_PHRASES = [
 ['🚇 港鐵優先','🚇 港铁优先','🚇 MTR first'],
 ['➡️ 直達優先','➡️ 直达优先','➡️ Direct first'],
 ['⭐ 最快直達','⭐ 最快直达','⭐ Fastest direct'],
+['🚶 步行直達','🚶 步行直达','🚶 Walk direct'],
+['目的地好近，步行約 ','目的地好近，步行约 ','Destination is very close — about '],
+[' 分鐘就到，唔使搭車',' 分钟就到，不用乘车',' min walk, no need to ride'],
+['唔使等車','不用等车','no waiting for a bus'],
+['免費步行','免费步行','free to walk'],
+['💰 車費：免費步行（唔使搭車）','💰 车费：免费步行（不用乘车）','💰 Fare: free — just walk'],
+['⚠️ 步行仲多過直接行過去','⚠️ 步行还多过直接走过去','⚠️ More walking than walking there directly'],
+['步行時間按約每分鐘 75 米估計','步行时间按约每分钟 75 米估计','walking time estimated at about 75 m per minute'],
+['🚗 路面交通（參考）：步行唔受路面交通影響','🚗 路面交通：步行不受路面交通影响','🚗 Road traffic: walking is unaffected'],
+['♿ 步行路段無障礙資料不詳（路面情況以現場為準）','♿ 步行路段无障碍资料不详（路面情况以现场为准）','♿ Step-free data for the walking route unknown (check conditions on site)'],
 ['已收起 ','已收起 ','Hidden '],
 [' 個暫無即時班次嘅搭法；最快直達會保留並標明。',' 个暂无实时班次的路线；最快直达会保留并标明。',' option(s) with no live times; the fastest direct option is kept and labelled.'],
 ['。已收起 ','。已收起 ','. Hidden '],
@@ -5036,7 +5136,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.96';
+const APP_VERSION = '2.97';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5100,7 +5200,8 @@ const stopCoord = stopIdx => ({ lat: stopLat(stopIdx), lng: stopLng(stopIdx) });
 const WALK_MAP_MIN_M = 10;
 function walkNavHtml(from, to, distM, labels) {
   if (!from || !to || from.lat == null || to.lat == null ||
-      distM == null || distM < WALK_MAP_MIN_M) return '';
+      distM == null ||
+      (distM < WALK_MAP_MIN_M && !(labels && labels.force))) return '';
   labels = labels || {};
   const fromLabel = labels.from || '起點';
   const toLabel = labels.to || '終點';
@@ -5111,7 +5212,7 @@ function walkNavHtml(from, to, distM, labels) {
     '" data-walk-dist="' + dist + '"';
   return ' <button type="button" class="map-link walk-map-btn" ' +
     data + '>🗺 本頁地圖睇步行段</button>' +
-    (distM >= 30
+    (distM >= 30 || (labels && labels.force)
       ? ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
         '">🧭 Google 步行導航 ›</a>'
       : '') +
@@ -5224,6 +5325,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.97', '目的地好近就唔使搭車：米半夜影相話我知，明明自己位置已經喺青山道438號附近，行路唔使 1 分鐘，個 App 仲教佢搭 N122 轉 N241 兜個圈 19 分鐘、行 489 米、俾 $28.1，最後返返去原來位置附近。米講得啱：正常步行 3 分鐘內嘅路程，唔使出車程，只出步行地圖就可以。而家目的地步行約 3 分鐘內（直線約 225 米），只會顯示「🚶 步行直達」同「目的地好近，步行約 X 分鐘就到，唔使搭車」，連本頁步行地圖（可以放大）同 Google 步行導航，唔再出任何車程。步行 3 分鐘以上至約 1 公里，會加「🚶 步行直達」俾你揀（免費，唔使等車），近嘅會排第一；搭車反而行得仲多過直接行過去、或者落車站離目的地仲遠過你起點嗰啲兜圈搭法，會排到最後並標明「⚠️ 步行仲多過直接行過去」，唔會再排頭位呃你上車。步行時間按約每分鐘 75 米估計，實際街道點行睇地圖。多謝米即刻影相話我知🙏',
+    '目的地好近就不用乘车：米半夜拍照告诉我，明明自己位置已经在青山道438号附近，走路不用 1 分钟，个 App 还教他搭 N122 转 N241 兜个圈 19 分钟、行 489 米、付 $28.1，最后回回原来位置附近。米讲得对：正常步行 3 分钟内的路程，不用出车程，只出步行地图就可以。现在目的地步行约 3 分钟内（直线约 225 米），只会显示「🚶 步行直达」和「目的地好近，步行约 X 分钟就到，不用乘车」，连本页步行地图（可以放大）和 Google 步行导航，不再出任何车程。步行 3 分钟以上至约 1 公里，会加「🚶 步行直达」给你选（免费，不用等车），近的会排第一；乘车反而行得还多过直接走过去、或者下车站离目的地还远过你起点那些兜圈路线，会排到最后并标明「⚠️ 步行还多过直接走过去」，不会再排头位骗你上车。步行时间按约每分钟 75 米估计，实际街道怎么走看地图。多谢米即刻拍照告诉我🙏',
+    'Very close destination? No ride needed: Mai photographed it after midnight — he was already within a minute’s walk of 438 Castle Peak Road, yet the app taught him N122 then N241, a 19-minute loop with 489 m of walking and a $28.1 fare, ending near where he started. Mai is right: within a 3-minute walk there should be no ride options at all, just the walking map. Now, when the destination is about a 3-minute walk or less (about 225 m straight-line), only “🚶 Walk direct” shows, with “Destination is very close — about X min walk, no need to ride”, the in-page walking map (enlargeable) and Google walking directions, and no transit options. Between 3 minutes and about 1 km, a free “🚶 Walk direct” option is added and ranked first when close; ride options that walk more in total than walking straight there, or alight farther from the destination than you started, are demoted to the end and labelled “⚠️ More walking than walking there directly”, never leading the list. Walking time is estimated at about 75 m per minute; the map shows actual streets. Thank you for the instant photo 🙏'],
   ['v2.96', '路線詳情上面有地圖：米影九巴 App 俾我睇，話㩒入去睇站嗰陣，想好似九巴咁上面有地圖、下面先係站名，城巴、小巴、港鐵一次過做晒。而家㩒入任何路線，上面即刻有「🗺 路線地圖」：成條線畫晒出嚟，每個站有編號標記，總站寫明站名，你附近上車站會放大標示，有定位仲會顯示你嘅位置（唔會儲存）。㩒地圖上面嘅站，會跳去下面嗰站嘅等車時間；㩒下面個站，地圖會去返嗰度。地圖可以收起，收起咗變一條幼邊，唔阻睇站；每個站下面即時等候、車費、♿ 同收藏照舊。港鐵用官方綫色，轉車站會特別圈住。路線線條按車站位置直線連接（近似），唔係實際行車路線，地圖係地政總署。順便修好米張相入面「興華街」站名俾標籤擠到直排嘅問題，標籤而家放第二行，站名唔再擠埋。多謝米影相提議🙏',
     '路线详情上面有地图：米拍九巴 App 给我看，说点进去看站时，想好像九巴那样上面有地图、下面才是站名，城巴、小巴、港铁一次过做完。现在点入任何路线，上面即刻有「🗺 路线地图」：整条线画出来，每个站有编号标记，总站写明站名，你附近上车站会放大标示，有定位还会显示你的位置（不会储存）。点地图上面的站，会跳去下面那站的等车时间；点下面个站，地图会去回那里。地图可以收起，收起变一条幼边，不阻看站；每个站下面实时等候、车费、♿ 和收藏照旧。港铁用官方线色，转车站会特别圈住。路线线条按车站位置直线连接（近似），不是实际行车路线，地图是地政总署。顺便修好米照片里面「兴华街」站名被标签挤到直排的问题，标签现在放第二行，站名不再挤埋。多谢米拍照提议🙏',
     'Route map on top of route details: Mai photographed the KMB app and asked for the same — map on top, stops below — for Citybus, minibuses and MTR too, all at once. Opening any route now shows a “🗺 Route map” first: the whole line drawn, every stop a numbered pin, termini labelled, your nearby boarding stop enlarged, and your position shown when located (never stored). Tap a pin to jump to that stop’s waiting times below; tap a stop below and the map moves there. The map collapses to a thin bar so it never buries the list; live waits under every stop, fares, ♿ and favourites are unchanged. MTR uses official line colours with interchange stations ringed. The line joins stop positions with straight segments (approximate), not the actual road route; map by the Lands Department. Also fixed the stop name in Mai’s photo （興華街） being squeezed vertical by its tag — tags now sit on their own line. Thank you for the photo and the idea 🙏'],
@@ -5386,7 +5490,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5399,7 +5503,8 @@ if (typeof module !== 'undefined' && module.exports) {
     nearestStopPosOnRoute, distText,
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
-    planJourneyDiverse, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
+    planJourneyDiverse, walkOnlyOption, applyWalkOnly, isAbsurdTransit,
+    WALK_ONLY_NEAR_MIN, WALK_OPTION_MAX_M, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
     optionServiceNow, demoteNoServiceNow,
     optionIsFeederMtr, fastestFeederOption, transferWalkAt,
@@ -7052,6 +7157,7 @@ const feederTagHtml = o => o._minibusFeederPick
    lazy-init after render so searching isn't slowed; collapsible. */
 const journeyMaps = {}; // panelId -> {map, layer}
 function optionChipLabel(o) {
+  if (o._walkOnly) return '🚶 步行直達';
   return o.legs.map(l =>
     ['🚌', '🚌', '🚐', '🚇'][routeMode(l.route)] + routeCode(l.route))
     .join(' → ');
@@ -7109,7 +7215,7 @@ function drawJourneyLayer(layer, option, from, to) {
     radius: 8, color: '#b45309', weight: 3, fillColor: '#fde68a',
     fillOpacity: 1
   }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
-  const firstBoard = option.legs[0].boardStop;
+  const firstBoard = option.legs.length ? option.legs[0].boardStop : null;
   const lastLeg = option.legs[option.legs.length - 1];
   const walkLine = (a, b) => {
     L.polyline([a, b],
@@ -7123,6 +7229,10 @@ function drawJourneyLayer(layer, option, from, to) {
         .bindPopup('<b>🚶 步行段</b><br>虛線係直線近似；實際步行路線㩒搭法入面「🧭 步行導航」。')
         .addTo(layer);
   };
+  if (option._walkOnly) {
+    walkLine([from.lat, from.lng], [to.lat, to.lng]);
+    return bounds;
+  }
   walkLine([from.lat, from.lng],
     [stopLat(firstBoard), stopLng(firstBoard)]);
   walkLine([stopLat(lastLeg.alightStop), stopLng(lastLeg.alightStop)],
@@ -7409,6 +7519,27 @@ function journeyHeadHtml(o, extraHtml){
     '<span class="mins nowrap">約 ' + Math.round(o.total) + ' 分鐘</span></div>';
 }
 function journeySummaryHtml(o, timed) {
+  if (o._walkOnly) {
+    const nowW = Date.now();
+    const depW = timed ? o.departMs : nowW;
+    const arrW = timed ? o.arrivalMs : nowW + o.total * 60000;
+    const minsW = Math.max(1, Math.round(o.total));
+    return '<button type="button" class="j-summary" data-j-expand="1" ' +
+      'aria-expanded="false">' +
+      '<span class="j-summary-top"><span class="j-summary-time">' +
+      clockText(depW) + ' – ' + clockText(arrW) + '</span>' +
+      '<span class="j-summary-total">約 ' + minsW + ' 分鐘</span></span>' +
+      '<span class="j-seq"><span class="j-seq-walk">🚶 步行直達</span></span>' +
+      '<span class="j-summary-next">' +
+      (o._walkNear
+        ? '目的地好近，步行約 ' + minsW + ' 分鐘就到，唔使搭車'
+        : '步行約 ' + Math.round(o._walkDist) + ' 米，唔使等車') +
+      '</span>' +
+      '<span class="j-summary-meta"><span>🚶 步行直達' +
+      ' · 步行約 ' + Math.round(o._walkDist) + ' 米 · 免費步行</span>' +
+      '<span class="j-expand-label">㩒入睇詳盡教學 ▾</span></span>' +
+      '</button>';
+  }
   const now = Date.now();
   const departMs = timed ? o.departMs : now;
   const arrivalMs = timed ? o.arrivalMs : now + o.total * 60000;
@@ -7452,6 +7583,7 @@ function journeySummaryHtml(o, timed) {
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
     '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) +
     '<span>' + transferCountText(o) +
+    (o._absurdWalk ? ' · ⚠️ 步行仲多過直接行過去' : '') +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
     (fare.known ? ' · 車費 ' + fareText(fare.total) : ' · 車費資料暫缺') +
     '</span><span class="j-expand-label">㩒入睇詳盡教學 ▾</span></span>' +
@@ -7476,6 +7608,7 @@ function inlineJourneyCardHtml(o, from, to, idx) {
    stamp _liveFirst/_firstEtas, return true if anything changed. */
 async function checkFirstLegLive(options) {
   const jobs = new Map();
+  options = options.filter(o => !o._walkOnly);
   options.forEach(o => {
     const leg = o.legs[0];
     const key = leg.route + ':' + leg.boardStop + ':' + leg.boardPos;
@@ -7650,7 +7783,9 @@ function renderInlineJourneyBox() {
     '」</h2>' +
     '<p class="hint" style="margin:2px 2px 10px">而家出發，巴士／港鐵／小巴全部計埋；' +
     '時間係估計，等車時間係即時。' +
-    (cached.liveChecked
+    (options.length === 1 && options[0]._walkOnly
+      ? '目的地好近，步行就到，唔使搭車。'
+      : cached.liveChecked
       ? (hiddenNoLive
           ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明。'
           : '有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。')
@@ -7865,6 +8000,21 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
    3 walk (transfer adds steps) on a vertical line; traffic and
    alerts sit outside the sequence as reference material. */
 function journeyStepsHtml(o, from, to, timed) {
+  if (o._walkOnly) {
+    const minsW = Math.max(1, Math.round(o.total));
+    const body = (o._walkNear
+      ? '目的地好近，步行約 ' + minsW + ' 分鐘就到，唔使搭車。'
+      : '') +
+      nw('步行約 ' + Math.round(o._walkDist) + ' 米') + '到 ' +
+      esc(to.name) + '（步行時間按約每分鐘 75 米估計）' +
+      walkNavHtml(from, to, o._walkDist,
+        { from: '起點：' + (from.name || '你嘅位置'),
+          to: '終點：' + (to.name || '目的地'), force: true });
+    return '<div class="j-steps"><div class="j-step">' +
+      '<div class="j-step-num" aria-hidden="true">1</div>' +
+      '<div class="j-step-body"><div class="j-step-label">' +
+      '第 1 步 · 🚶 步行直達</div>' + body + '</div></div></div>';
+  }
   const steps = [];
   steps.push({ label: '🚶 步行', body:
     nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' +
@@ -8085,6 +8235,8 @@ async function renderJourney() {
 }
 
 function fareLineHtml(option) {
+  if (option._walkOnly)
+    return '<div class="fare-line">💰 車費：免費步行（唔使搭車）</div>';
   const f = option._fare || (option._fare = optionFare(option, state.fareType));
   const typeName = (FARE_TYPES.find(t => t.key === state.fareType) || {}).name;
   const comps = f.components || f.legs;
@@ -8168,7 +8320,9 @@ function renderJourneyResults() {
       ? '；車費資料暫缺嘅搭法會排最後，唔會當 $0' : '') +
     (state.sortMode === 'access'
       ? '；♿ 巴士＝低地台可上輪椅，港鐵＝站有無障礙出入口，車站路面資料不詳' : '') +
-    (!timed && liveReady
+    (sorted.length === 1 && sorted[0]._walkOnly
+      ? '。目的地好近，步行就到，唔使搭車'
+      : !timed && liveReady
       ? (hiddenNoLive
           ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明'
           : '。有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明')
@@ -8193,7 +8347,8 @@ function renderJourneyResults() {
     '<span class="traffic-loading">🚗 攞緊路面交通…</span></div></div>' +
     '<div class="action-row">' +
     '<button class="btn small" data-opt-map="' + idx + '">🗺 地圖睇路線</button>' +
-    '<button class="btn small" data-opt-leave="' + idx + '">🔔 出門提醒</button>' +
+    (o._walkOnly ? '' :
+      '<button class="btn small" data-opt-leave="' + idx + '">🔔 出門提醒</button>') +
     o.legs.map((leg, li) =>
       '<button class="btn small" data-opt-getoff="' + idx + ':' + li +
       '">🔔 ' + esc(routeCode(leg.route)) + ' 落車提醒</button>').join('') +
@@ -8216,8 +8371,9 @@ function renderJourneyResults() {
   box.querySelectorAll('[data-j-map]').forEach(a =>
     a.addEventListener('click', e => {
       e.preventDefault();
-      openUrl(mapsTransitUrl(from, to,
-        sorted[Number(a.dataset.jMap)]));
+      const opt = sorted[Number(a.dataset.jMap)];
+      openUrl(opt && opt._walkOnly ? googleWalkUrl(from, to)
+        : mapsTransitUrl(from, to, opt));
     }));
   box.querySelectorAll('[data-opt-share]').forEach(b =>
     b.addEventListener('click', () =>
@@ -8415,6 +8571,9 @@ function trafficLegDetailHtml(leg, sum) {
   return h + '</div>';
 }
 function trafficOptionHtml(option, traffic, timed) {
+  if (option._walkOnly)
+    return '<div class="traffic-compact">🚗 路面交通（參考）：' +
+      '步行唔受路面交通影響</div>';
   const sum = summariseOptionTraffic(option, traffic);
   const roadLegs = sum.legs.filter(l => l.status !== 'mtr');
   let compact;
@@ -9990,7 +10149,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.96-web.1' +
+    foot.textContent = '米等車網站版 v2.97-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10596,10 +10755,10 @@ async function makeJourneyShareImage(from, to, option, fareTotal) {
 async function shareJourney(from, to, option) {
   const fare = option._fare || optionFare(option, state.fareType);
   const text = shareJourneyText(from, to, option,
-    fare && fare.known ? fare.total : null);
+    option._walkOnly ? null : fare && fare.known ? fare.total : null);
   try {
     const blob = await makeJourneyShareImage(from, to, option,
-      fare && fare.known ? fare.total : null);
+      option._walkOnly ? null : fare && fare.known ? fare.total : null);
     if (blob && window.NativeBridge && NativeBridge.shareImage) {
       const b64 = await new Promise(res => {
         const r = new FileReader();
@@ -10787,7 +10946,8 @@ async function renderCommuteCard() {
       if (opts.length) {
         const best = sortOptions(opts, 'fast', state.fareType)[0];
         journeyLine = (dir === 'work' ? '💼 返工' : '🏠 返屋企') + '：' +
-          best.legs.map(l => routeCode(l.route)).join(' → ') +
+          (best._walkOnly ? '🚶 步行直達'
+            : best.legs.map(l => routeCode(l.route)).join(' → ')) +
           '，約 ' + Math.round(best.total) + ' 分鐘（估計）';
       }
     } catch (e) { /* decorative */ }
@@ -11710,7 +11870,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.96-web.1';
+    supportVer.textContent = '米等車網站版 v2.97-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
