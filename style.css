@@ -744,6 +744,31 @@ html.xmas #appbar{overflow:hidden}
 .keypad-reopen{width:100%;min-height:56px;margin-top:10px;border:2px solid var(--green);border-radius:12px;background:var(--green-soft);color:var(--ink);font-size:19px;font-weight:800;cursor:pointer;padding:10px}
 .keypad-reopen:active{transform:scale(.98)}
 
+/* v2.96 route-detail map on top (KMB-app style, all modes) +
+   stop-name vertical-wrap fix （興華街 photo: inline tags squeezed
+   the name into one character per line). Tags now own line. */
+.detail-map-panel{position:sticky;top:56px;z-index:4;background:var(--surface);border-radius:12px;padding:8px;margin-bottom:12px;box-shadow:0 2px 8px rgba(20,40,50,.14);max-width:100%}
+.detail-map-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.detail-map-title{font-weight:800;font-size:16px;min-width:0}
+.detail-map{height:min(38dvh,340px);min-height:220px;border-radius:10px;background:#dcebe4;overflow:hidden;max-width:100%;z-index:1}
+.detail-map-note{margin:6px 2px 0}
+.detail-pin-wrap{background:none;border:none}
+.detail-pin{display:flex;align-items:center;justify-content:center;width:100%;height:100%;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid var(--pin,#0369a1);color:#14231f;font-size:11px;font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}
+.detail-pin.is-terminus{border-width:3px;font-size:13px}
+.detail-pin.is-interchange{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--pin,#0369a1),0 1px 4px rgba(0,0,0,.35)}
+.detail-pin.is-primary{background:var(--green);border-color:#fff;color:#fff;font-size:14px;box-shadow:0 0 0 3px var(--green),0 2px 6px rgba(0,0,0,.4)}
+.detail-pin.is-alight{background:var(--amber);border-color:#fff;color:#4a3200;font-size:14px;box-shadow:0 0 0 3px var(--amber),0 2px 6px rgba(0,0,0,.4)}
+.detail-pin-wrap.is-focus .detail-pin{transform:scale(1.3);outline:3px solid #2563eb}
+.detail-pin-tip{font-size:13px;font-weight:700;padding:3px 7px;border-radius:7px}
+.stop-head{flex-wrap:wrap}
+.stop-name{flex:1 1 auto;min-width:5em;text-align:left;overflow-wrap:break-word}
+.stop-head .map-link,.stop-head .star{flex:none}
+.stop-tags{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;margin:5px 0 0 36px}
+.stop-tags .stop-tag{margin-left:0}
+.stop-tags .stop-dist{margin-left:0}
+.stop-row.map-focus{outline:3px solid #2563eb}
+.stop-row{scroll-margin-top:76px}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

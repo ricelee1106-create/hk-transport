@@ -7,6 +7,7 @@ try { console.log('%c© 2026 米等車（RICE LEE）版權所有\n官方網站�
 const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
 const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
 const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
+const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1'];
 /* MTR line colours as shown on the MTR system map (Wikipedia line
    infoboxes "Color on map", cross-checked 2026-12-21; 屯馬綫 brown
    inherited from 馬鞍山綫 #923011). Text colour chosen per line for
@@ -228,6 +229,53 @@ function nearestStopPosOnRoute(routeIdx, lat, lng) {
 }
 const distText = m => m < 1000 ? '約 ' + Math.round(m) + ' 米'
   : '約 ' + (m / 1000).toFixed(1) + ' 公里';
+
+/* v2.96 route-detail map model (KMB-app style: map on top, stop
+   list below). Pure data for the Leaflet layer + node tests:
+   every stop with coordinates, in order, operator/MTR-official
+   colour, termini flagged, MTR interchange stations flagged with
+   their other lines. The polyline joins stop positions with
+   straight segments (approximate, labelled in the UI). */
+let _mtrLinesByStation = null;
+let _mtrLinesData = null;
+function mtrLinesByStation() {
+  if (_mtrLinesByStation && _mtrLinesData === DATA)
+    return _mtrLinesByStation;
+  const byName = new Map();
+  DATA.routes.forEach(route => {
+    if (route[0] !== 3) return;
+    for (const stopIdx of route[4]) {
+      const nm = DATA.stops[stopIdx][2];
+      if (!byName.has(nm)) byName.set(nm, []);
+      if (!byName.get(nm).includes(route[1])) byName.get(nm).push(route[1]);
+    }
+  });
+  _mtrLinesByStation = byName;
+  _mtrLinesData = DATA;
+  return byName;
+}
+function detailMapModel(routeIdx) {
+  const mode = routeMode(routeIdx);
+  const code = routeCode(routeIdx);
+  const stops = routeStops(routeIdx);
+  const linesByStation = mode === 3 ? mtrLinesByStation() : null;
+  const points = [];
+  stops.forEach((stopIdx, pos) => {
+    if (stopLat(stopIdx) == null || stopLng(stopIdx) == null) return;
+    const name = stopName(stopIdx);
+    const lines = linesByStation ? (linesByStation.get(name) || []) : [];
+    points.push({
+      pos, stop: stopIdx, lat: stopLat(stopIdx), lng: stopLng(stopIdx),
+      name, terminus: pos === 0 || pos === stops.length - 1,
+      interchange: lines.length > 1, lines
+    });
+  });
+  return {
+    route: routeIdx, mode, code,
+    colour: mode === 3 ? mtrLineColour(code).bg : MODE_COLOURS[mode],
+    points, stopCount: stops.length
+  };
+}
 
 function stopsNear(lat, lng, radiusM) {
   const dLat = radiusM / 111000, dLng = radiusM / 102000;
@@ -4405,6 +4453,17 @@ const I18N_PHRASES_V291 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V291);
 
+/* v2.96 route-detail map on top (all modes) */
+const I18N_PHRASES_V296 = [
+['🗺 路線地圖','🗺 路线地图','🗺 Route map'],
+['㩒地圖上面嘅站，會跳去下面嗰站嘅等車時間；㩒下面個站，地圖會去返嗰度。','点地图上面的站，会跳去下面那站的等车时间；点下面个站，地图会去回那里。','Tap a stop on the map to jump to its waiting times below; tap a stop below and the map moves there.'],
+['路線按車站位置直線連接（近似），唔係實際行車路線。地圖：地政總署。','路线按车站位置直线连接（近似），不是实际行车路线。地图：地政总署。','The line joins stop positions with straight segments (approximate), not the actual road route. Map: Lands Department.'],
+['你嘅位置','你的位置','Your location'],
+['地圖載入唔到，下面車站同等車時間照樣睇到。','地图载入不到，下面车站和等车时间照样看到。','Map failed to load — stops and waiting times below still work.'],
+['我附近上車站','我附近上车站','Boarding stop near me'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V296);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -4977,7 +5036,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.95';
+const APP_VERSION = '2.96';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5165,6 +5224,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.96', '路線詳情上面有地圖：米影九巴 App 俾我睇，話㩒入去睇站嗰陣，想好似九巴咁上面有地圖、下面先係站名，城巴、小巴、港鐵一次過做晒。而家㩒入任何路線，上面即刻有「🗺 路線地圖」：成條線畫晒出嚟，每個站有編號標記，總站寫明站名，你附近上車站會放大標示，有定位仲會顯示你嘅位置（唔會儲存）。㩒地圖上面嘅站，會跳去下面嗰站嘅等車時間；㩒下面個站，地圖會去返嗰度。地圖可以收起，收起咗變一條幼邊，唔阻睇站；每個站下面即時等候、車費、♿ 同收藏照舊。港鐵用官方綫色，轉車站會特別圈住。路線線條按車站位置直線連接（近似），唔係實際行車路線，地圖係地政總署。順便修好米張相入面「興華街」站名俾標籤擠到直排嘅問題，標籤而家放第二行，站名唔再擠埋。多謝米影相提議🙏',
+    '路线详情上面有地图：米拍九巴 App 给我看，说点进去看站时，想好像九巴那样上面有地图、下面才是站名，城巴、小巴、港铁一次过做完。现在点入任何路线，上面即刻有「🗺 路线地图」：整条线画出来，每个站有编号标记，总站写明站名，你附近上车站会放大标示，有定位还会显示你的位置（不会储存）。点地图上面的站，会跳去下面那站的等车时间；点下面个站，地图会去回那里。地图可以收起，收起变一条幼边，不阻看站；每个站下面实时等候、车费、♿ 和收藏照旧。港铁用官方线色，转车站会特别圈住。路线线条按车站位置直线连接（近似），不是实际行车路线，地图是地政总署。顺便修好米照片里面「兴华街」站名被标签挤到直排的问题，标签现在放第二行，站名不再挤埋。多谢米拍照提议🙏',
+    'Route map on top of route details: Mai photographed the KMB app and asked for the same — map on top, stops below — for Citybus, minibuses and MTR too, all at once. Opening any route now shows a “🗺 Route map” first: the whole line drawn, every stop a numbered pin, termini labelled, your nearby boarding stop enlarged, and your position shown when located (never stored). Tap a pin to jump to that stop’s waiting times below; tap a stop below and the map moves there. The map collapses to a thin bar so it never buries the list; live waits under every stop, fares, ♿ and favourites are unchanged. MTR uses official line colours with interchange stations ringed. The line joins stop positions with straight segments (approximate), not the actual road route; map by the Lands Department. Also fixed the stop name in Mai’s photo （興華街） being squeezed vertical by its tag — tags now sit on their own line. Thank you for the photo and the idea 🙏'],
   ['v2.95', '查路線鍵盤收起咗都易開返：米夜晚影相話我知，收起鍵盤之後，開返鍵盤個掣放咗喺最底，要碌過附近嘅車先㩒到，好唔方便。而家收起鍵盤嗰陣，「入路線編號」搜尋框正下面會有一粒大掣「⌨️ 開鍵盤入編號」，㩒搜尋框本身亦開得返，唔使碌去最底；入咗嘅數字會保留，開返照樣係編號、結果、鍵盤同一版面。入查路線頁預設開住鍵盤，你收起咗就唔會自己彈返出嚟騷擾你。多謝米即刻影相話我知🙏',
     '查路线键盘收起了都易开回：米夜晚拍照告诉我，收起键盘之后，开回键盘的按钮放在最底，要滚过附近的车才点到，好不方便。现在收起键盘时，「入路线编号」搜索框正下面会有一粒大按钮「⌨️ 开键盘入编号」，点搜索框本身亦开得回，不用滚去最底；入了的数字会保留，开回照样是编号、结果、键盘同一版面。入查路线页预设开着键盘，你收起了就不会自己弹回来骚扰你。多谢米即刻拍照告诉我🙏',
     'Collapsed route keypad is easy to reopen: Mai photographed it at night — after hiding the keypad, the button to bring it back sat at the very bottom, below the nearby buses, so reopening meant scrolling all the way down. Now, while the keypad is hidden, a large “⌨️ Open keypad to enter route number” button sits directly under the route-number search box, and tapping the search box itself reopens it too. Digits you already entered are kept, and reopening restores the number, results and keypad on one screen. The Routes tab still opens with the keypad shown, but once you hide it, it stays hidden until you reopen it. Thank you for the instant photo 🙏'],
@@ -5324,7 +5386,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5355,6 +5417,7 @@ if (typeof module !== 'undefined' && module.exports) {
     addDestination, updateDestination, removeDestination,
     bumpDestUsage, seedDestinations, syncSavedPlaceDest,
     routeCodesForKeypad, keypadLetters, keypadPress,
+    detailMapModel, mtrLinesByStation, MODE_COLOURS,
     searchRouteCodes, groupNearbyByMode, routeNearbyFresh,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
@@ -5720,6 +5783,7 @@ const state = {
   // v2.11: Google-style journey map selection + collapsible banners
   jMapSel: 0,
   jMapCollapsed: store.get('jMapCollapsed') === '1',
+  detailMapCollapsed: store.get('detailMapCollapsed') === '1',
   festivalText: '', festivalMs: null, noticeOpen: false,
   weatherMainHtml: '', weatherShortHtml: '',
   stationStop: null, stationTimer: null, homeCommonTimer: null
@@ -8456,7 +8520,6 @@ const MAP_TILES = {
   label: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
   attribution: '© Map information from Lands Department'
 };
-const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1'];
 function legColour(leg) {
   const mode = routeMode(leg.route);
   return mode === 3 ? mtrLineColour(routeCode(leg.route)).bg
@@ -8919,6 +8982,215 @@ function detailDisruptionHtml(routeIdx) {
   return '<div class="card" style="padding:0;border:none;box-shadow:none">' +
     disruptionHtml({ legs: [leg], _disruption: d }) + '</div>';
 }
+/* v2.96: route-detail map on top like the KMB app （米 screenshots
+   2026-12-25: our stop list vs KMB map + list). All modes: KMB/LWB,
+   Citybus, green minibus, MTR (official line colour, interchange
+   stations ringed). Sticky under the overlay bar with a collapse
+   toggle so the stop list is never buried; numbered stop pins;
+   tap a pin to jump to that stop's waiting times, tap a stop row
+   to centre its pin. User dot only from the in-session GPS fix
+   (never stored). Tiles offline: pins/line still draw, list works. */
+const DETAIL_MAP_NOTE =
+  '㩒地圖上面嘅站，會跳去下面嗰站嘅等車時間；㩒下面個站，地圖會去返嗰度。' +
+  '路線按車站位置直線連接（近似），唔係實際行車路線。地圖：地政總署。';
+let detailMapState = null; // {map, markers:Map pos->marker, ctx}
+function detailMapPanelHtml() {
+  const collapsed = state.detailMapCollapsed;
+  return '<div class="detail-map-panel" id="detail-map-panel">' +
+    '<div class="detail-map-head"><span class="detail-map-title">' +
+    '🗺 路線地圖</span>' +
+    '<button type="button" class="btn small" id="btn-detail-map-toggle" ' +
+    'aria-expanded="' + String(!collapsed) + '">' +
+    (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') + '</button></div>' +
+    '<div id="detail-map" class="detail-map' +
+    (collapsed ? ' hidden' : '') + '"></div>' +
+    '<p class="hint detail-map-note" id="detail-map-note">' +
+    (collapsed ? '' : DETAIL_MAP_NOTE) + '</p></div>';
+}
+function destroyDetailMap() {
+  if (detailMapState && detailMapState.map) {
+    try { detailMapState.map.remove(); } catch (e) { /* gone */ }
+  }
+  detailMapState = null;
+}
+function detailStickyOffset() {
+  const bar = document.querySelector('#route-detail .overlay-bar');
+  const panel = document.getElementById('detail-map-panel');
+  return (bar ? bar.offsetHeight : 0) +
+    (panel ? panel.offsetHeight : 0) + 10;
+}
+function scrollDetailToPos(pos, flash) {
+  const overlay = $('#route-detail');
+  const row = overlay &&
+    overlay.querySelector('[data-stop-pos="' + pos + '"]');
+  if (!overlay || !row) return;
+  const delta = row.getBoundingClientRect().top -
+    overlay.getBoundingClientRect().top - detailStickyOffset();
+  overlay.scrollTop = Math.max(0, overlay.scrollTop + delta);
+  if (flash) {
+    overlay.querySelectorAll('.stop-row.map-focus')
+      .forEach(r => r.classList.remove('map-focus'));
+    row.classList.add('map-focus');
+    setTimeout(() => row.classList.remove('map-focus'), 1800);
+  }
+}
+function focusDetailMarker(pos) {
+  if (!detailMapState || !detailMapState.map) return;
+  const marker = detailMapState.markers.get(pos);
+  if (!marker) return;
+  detailMapState.markers.forEach(m => {
+    const el = m.getElement && m.getElement();
+    if (el) el.classList.toggle('is-focus', m === marker);
+  });
+  detailMapState.map.panTo(marker.getLatLng(), { animate: true });
+  if (marker.openTooltip) marker.openTooltip();
+}
+function initDetailMap(ctx) {
+  if (state.detailMapCollapsed || !ctx) return;
+  setTimeout(() => {
+    if (state.detailRoute !== ctx.routeIdx) return;
+    const el = document.getElementById('detail-map');
+    if (!el || el.classList.contains('hidden')) return;
+    if (typeof L === 'undefined') {
+      if (typeof ensureLeaflet === 'function')
+        ensureLeaflet().then(() => initDetailMap(ctx));
+      const note = document.getElementById('detail-map-note');
+      if (note) note.textContent =
+        '地圖載入唔到，下面車站同等車時間照樣睇到。';
+      return;
+    }
+    if (detailMapState && detailMapState.map &&
+        el.contains(detailMapState.map.getContainer()) &&
+        detailMapState.ctx.routeIdx === ctx.routeIdx) {
+      detailMapState.map.invalidateSize();
+      return;
+    }
+    destroyDetailMap();
+    const model = detailMapModel(ctx.routeIdx);
+    const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
+    const base = L.tileLayer(MAP_TILES.base, {
+      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+    });
+    let tileErrors = 0;
+    base.on('tileerror', () => {
+      if (++tileErrors === 4) {
+        const note = document.getElementById('detail-map-note');
+        if (note) note.textContent =
+          '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示。';
+      }
+    });
+    base.addTo(map);
+    L.tileLayer(MAP_TILES.label, {
+      minZoom: 10, maxZoom: 20, attribution: ''
+    }).addTo(map);
+    const logo = L.control({ position: 'bottomleft' });
+    logo.onAdd = () => {
+      const div = L.DomUtil.create('div', 'landsd-logo');
+      div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
+        'style="height:26px;background:#fff;border-radius:4px;padding:2px">';
+      return div;
+    };
+    logo.addTo(map);
+    const pts = model.points.map(p => [p.lat, p.lng]);
+    if (pts.length > 1) {
+      L.polyline(pts, { color: '#ffffff', weight: 9, opacity: 0.9 })
+        .addTo(map);
+      L.polyline(pts, { color: model.colour, weight: 5, opacity: 0.95 })
+        .addTo(map);
+    }
+    const markers = new Map();
+    model.points.forEach(p => {
+      const isPrimary = p.pos === ctx.primaryPos;
+      const isAlight = p.pos === ctx.alightPos;
+      const big = isPrimary || isAlight || p.terminus;
+      const size = big ? 30 : 22;
+      const cls = 'detail-pin' +
+        (isPrimary ? ' is-primary' : '') +
+        (isAlight ? ' is-alight' : '') +
+        (p.terminus ? ' is-terminus' : '') +
+        (p.interchange ? ' is-interchange' : '');
+      const marker = L.marker([p.lat, p.lng], {
+        icon: L.divIcon({
+          className: 'detail-pin-wrap',
+          html: '<span class="' + cls + '" style="--pin:' +
+            model.colour + '">' + (p.pos + 1) + '</span>',
+          iconSize: [size, size], iconAnchor: [size / 2, size / 2]
+        }),
+        keyboard: false,
+        zIndexOffset: isPrimary ? 1000 : p.terminus ? 500 : 0
+      }).addTo(map);
+      const tip = (p.pos + 1) + '. ' + p.name +
+        (p.terminus ? '（總站）' : '') +
+        (p.interchange ? '（轉車站：' + p.lines.join('／') + '）' : '') +
+        (isPrimary && ctx.gpsNear ? '（📍 我附近上車站）' : '') +
+        (isAlight ? '（落車站）' : '');
+      marker.bindTooltip(esc(tip), {
+        permanent: !!(p.terminus || isPrimary),
+        direction: 'top', offset: [0, -size / 2],
+        className: 'detail-pin-tip'
+      });
+      marker.on('click', () => {
+        focusDetailMarker(p.pos);
+        scrollDetailToPos(p.pos, true);
+      });
+      markers.set(p.pos, marker);
+    });
+    const bounds = pts.slice();
+    if (state.lastGps) {
+      L.circleMarker([state.lastGps.lat, state.lastGps.lng], {
+        radius: 8, color: '#ffffff', weight: 3,
+        fillColor: '#2563eb', fillOpacity: 1
+      }).bindTooltip('你嘅位置', { direction: 'top' }).addTo(map);
+      if (ctx.gpsNear && ctx.gpsNear.dist <= 1500)
+        bounds.push([state.lastGps.lat, state.lastGps.lng]);
+    }
+    detailMapState = { map, markers, ctx };
+    map.invalidateSize();
+    if (bounds.length === 1) map.setView(bounds[0], 16);
+    else if (bounds.length > 1)
+      map.fitBounds(bounds, { padding: [28, 28] });
+  }, 30);
+}
+function wireDetailMap(ctx) {
+  const panel = document.getElementById('detail-map-panel');
+  if (!panel) return;
+  const bar = document.querySelector('#route-detail .overlay-bar');
+  if (bar) panel.style.top = bar.offsetHeight + 'px';
+  const toggle = document.getElementById('btn-detail-map-toggle');
+  if (toggle) toggle.addEventListener('click', () => {
+    state.detailMapCollapsed = !state.detailMapCollapsed;
+    store.set('detailMapCollapsed',
+      state.detailMapCollapsed ? '1' : '0');
+    const mapEl = document.getElementById('detail-map');
+    const note = document.getElementById('detail-map-note');
+    toggle.textContent = state.detailMapCollapsed
+      ? '🗺 顯示地圖' : '收起地圖 ▴';
+    toggle.setAttribute('aria-expanded',
+      String(!state.detailMapCollapsed));
+    if (mapEl) mapEl.classList.toggle('hidden',
+      state.detailMapCollapsed);
+    if (note) note.textContent = state.detailMapCollapsed
+      ? '' : DETAIL_MAP_NOTE;
+    if (!state.detailMapCollapsed) initDetailMap(ctx);
+  });
+  $$('#detail-body .stop-row').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('button, a, .star')) return;
+      const pos = Number(row.dataset.stopPos);
+      focusDetailMarker(pos);
+      overlayFlashRow(row);
+    });
+  });
+  initDetailMap(ctx);
+}
+function overlayFlashRow(row) {
+  const overlay = $('#route-detail');
+  if (!overlay || !row) return;
+  overlay.querySelectorAll('.stop-row.map-focus')
+    .forEach(r => r.classList.remove('map-focus'));
+  row.classList.add('map-focus');
+  setTimeout(() => row.classList.remove('map-focus'), 1800);
+}
 function openDetail(routeIdx, opts) {
   opts = opts || {};
   const stops = routeStops(routeIdx);
@@ -8999,7 +9271,9 @@ function openDetail(routeIdx, opts) {
       'style="margin-bottom:12px">🧭 由我位置去「' + esc(goDest.name) +
       '」（邊度上車、邊度落車）</button>'
     : '';
+  destroyDetailMap();
   $('#detail-body').innerHTML =
+    detailMapPanelHtml() +
     '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
     '<span class="rc-sub" style="margin:0">' + MODE_NAMES[routeMode(routeIdx)] +
     (routeExtra(routeIdx) ? ' · ' + esc(routeExtra(routeIdx)) : '') +
@@ -9041,10 +9315,13 @@ function openDetail(routeIdx, opts) {
         (pos + 1) + '</span>' +
         '<button type="button" class="stop-name stop-name-link" data-open-station="' +
         stopIdx + '" title="睇呢個站所有車">' + esc(stopName(stopIdx)) +
-        '</button>' + tags +
+        '</button>' +
         (stopLat(stopIdx) != null
           ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">地圖 ›</a>' : '') +
         starHtml(routeIdx, stopIdx) + '</div>' +
+        /* v2.96: tags on their own line — inline tags squeezed the
+           stop name into a vertical column （興華街 photo). */
+        (tags ? '<div class="stop-tags">' + tags + '</div>' : '') +
         '<div class="eta-row" data-detail-eta="' + pos + '">' +
         etaChipsHtml(null) + '</div></div>';
     }).join('');
@@ -9079,13 +9356,11 @@ function openDetail(routeIdx, opts) {
     a.addEventListener('click', e => {
       e.preventDefault(); openUrl(mapsStopUrl(Number(a.dataset.stopMap)));
     }));
+  wireDetailMap({ routeIdx, primaryPos, alightPos, gpsNear });
   if (primaryPos != null) {
-    // Jump straight to the boarding stop so its waiting time is visible.
-    requestAnimationFrame(() => {
-      const row = overlay.querySelector('[data-stop-pos="' + primaryPos + '"]');
-      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
-      else overlay.scrollTop = 0;
-    });
+    /* Boarding stop just below the sticky map, so map + its
+       waiting time are visible together on open. */
+    requestAnimationFrame(() => scrollDetailToPos(primaryPos, false));
   } else {
     overlay.scrollTop = 0;
   }
@@ -9097,6 +9372,7 @@ function openDetail(routeIdx, opts) {
   }, 30000);
 }
 function closeDetail() {
+  destroyDetailMap();
   state.detailRoute = null;
   state.detailOpts = null;
   clearInterval(state.detailTimer);
@@ -9714,7 +9990,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.95-web.1' +
+    foot.textContent = '米等車網站版 v2.96-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -11434,7 +11710,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.95-web.1';
+    supportVer.textContent = '米等車網站版 v2.96-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
