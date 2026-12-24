@@ -326,10 +326,6 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 .getoff-big{font-size:13vw;font-weight:900;line-height:1.15}
 .getoff-stop{font-size:7vw;margin:20px 0 36px;font-weight:700}
 
-/* v2.18 設定常用地點直接輸入 */
-.saved-place-edit{margin-top:6px}
-.saved-place-edit .manual-row{margin-top:8px}
-.saved-place-edit .sub{color:var(--muted);font-size:12px}
 
 /* v2.21 意見收集箱 */
 .fb-textarea,.fb-input{width:100%;box-sizing:border-box;padding:10px 12px;margin:4px 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--input-bg);color:var(--ink);font:inherit}

@@ -3522,8 +3522,7 @@ const I18N = {
   theme: ['🎨 介面主題', '🎨 界面主题', '🎨 Theme'],
   fareType: ['車費類型', '车费类型', 'Fare type'],
   reminder: ['提醒', '提醒', 'Reminders'],
-  savedPlaces: ['常用地點', '常用地点', 'Saved places'],
-  dataUpdate: ['資料更新', '数据更新', 'Data update'],
+    dataUpdate: ['資料更新', '数据更新', 'Data update'],
   language: ['🌐 語言 / Language', '🌐 语言 / Language', '🌐 Language'],
   share: ['📤 分享行程', '📤 分享行程', '📤 Share journey'],
   copied: ['已複製行程文字，可以貼去 WhatsApp 俾朋友。',
@@ -3654,7 +3653,7 @@ const I18N_PHRASES = [
 ['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
 ['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
 ['6. 私隱','6. 私隐','6. Privacy'],
-['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、常用地點、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、常用地点、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved places, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no personal tracking, and location is never sent to the statistics service.'],
+['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、收藏目的地、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、收藏目的地、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved destinations, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no personal tracking, and location is never sent to the statistics service.'],
 ['7. 隨心支持','7. 随心支持','7. Voluntary support'],
 ['如果你覺得好用，可以隨心支持開發者，請佢飲杯茶、食個包。支持係自願嘅，唔係購買產品或者服務，亦唔係慈善捐款，唔會換取任何權益、功能或者優先服務，一般亦唔設退款。唔支持完全冇問題，本 App／網站照樣免費任用。付款之前，請核對收款人係 ','如果你觉得好用，可以随心支持开发者，请他喝杯茶、吃个包。支持是自愿的，不是购买产品或服务，也不是慈善捐款，不会换取任何权益、功能或优先服务，一般也不设退款。不支持完全没问题，本 App／网站照样免费任用。付款之前，请核对收款人是 ','If it helps, you may voluntarily support the developer (tea and a bun). Support is not a purchase or charity donation, buys no rights/features/priority, and is generally non-refundable. Not supporting is fine — it stays free. Before paying, check the recipient is '],
 ['，唔啱名唔好俾錢；官方收款碼以本 App／網站「設定」入面嘅官方支持頁為準。','，不对名不要付款；官方收款码以本 App／网站「设置」里面的官方支持页为准。',' — do not pay a different name; official codes are on the support page in Settings.'],
@@ -3980,7 +3979,7 @@ const I18N_PHRASES = [
 ['，路段配對為估計','，路段配对为估计',', segment matching estimated'],
 ['：下一班約 ','：下一班约 ',': next about '],
 ['：今晚尾班車約 ','：今晚末班车约 ',': last service tonight about '],
-['：喺設定「常用地點」直接入地點㩒儲存就得。','：在设置「常用地点」直接输入地点点击储存即可。',': enter places directly in Settings → Saved places.'],
+['：喺收藏頁「我嘅目的地」加返就得，一㩒就查到點去。','：在设置「常用地点」直接输入地点点击储存即可。',': enter places directly in Settings → Saved places.'],
 ['：平均車速約 ','：平均车速约 ',': average speed about '],
 ['；再下一班 ','；再下一班 ','; then '],
 ['；按班次頻率估計，唔係確實開車時間）','；按班次频率估计，不是确切开车时间）','; frequency estimate, not exact departure)'],
@@ -4208,7 +4207,7 @@ const I18N_PHRASES = [
 ['去邊度','去哪里','Journey'],['附近','附近','Nearby'],['查路線','查路线','Routes'],
 ['設定','设置','Settings'],
 ['介面主題','界面主题','Theme'],['車費類型','车费类型','Fare type'],
-['提醒','提醒','Reminders'],['常用地點','常用地点','Saved places'],
+['提醒','提醒','Reminders'],
 ['資料更新','数据更新','Data update'],
 ['語言','语言','Language'],
 ['起點','起点','Origin'],['目的地','目的地','Destination'],
@@ -5326,8 +5325,8 @@ function stationRouteList(stopIdx) {
 }
 const CHANGELOG = [
   ['v2.98', '㩒目的地自動跳落方法：米試用常去地點，㩒落 HOME／工作查到步行直達，但要自己碌落去先睇到下面嘅方法，叫我一㩒就自動跳落去。而家㩒首頁或者收藏頁嘅目的地、㩒「搜尋搭法」、或者㩒常用／最近行程，結果一出就會自動碌去第一個搭法，唔使自己拉；偵測唔到位置嗰陣會碌去提示嗰度講明點做。轉優先／篩選、即時等車時間更新嗰陣唔會亂跳，你睇緊邊度就留喺邊度。手機開咗「減少動態」會即刻跳過去，唔做滑動動畫。順便修好意見收集箱五個類型掣擠埋一行重疊嘅問題，而家分兩欄排列、隻隻字睇得清，優先同篩選掣亦唔再擠埋。多謝米試用完即刻話我知🙏',
-    '点目的地自动跳落方法：米试用常去地点，点落 HOME／工作查到步行直达，但要自己滚下去才看到下面的方法，叫我一点就自动跳下去。现在点首页或者收藏页的目的地、点「搜索路线」、或者点常用／最近行程，结果一出就会自动滚去第一个路线，不用自己拉；侦测不到位置时会滚去提示那里讲明点做。转优先／筛选、实时等车时间更新时不会乱跳，你看紧哪里就留在那里。手机开了「减少动态」会即刻跳过去，不做滑动动画。顺便修好意见收集箱五个类型按钮挤埋一行重叠的问题，现在分两栏排列、个个字看得清，优先和筛选按钮亦不再挤埋。多谢米试用完即刻告诉我🙏',
-    'Tapping a destination jumps straight to the methods: Mai tried his saved places — tapping HOME/work found the walk-direct result, but he had to scroll down himself to see the methods below, and asked for an automatic jump. Now tapping a destination on Home or in Favourites, tapping Search journeys, or tapping a saved/recent journey scrolls to the first method as soon as results render; if locating fails it scrolls to the message explaining what to do. Changing priority/filters and live waiting-time updates never yank the scroll — you stay where you are reading. With Reduce Motion on, it jumps instantly with no sliding animation. Also fixed the five feedback-type buttons overlapping in one squeezed row — they now sit in two clear columns, and priority/filter buttons no longer squeeze either. Thank you for telling me straight after trying it 🙏'],
+    '点目的地自动跳落方法：米试用常去地点，点落 HOME／工作查到步行直达，但要自己滚下去才看到下面的方法，叫我一点就自动跳下去。现在点首页或者收藏页的目的地、点「搜索路线」、或者点常用／最近行程，结果一出就会自动滚去第一个路线，不用自己拉；侦测不到位置时会滚去提示那里讲明点做。转优先／筛选、实时等车时间更新时不会乱跳，你看紧哪里就留在那里。手机开了「减少动态」会即刻跳过去，不做滑动动画。顺便修好意见收集箱五个类型按钮挤埋一行重叠的问题，现在分两栏排列、个个字看得清，优先和筛选按钮亦不再挤埋。设置里面重复的「常用地点」卡亦移除了，家里／公司统一在收藏「我的目的地」管理，附近回家／上班和首页快按钮照用。多谢米试用完即刻告诉我🙏',
+    'Tapping a destination jumps straight to the methods: Mai tried his saved places — tapping HOME/work found the walk-direct result, but he had to scroll down himself to see the methods below, and asked for an automatic jump. Now tapping a destination on Home or in Favourites, tapping Search journeys, or tapping a saved/recent journey scrolls to the first method as soon as results render; if locating fails it scrolls to the message explaining what to do. Changing priority/filters and live waiting-time updates never yank the scroll — you stay where you are reading. With Reduce Motion on, it jumps instantly with no sliding animation. Also fixed the five feedback-type buttons overlapping in one squeezed row — they now sit in two clear columns, and priority/filter buttons no longer squeeze either. The duplicate “Saved places” card in Settings is gone too: home/work are managed in Favourites → My destinations, while Nearby home/work and the Home quick buttons keep working. Thank you for telling me straight after trying it 🙏'],
   ['v2.97', '目的地好近就唔使搭車：米半夜影相話我知，明明自己位置已經喺青山道438號附近，行路唔使 1 分鐘，個 App 仲教佢搭 N122 轉 N241 兜個圈 19 分鐘、行 489 米、俾 $28.1，最後返返去原來位置附近。米講得啱：正常步行 3 分鐘內嘅路程，唔使出車程，只出步行地圖就可以。而家目的地步行約 3 分鐘內（直線約 225 米），只會顯示「🚶 步行直達」同「目的地好近，步行約 X 分鐘就到，唔使搭車」，連本頁步行地圖（可以放大）同 Google 步行導航，唔再出任何車程。步行 3 分鐘以上至約 1 公里，會加「🚶 步行直達」俾你揀（免費，唔使等車），近嘅會排第一；搭車反而行得仲多過直接行過去、或者落車站離目的地仲遠過你起點嗰啲兜圈搭法，會排到最後並標明「⚠️ 步行仲多過直接行過去」，唔會再排頭位呃你上車。步行時間按約每分鐘 75 米估計，實際街道點行睇地圖。多謝米即刻影相話我知🙏',
     '目的地好近就不用乘车：米半夜拍照告诉我，明明自己位置已经在青山道438号附近，走路不用 1 分钟，个 App 还教他搭 N122 转 N241 兜个圈 19 分钟、行 489 米、付 $28.1，最后回回原来位置附近。米讲得对：正常步行 3 分钟内的路程，不用出车程，只出步行地图就可以。现在目的地步行约 3 分钟内（直线约 225 米），只会显示「🚶 步行直达」和「目的地好近，步行约 X 分钟就到，不用乘车」，连本页步行地图（可以放大）和 Google 步行导航，不再出任何车程。步行 3 分钟以上至约 1 公里，会加「🚶 步行直达」给你选（免费，不用等车），近的会排第一；乘车反而行得还多过直接走过去、或者下车站离目的地还远过你起点那些兜圈路线，会排到最后并标明「⚠️ 步行还多过直接走过去」，不会再排头位骗你上车。步行时间按约每分钟 75 米估计，实际街道怎么走看地图。多谢米即刻拍照告诉我🙏',
     'Very close destination? No ride needed: Mai photographed it after midnight — he was already within a minute’s walk of 438 Castle Peak Road, yet the app taught him N122 then N241, a 19-minute loop with 489 m of walking and a $28.1 fare, ending near where he started. Mai is right: within a 3-minute walk there should be no ride options at all, just the walking map. Now, when the destination is about a 3-minute walk or less (about 225 m straight-line), only “🚶 Walk direct” shows, with “Destination is very close — about X min walk, no need to ride”, the in-page walking map (enlargeable) and Google walking directions, and no transit options. Between 3 minutes and about 1 km, a free “🚶 Walk direct” option is added and ranked first when close; ride options that walk more in total than walking straight there, or alight farther from the destination than you started, are demoted to the end and labelled “⚠️ More walking than walking there directly”, never leading the list. Walking time is estimated at about 75 m per minute; the map shows actual streets. Thank you for the instant photo 🙏'],
@@ -5659,7 +5658,7 @@ function renderThemePicker() {
    Android App 下載 / 資料同版本更新） get the same treatment. */
 const SET_SECTION_KEYS = [
   ['介面主題', 'theme'], ['車費類型', 'fare'], ['提醒', 'reminder'],
-  ['常用地點', 'places'], ['資料', 'data'], ['主畫面', 'home'],
+  ['資料', 'data'], ['主畫面', 'home'],
   ['Android App', 'apk'], ['關於米等車', 'about'], ['支持小弟', 'support'],
   ['使用條款', 'terms'], ['語言', 'lang'], ['意見收集箱', 'feedback'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog']
@@ -5676,13 +5675,6 @@ function settingsSummary(key) {
     }
     if (key === 'reminder')
       return '提早 ' + state.leadMin + ' 分鐘';
-    if (key === 'places') {
-      const sp = state.savedPlaces || {};
-      const parts = [];
-      if (sp.home) parts.push('🏠 ' + sp.home.name);
-      if (sp.work) parts.push('💼 ' + sp.work.name);
-      return parts.length ? parts.join(' · ') : '未設定';
-    }
     if (key === 'data') {
       const el = $('#data-status');
       const txt = el ? el.textContent.trim() : '';
@@ -6623,7 +6615,7 @@ function renderSavedBox() {
       if (!place) {
         $('#j-status').textContent = '未設定' +
           (kind === 'home' ? '屋企' : '公司') +
-          '：喺設定「常用地點」直接入地點㩒儲存就得。';
+          '：喺收藏頁「我嘅目的地」加返就得，一㩒就查到點去。';
         return;
       }
       // 屋企填起點，公司填目的地；如果嗰格已有嘢就填另一格
@@ -6647,124 +6639,9 @@ function renderSavedBox() {
     b.addEventListener('click', () =>
       runJourney(state.recents[Number(b.dataset.recentJourney)])));
 }
-/* v2.18: 設定「常用地點」直接輸入屋企／公司（米想方便設定，
-   唔使去「去邊度」入完先存）。複用建議機制：站名感知＋ALS
-   地址＋最近入過；儲存即刻更新摘要、一㩒返屋企／返工同
-   通勤小結。儲存 key 同之前一樣（savedPlaces）。 */
-function renderSavedPlacesSettings() {
-  const box = $('#saved-places-settings');
-  if (!box) return;
-  const sp = state.savedPlaces;
-  const block = (kind, label, ph) => {
-    const cur = sp[kind];
-    return '<div class="saved-place-edit">' +
-      '<div class="reminder-item"><span>' + label + '：' +
-      (cur ? '<b>' + esc(cur.name) + '</b>' +
-        (cur.sub ? '<span class="sub"> ' + esc(cur.sub) + '</span>' : '')
-        : '未設定') + '</span>' +
-      (cur
-        ? '<button class="btn small" data-clear-place="' + kind +
-          '">清除</button>'
-        : '') + '</div>' +
-      '<div class="manual-row">' +
-      '<div class="suggest-wrap grow">' +
-      '<input id="sp-' + kind + '" type="text" placeholder="' + ph +
-      '" autocomplete="off" value="' +
-      (cur ? esc(cur.name) : '') + '">' +
-      '<div id="sp-' + kind + '-suggest" class="suggest hidden"></div>' +
-      '</div>' +
-      '<button class="btn primary" data-save-saved="' + kind +
-      '">儲存</button></div>' +
-      '<p class="hint" id="sp-' + kind + '-status"></p></div>';
-  };
-  box.innerHTML =
-    block('home', '🏠 屋企', '入屋企地點／大廈／屋邨／站名') +
-    block('work', '💼 公司', '入公司地點／大廈／屋邨／站名');
-  const selected = { home: null, work: null };
-  const refreshAll = () => {
-    renderSavedPlacesSettings();
-    renderSavedBox();
-    updateSettingsSummaries();
-    if (typeof renderCommuteCard === 'function') renderCommuteCard();
-  };
-  const doSave = (kind, place) => {
-    state.savedPlaces[kind] = {
-      name: place.name, nameEn: place.nameEn || '',
-      lat: place.lat, lng: place.lng,
-      sub: place.sub || place.kind || '', subEn: place.subEn || ''
-    };
-    saveSettings();
-    state.favDests = syncSavedPlaceDest(state.favDests, kind,
-      state.savedPlaces[kind]);
-    saveFavDests();
-    savePlaceHistory(state.savedPlaces[kind]);
-    refreshAll();
-    const st = $('#sp-' + kind + '-status');
-    if (st) st.textContent = '✅ 已儲存' +
-      (kind === 'home' ? '屋企' : '公司') + '：「' + place.name + '」' +
-      (state.savedPlaces[kind].sub
-        ? '（' + state.savedPlaces[kind].sub + '）' : '') +
-      '。附近頁一㩒' + (kind === 'home' ? '返屋企' : '返工') + '就用到。';
-    toastMsg('已儲存' + (kind === 'home' ? '屋企' : '公司') +
-      '：「' + place.name + '」');
-  };
-  ['home', 'work'].forEach(kind => {
-    const input = $('#sp-' + kind);
-    const sug = $('#sp-' + kind + '-suggest');
-    const status = $('#sp-' + kind + '-status');
-    if (!input || !sug) return;
-    attachSuggest(input, sug, h => { selected[kind] = h; },
-      { history: true, selectOnFocus: true });
-    const saveBtn = box.querySelector('[data-save-saved="' + kind + '"]');
-    const trySave = async () => {
-      if (sug._cancelSuggest) sug._cancelSuggest();
-      sug.classList.add('hidden');
-      const q = input.value.trim();
-      status.textContent = '搵緊「' + q + '」…';
-      const res = await resolveField(input, selected[kind]);
-      if (input.value.trim() !== q) {
-        status.textContent = '地點改咗，㩒「儲存」用新地點再試。';
-        return;
-      }
-      if (res.choices) {
-        status.textContent = '「' + res.query +
-          '」有幾個相似地點，請㩒一個：';
-        renderSuggestBox(input, sug, res.choices, h => {
-          selected[kind] = h;
-          doSave(kind, h);
-        });
-        return;
-      }
-      if (!res.place) {
-        status.textContent = notFoundText(res,
-          kind === 'home' ? '屋企' : '公司');
-        return;
-      }
-      doSave(kind, res.place);
-    };
-    if (saveBtn) saveBtn.addEventListener('click', trySave);
-    input.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') { ev.preventDefault(); trySave(); }
-    });
-  });
-  box.querySelectorAll('[data-clear-place]').forEach(b =>
-    b.addEventListener('click', () => {
-      const kind = b.dataset.clearPlace;
-      delete state.savedPlaces[kind];
-      saveSettings();
-      state.favDests = syncSavedPlaceDest(state.favDests, kind, null);
-      saveFavDests();
-      refreshAll();
-      const st = $('#sp-' + kind + '-status');
-      if (st) st.textContent = '已清除' +
-        (kind === 'home' ? '屋企' : '公司') + '設定。';
-    }));
-}
-/* v2.90 收藏目的地: CRUD in 收藏 tab; tap = fresh GPS detect as
-   origin + saved destination + immediate journey search. GPS fail
-   falls back to the remembered manual centre / last session fix,
-   else destination stays filled and origin is asked for — the
-   flow never hangs (requestLocation has its own timeout). */
+/* v2.98: 設定「常用地點」卡移除（米：有收藏目的地就唔使重複）。
+   屋企／公司統一喺收藏「我嘅目的地」管理；savedPlaces 底層資料
+   同目的地同步保留，附近返屋企／返工、通勤小結、首頁快掣照用。 */
 let destEditingId = null;
 let destFormIcon = '📍';
 let destSelectedPlace = null;
@@ -10188,7 +10065,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.98-web.1' +
+    foot.textContent = '米等車網站版 v2.98-web.2' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10844,7 +10721,7 @@ async function goSavedPlace(kind) {
   const place = state.savedPlaces && state.savedPlaces[kind];
   if (!place) {
     toastMsg('未設定' + (kind === 'home' ? '屋企' : '公司') +
-      '：喺設定「常用地點」直接入地點㩒儲存就得。');
+      '：喺收藏頁「我嘅目的地」加返就得，一㩒就查到點去。');
     switchTab('settings');
     return;
   }
@@ -11400,7 +11277,7 @@ function switchTab(tab) {
   if (tab === 'favs') { renderFavDestinations(); renderFavJourneys(); renderFavs(); }
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
-    renderSavedPlacesSettings(); renderDataStatus();
+    renderDataStatus();
     if (typeof renderChangelog === 'function') renderChangelog();
     updateSettingsSummaries();
   }
@@ -11910,7 +11787,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.98-web.1';
+    supportVer.textContent = '米等車網站版 v2.98-web.2';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
