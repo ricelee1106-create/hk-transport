@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 5;
-  const APK_SHA256 = 'e8f7cdd4c96e28852d0b4fc9a3aa421c79ce9746857854ccfd0d5e4f4049600e';
-  const APK_WEB_VERSION = '2.94-web.1';
+  const APK_SHA256 = '296f8248bd8293c72343e262b546e2cff5ca6adac01dd11db78b6cba0e96b476';
+  const APK_WEB_VERSION = '2.95-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -80,7 +80,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '2.94-web.1';
+  const RUNNING_VERSION = '2.95-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;

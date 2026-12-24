@@ -736,6 +736,14 @@ html.xmas #appbar{overflow:hidden}
   .appbar-sub-line{white-space:normal}
 }
 
+/* v2.95 reopen keypad beside the search box (米 photo 2026-12-25
+   00:33: collapsed reopen control was at the very bottom below
+   附近車). Large button directly under 入路線編號 display; the
+   display itself is a button too. Bottom box hidden when closed. */
+.route-code-display{width:100%;font-family:inherit;cursor:pointer;display:block}
+.keypad-reopen{width:100%;min-height:56px;margin-top:10px;border:2px solid var(--green);border-radius:12px;background:var(--green-soft);color:var(--ink);font-size:19px;font-weight:800;cursor:pointer;padding:10px}
+.keypad-reopen:active{transform:scale(.98)}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

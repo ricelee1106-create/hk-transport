@@ -4390,6 +4390,7 @@ const I18N_PHRASES_V291 = [
 ['收起鍵盤','收起键盘','Hide keypad'],
 ['入路線編號','入路线编号','Enter route number'],
 ['顯示鍵盤','显示键盘','Show keypad'],
+['⌨️ 開鍵盤入編號','⌨️ 开键盘入编号','⌨️ Open keypad to enter route number'],
 ['搵唔到呢個編號嘅路線，㩒 ✕ 清除再試。','找不到这个编号的路线，点 ✕ 清除再试。','No route with this number — tap ✕ to clear and try again.'],
 ['📍 你附近嘅車（','📍 你附近的车（','📍 Buses near you ('],
 [' 米內）',' 米内）',' m)'],
@@ -4976,7 +4977,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.94';
+const APP_VERSION = '2.95';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5164,6 +5165,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.95', '查路線鍵盤收起咗都易開返：米夜晚影相話我知，收起鍵盤之後，開返鍵盤個掣放咗喺最底，要碌過附近嘅車先㩒到，好唔方便。而家收起鍵盤嗰陣，「入路線編號」搜尋框正下面會有一粒大掣「⌨️ 開鍵盤入編號」，㩒搜尋框本身亦開得返，唔使碌去最底；入咗嘅數字會保留，開返照樣係編號、結果、鍵盤同一版面。入查路線頁預設開住鍵盤，你收起咗就唔會自己彈返出嚟騷擾你。多謝米即刻影相話我知🙏',
+    '查路线键盘收起了都易开回：米夜晚拍照告诉我，收起键盘之后，开回键盘的按钮放在最底，要滚过附近的车才点到，好不方便。现在收起键盘时，「入路线编号」搜索框正下面会有一粒大按钮「⌨️ 开键盘入编号」，点搜索框本身亦开得回，不用滚去最底；入了的数字会保留，开回照样是编号、结果、键盘同一版面。入查路线页预设开着键盘，你收起了就不会自己弹回来骚扰你。多谢米即刻拍照告诉我🙏',
+    'Collapsed route keypad is easy to reopen: Mai photographed it at night — after hiding the keypad, the button to bring it back sat at the very bottom, below the nearby buses, so reopening meant scrolling all the way down. Now, while the keypad is hidden, a large “⌨️ Open keypad to enter route number” button sits directly under the route-number search box, and tapping the search box itself reopens it too. Digits you already entered are kept, and reopening restores the number, results and keypad on one screen. The Routes tab still opens with the keypad shown, but once you hide it, it stays hidden until you reopen it. Thank you for the instant photo 🙏'],
   ['v2.94', '網站都有「檢查同更新資料」：米發現網站版路線資料停喺 12 月 21 日，App 㩒過更新就去到 12 月 24 日，兩邊唔一致。原因係網站版之前冇更新資料掣，只靠新版本帶新資料。而家網站「設定」都有「檢查同更新資料」：㩒一下即刻向官方公開數據下載九巴／城巴最新路線車站，驗證合格先換，結果即刻顯示喺掣下面，頁頂「路線資料」日期同「上次成功更新」時間會跟住變，重新整理都保留（存喺瀏覽器入面）。瀏覽器攞唔到港鐵同綠色小巴官方源（對方唔俾跨網站下載），嗰兩部分保留內置版並會寫明，唔會扮全更新；更新失敗會保留舊資料講明原因。網站亦會每日自動檢查一次官方資料有冇變，有新資料先提示你㩒更新，唔會靜靜雞下載大檔案。App 版照舊全模式更新。',
     '网站都有「检查和更新资料」：米发现网站版路线资料停在 12 月 21 日，App 按过更新就去到 12 月 24 日，两边不一致。原因是网站版之前没有更新资料按钮，只靠新版本带新资料。现在网站「设置」都有「检查和更新资料」：点一下即刻向官方公开数据下载九巴／城巴最新路线车站，验证合格才换，结果即刻显示在按钮下面，页顶「路线资料」日期和「上次成功更新」时间会跟着变，重新整理都保留（存在浏览器里面）。浏览器拿不到港铁和绿色小巴官方源（对方不让跨网站下载），那两部分保留内置版并会写明，不会扮全更新；更新失败会保留旧资料讲明原因。网站亦会每日自动检查一次官方资料有没有变，有新资料才提示你按更新，不会静静鸡下载大档案。App 版照旧全模式更新。',
     'The website now has “Check & update data” too: Mai noticed the website route data was stuck at 21 Dec while the app, after a data update, showed 24 Dec. The website simply had no data-update button and only got new data with new releases. Settings on the website now has the same button: one tap downloads the latest KMB/Citybus routes and stops from official open data, validates before swapping, reports the result right under the button, and the header route-data date plus “last successful update” time follow — kept across reloads in browser storage. Browsers cannot fetch the MTR and green-minibus official sources (they do not allow cross-site downloads), so those parts stay on the built-in edition and say so plainly rather than pretending to be fully updated; failures keep the old data and explain why. The website also checks once a day whether official data changed and only prompts then — it never silently downloads the big files. The app still updates every mode.'],
@@ -5320,7 +5324,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8634,19 +8638,27 @@ function renderRouteKeypad() {
   const box = $('#route-keypad');
   if (!box) return;
   const codeMode = state.routeMode === 'code';
-  box.classList.toggle('hidden', !codeMode);
+  // v2.95: collapsed keypad reopens from a large button directly
+  // under the search display (米 photo: the old reopen control sat
+  // at the very bottom below 附近車, inconvenient). The bottom
+  // keypad box only exists while the keypad is open.
+  box.classList.toggle('hidden', !codeMode || !state.routeKeypadOpen);
   updateRouteLayoutClass();
-  if (!codeMode) return;
+  const reopen = $('#route-keypad-reopen');
+  if (!codeMode) { if (reopen) reopen.innerHTML = ''; return; }
   const disp = $('#route-code-display');
   if (disp) {
     disp.textContent = state.routeCode || '入路線編號';
     disp.classList.toggle('empty', !state.routeCode);
   }
   if (!state.routeKeypadOpen) {
-    box.innerHTML = '<button type="button" class="keypad-toggle" ' +
-      'data-keypad-toggle>顯示鍵盤</button>';
+    box.innerHTML = '';
+    if (reopen) reopen.innerHTML =
+      '<button type="button" class="keypad-reopen" ' +
+      'data-keypad-toggle>⌨️ 開鍵盤入編號</button>';
     return;
   }
+  if (reopen) reopen.innerHTML = '';
   const letters = keypadLetters(state.routeCode, state.modes.routes);
   const digitBtn = k =>
     '<button type="button" class="keypad-btn" data-keypad="' + k +
@@ -9702,7 +9714,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.94-web.1' +
+    foot.textContent = '米等車網站版 v2.95-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -11341,6 +11353,15 @@ async function init() {
       renderRouteKeypad();
       return;
     }
+    if (e.target.closest && e.target.closest('[data-keypad-reopen]')) {
+      // v2.95: tapping the 入路線編號 display itself reopens too;
+      // entered digits are retained in state.routeCode.
+      if (!state.routeKeypadOpen) {
+        state.routeKeypadOpen = true;
+        renderRouteKeypad();
+      }
+      return;
+    }
     if (e.target.closest &&
         e.target.closest('[data-route-nearby-retry]')) {
       ensureRouteNearby(true);
@@ -11413,7 +11434,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.94-web.1';
+    supportVer.textContent = '米等車網站版 v2.95-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
