@@ -2622,6 +2622,97 @@ function syncSavedPlaceDest(list, kind, place) {
   return entry ? [...rest, entry] : rest;
 }
 
+/* ---------- v2.91 route keypad + auto nearby (pure) ----------
+   Friend feedback: 查路線 text too small, wants a big keypad like
+   other apps, and opening 查路線 should auto-detect nearby buses.
+   User refinement: letter buttons are DYNAMIC — after entering
+   digits only letters that actually combine with the current
+   prefix into real routes in the dataset are shown (typing 6
+   shows A C D E F P R X; typing 68 shows only 68x letters that
+   exist). Derived from DATA every keypress, never a fixed list.
+   MTR lines have no route numbers, so they never appear here. */
+function routeCodesForKeypad(modes) {
+  const codes = new Set();
+  if (!DATA) return codes;
+  DATA.routes.forEach(route => {
+    if (route[0] === 3) return; // MTR: line names, not numbers
+    if (modes && !modes.has(route[0])) return;
+    codes.add(String(route[1]).toUpperCase());
+  });
+  return codes;
+}
+/* Letters that can follow `prefix` in a real route code. Empty
+   prefix = letters that start a code (A11, B1, E33, N...). */
+function keypadLetters(prefix, modes) {
+  const p = String(prefix || '').toUpperCase();
+  const out = new Set();
+  for (const code of routeCodesForKeypad(modes)) {
+    if (!code.startsWith(p) || code.length <= p.length) continue;
+    const ch = code[p.length];
+    if (/[A-Z]/.test(ch)) out.add(ch);
+  }
+  return [...out].sort();
+}
+/* One keypad press -> new prefix. 'clear' empties, 'back' deletes
+   one char, digits/letters append (max 6 chars, longest codes). */
+function keypadPress(code, key) {
+  const cur = String(code || '').toUpperCase();
+  if (key === 'clear') return '';
+  if (key === 'back') return cur.slice(0, -1);
+  const k = String(key || '').toUpperCase();
+  if (!/^[0-9A-Z]$/.test(k) || cur.length >= 6) return cur;
+  return cur + k;
+}
+/* Code-mode search: prefix match on route number only, exact
+   route first (v2.79), then shorter/numeric order. No stop-name
+   fallback — that is what 站名搜尋 mode is for. */
+function searchRouteCodes(prefix, modes, limit) {
+  const p = String(prefix || '').trim().toUpperCase();
+  if (!p || !DATA) return [];
+  const scored = [];
+  DATA.routes.forEach((route, r) => {
+    if (route[0] === 3) return;
+    if (modes && !modes.has(route[0])) return;
+    const code = String(route[1]).toUpperCase();
+    if (!code.startsWith(p)) return;
+    scored.push({ route: r, exact: code === p ? 0 : 1, code });
+  });
+  scored.sort((a, b) => a.exact - b.exact ||
+    a.code.length - b.code.length ||
+    a.code.localeCompare(b.code, 'en', { numeric: true }));
+  const seen = new Set(), out = [];
+  for (const s of scored) {
+    const r = s.route;
+    const key = routeMode(r) + '|' + routeCode(r) + '|' +
+      routeOrig(r) + '|' + routeDest(r) + '|' + routeExtra(r);
+    if (seen.has(key)) continue;
+    seen.add(key); out.push(r);
+    if (out.length >= (limit || 60)) break;
+  }
+  return out;
+}
+/* Group nearbyRoutes() output by mode for the 查路線 nearby
+   section: KMB/LWB, Citybus, green minibus, MTR order, each
+   group nearest-first, capped per group unless expanded. */
+function groupNearbyByMode(list, perMode) {
+  const groups = [[], [], [], []];
+  (list || []).forEach(item => {
+    const m = routeMode(item.route);
+    if (groups[m]) groups[m].push(item);
+  });
+  return groups.map((items, mode) => ({
+    mode,
+    items: perMode ? items.slice(0, perMode) : items,
+    total: items.length
+  })).filter(g => g.total > 0);
+}
+/* Cached nearby position is fresh for 5 minutes; after that (or
+   on manual refresh) opening 查路線 re-detects. */
+const ROUTE_NEARBY_FRESH_MS = 5 * 60 * 1000;
+function routeNearbyFresh(atMs, nowMs) {
+  return !!atMs && (nowMs - atMs) < ROUTE_NEARBY_FRESH_MS;
+}
+
 /* ---------- reminders (pure scheduling maths) ---------- */
 /* Last estimated boarding at boardPos on the service day containing
    dayMs (for last-bus warnings). Returns ms or null; fallback routes
@@ -4265,6 +4356,31 @@ const I18N_PHRASES_V290 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V290);
 
+/* v2.91 route keypad + auto nearby on 查路線 tab */
+const I18N_PHRASES_V291 = [
+['🔢 路線編號','🔢 路线编号','🔢 Route number'],
+['🔤 站名搜尋','🔤 站名搜索','🔤 Stop name'],
+['入站名／總站名，例：黃大仙、尖沙咀碼頭','入站名／总站名，例：黄大仙、尖沙咀码头','Enter stop / terminus, e.g. Wong Tai Sin, Tsim Sha Tsui Ferry Pier'],
+['撳下面大鍵盤入路線編號，例：6、40、68X','点下面大键盘入路线编号，例：6、40、68X','Tap the big keypad below to enter a route number, e.g. 6, 40, 68X'],
+['字母掣只顯示真係配到路線嘅字母。','字母按钮只显示真系配到路线的字母。','Letter buttons only show letters that really form a route.'],
+['清除','清除','Clear'],
+['刪除一個字','删除一个字','Delete one character'],
+['收起鍵盤','收起键盘','Hide keypad'],
+['顯示鍵盤','显示键盘','Show keypad'],
+['搵唔到呢個編號嘅路線，㩒 ✕ 清除再試。','找不到这个编号的路线，点 ✕ 清除再试。','No route with this number — tap ✕ to clear and try again.'],
+['📍 你附近嘅車（','📍 你附近的车（','📍 Buses near you ('],
+[' 米內）',' 米内）',' m)'],
+['偵測緊你嘅位置…','侦测紧你的位置…','Locating you…'],
+['🔄 重新偵測','🔄 重新侦测','🔄 Locate again'],
+['📍 偵測位置睇附近嘅車','📍 定位看附近的车','📍 Locate me to see nearby buses'],
+['偵測唔到位置，附近嘅車暫時顯示唔到。你照樣可以用上面搜尋路線，或者㩒下面再試。','侦测不到位置，附近的车暂时显示不到。你照样可以用上面搜索路线，或者点下面再试。','Could not locate you, so nearby buses cannot be shown for now. You can still search routes above, or tap below to try again.'],
+['呢度附近暫時搵唔到車站，照樣可以用上面搜尋路線。','这里附近暂时找不到车站，照样可以用上面搜索路线。','No stops found near here for now — you can still search routes above.'],
+['展開全部附近路線','展开全部附近路线','Show all nearby routes'],
+['收起附近路線','收起附近路线','Show fewer nearby routes'],
+['位置只用嚟顯示附近嘅車，唔會儲存。','位置只用来显示附近的车，不会储存。','Location is only used to show nearby buses and is never stored.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V291);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -4837,7 +4953,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.90';
+const APP_VERSION = '2.91';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5025,6 +5141,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.91', '查路線大字版＋一㩒睇附近車：朋友話查路線啲字同顯示太細，想用大字模式，又想一㩒查路線就偵測埋附近有咩巴士。而家查路線預設「🔢 路線編號」大鍵盤，數字掣大粒，字母掣會跟住你入嘅數字即時變——只顯示真係配到路線嘅字母（例如入 6 就出 A、C、D、E、F、P、R、X，入 68 就只出 68 開頭真係有嘅字母），唔會㩒到冇嘅車。結果列表字體加大，路線號碼同目的地一眼睇清，㩒入照樣睇沿途每個站等候時間。想用站名查，㩒「🔤 站名搜尋」就得，選擇會記住。一入查路線頁亦會自動偵測位置，上面列出「📍 你附近嘅車」，九巴／龍運、城巴、綠色小巴、港鐵分組大字顯示最近上車站、步行距離同即時等候；偵測唔到會講明，你照樣可以搜尋路線。位置只用嚟顯示附近嘅車，唔會儲存。多謝朋友意見🙏',
+    '查路线大字版＋一点看附近车：朋友说查路线的字和显示太小，想用大字模式，又想一点查路线就侦测埋附近有什么巴士。现在查路线预设「🔢 路线编号」大键盘，数字按钮大粒，字母按钮会跟着你入的数字即时变——只显示真系配到路线的字母（例如入 6 就出 A、C、D、E、F、P、R、X，入 68 就只出 68 开头真系有的字母），不会点到没有的车。结果列表字体加大，路线号码和目的地一眼看清，点入照样看沿途每个站等候时间。想用站名查，点「🔤 站名搜索」就得，选择会记住。一入查路线页亦会自动侦测位置，上面列出「📍 你附近的车」，九巴／龙运、城巴、绿色小巴、港铁分组大字显示最近上车站、步行距离和实时等候；侦测不到会讲明，你照样可以搜索路线。位置只用来显示附近的车，不会储存。多谢朋友意见🙏',
+    'Routes tab in big text, plus nearby buses on open: a friend said route search text was too small and wanted a big-text mode, with nearby buses detected as soon as the Routes tab opens. Routes now defaults to a “🔢 Route number” big keypad with large digit buttons, and the letter buttons change as you type — only letters that really combine with your digits into a route are shown (type 6 and you get A, C, D, E, F, P, R, X; type 68 and only real 68x letters appear), so you cannot tap a bus that does not exist. Result rows are larger, route number and destination clear at a glance, tapping still shows live waiting times at every stop. “🔤 Stop name” keeps station-name search, and your choice is remembered. Opening Routes also locates you and lists “📍 Buses near you” grouped by KMB/LWB, Citybus, green minibus and MTR in large text with nearest boarding stop, walking distance and live waits; if locating fails it says so and route search still works. Location is only used to show nearby buses and is never stored. Thank you for the feedback 🙏'],
   ['v2.90', '收藏目的地一㩒查點去：米提議收藏位置可以收藏目的地，㩒入去就自動偵測當前位置點去到。而家「收藏」頁有「📍 我嘅目的地」，可以加屋企、公司、阿媽屋企等等（自訂名、揀圖示 🏠💼🏥🛍️🎓🍽️⭐📍，最多 12 個），地點用返平時搜尋建議揀。㩒一下目的地就會即刻偵測你而家位置做起點、目的地填好、自動搜尋搭法；偵測唔到會用返之前揀嘅位置，或者叫你入起點，唔會卡住。首頁「我嘅常用」亦有最多 4 個目的地大掣，用得最多自動排前。之前設定咗嘅屋企／公司會自動變成目的地，兩邊同步，唔使入兩次。目的地只存喺你部裝置，定位唔會儲存。',
     '收藏目的地一点查怎么去：米提议收藏位置可以收藏目的地，点进去就自动侦测当前位置怎么去到。现在「收藏」页有「📍 我的目的地」，可以加家里、公司、妈妈家等等（自订名、选图示 🏠💼🏥🛍️🎓🍽️⭐📍，最多 12 个），地点用回平时搜索建议选。点一下目的地就会即刻侦测你现在位置做起点、目的地填好、自动搜索路线；侦测不到会用回之前选的位置，或者叫你入起点，不会卡住。首页「我的常用」亦有最多 4 个目的地大按钮，用得最多自动排前。之前设置了的家里／公司会自动变成目的地，两边同步，不用入两次。目的地只存在你部装置，定位不会储存。',
     'Saved destinations, one tap to plan: Mai suggested saving destinations you can tap to auto-detect where you are and see how to get there. Favourites now has “📍 My destinations” — add home, work, mum\'s place and more (custom name, icon 🏠💼🏥🛍️🎓🍽️⭐📍, up to 12), picking the place from the usual search suggestions. One tap locates you as the origin, fills the destination and searches journeys straight away; if locating fails it falls back to your previously chosen position or asks for an origin, never hanging. Home shows up to 4 large destination buttons, most-used first. Existing home/work places become destinations automatically and stay in sync, so nothing is entered twice. Destinations stay on your device; your location is never stored.'],
@@ -5169,7 +5288,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5199,6 +5318,9 @@ if (typeof module !== 'undefined' && module.exports) {
     DEST_MAX, DEST_ICONS, normalizeDest, sortDestinations,
     addDestination, updateDestination, removeDestination,
     bumpDestUsage, seedDestinations, syncSavedPlaceDest,
+    routeCodesForKeypad, keypadLetters, keypadPress,
+    searchRouteCodes, groupNearbyByMode, routeNearbyFresh,
+    ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
     legDisruptions, optionDisruption, validateDataset, validateFreq,
@@ -5545,6 +5667,11 @@ const state = {
   leadMin: Number(store.get('leadMin')) || 10,
   savedPlaces: storeJson('savedPlaces', {}),   // {home:{name,lat,lng}, work:{...}}
   favDests: storeJson('favDestinations', null), // v2.90 null = never set (seed home/work)
+  // v2.91 查路線 big keypad + auto nearby
+  routeMode: store.get('routeSearchMode') === 'text' ? 'text' : 'code',
+  routeCode: '', routeKeypadOpen: true,
+  routeNearby: null, // {status, at, lat, lng, radius, list, expanded}
+  routeNearbyGen: 0,
   recents: storeJson('recentJourneys', []),
   favJourneys: storeJson('favJourneys', []),
   placeHistory: storeJson('placeHistory', []),
@@ -5788,7 +5915,11 @@ document.addEventListener('click', e => {
     if (set.has(m) && set.size > 1) set.delete(m); else set.add(m);
     renderModeChips();
     if (chip.dataset.section === 'nearby') renderNearby(false);
-    if (chip.dataset.section === 'routes') renderRouteSearch();
+    if (chip.dataset.section === 'routes') {
+      renderRouteSearch();
+      const rn = state.routeNearby;
+      if (rn && rn.status === 'ok') fillRouteNearby(rn.lat, rn.lng);
+    }
     if (chip.dataset.section === 'journey' && state.jSearched) renderJourney();
     return;
   }
@@ -8437,42 +8568,235 @@ function openNearbyMap() {
     state.radius <= 300 ? 17 : state.radius <= 500 ? 16 : 15);
 }
 
-/* --- 查路線 --- */
-function renderRouteSearch() {
-  const q = $('#route-q').value;
-  const box = $('#route-results');
-  if (!q.trim()) {
-    box.innerHTML = '<div class="empty empty-hint"><span class="empty-line">入路線編號（例：1、6、40、68X）</span><span class="empty-line">港九新界各站名或總站名搜尋。</span></div>';
+/* --- 查路線 (v2.91 big keypad + auto nearby) ---
+   Friend: text too small, wants a big keypad like other apps;
+   opening 查路線 should auto-detect nearby buses. Letter buttons
+   are dynamic (keypadLetters): only letters that really combine
+   with the entered prefix into a route in the data. Nearby uses
+   its own cached fix — journey origin/centre state is untouched. */
+function routeBigRowHtml(r, extraSub, boardPos) {
+  return '<div class="result-card route-big-row" data-open-route="' + r +
+    '" data-detail-source="routes"' +
+    (boardPos != null ? ' data-board-pos="' + boardPos + '"' : '') + '>' +
+    '<div class="rc-top">' + badgeHtml(r) +
+    '<div class="route-big-dest">往 ' + esc(routeDest(r)) + '</div></div>' +
+    '<div class="route-big-sub">' + esc(routeOrig(r)) + ' → ' +
+    esc(routeDest(r)) + ' · ' + MODE_NAMES[routeMode(r)] +
+    (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
+    ' · ' + routeStops(r).length + ' 個站' +
+    (extraSub || '') + '</div></div>';
+}
+function renderRouteKeypad() {
+  const box = $('#route-keypad');
+  if (!box) return;
+  const codeMode = state.routeMode === 'code';
+  box.classList.toggle('hidden', !codeMode);
+  if (!codeMode) return;
+  const disp = $('#route-code-display');
+  if (disp) {
+    disp.textContent = state.routeCode || '入路線編號';
+    disp.classList.toggle('empty', !state.routeCode);
+  }
+  if (!state.routeKeypadOpen) {
+    box.innerHTML = '<button type="button" class="keypad-toggle" ' +
+      'data-keypad-toggle>顯示鍵盤</button>';
     return;
   }
+  const letters = keypadLetters(state.routeCode, state.modes.routes);
+  const digitBtn = k =>
+    '<button type="button" class="keypad-btn" data-keypad="' + k +
+    '" aria-label="' + k + '">' + k + '</button>';
+  box.innerHTML =
+    '<div class="keypad-main"><div class="keypad-digits">' +
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(digitBtn).join('') +
+    '<button type="button" class="keypad-btn keypad-clear" ' +
+    'data-keypad="clear" aria-label="清除">✕</button>' +
+    digitBtn('0') +
+    '<button type="button" class="keypad-btn keypad-back" ' +
+    'data-keypad="back" aria-label="刪除一個字">⌫</button>' +
+    '</div><div class="keypad-letters">' +
+    letters.map(l =>
+      '<button type="button" class="keypad-btn keypad-letter" ' +
+      'data-keypad="' + l + '" aria-label="' + l + '">' + l +
+      '</button>').join('') +
+    '</div></div>' +
+    '<button type="button" class="keypad-toggle" data-keypad-toggle>' +
+    '收起鍵盤</button>';
+}
+function setRouteMode(mode) {
+  state.routeMode = mode === 'text' ? 'text' : 'code';
+  store.set('routeSearchMode', state.routeMode);
+  $$('#route-mode-seg button').forEach(b =>
+    b.classList.toggle('on', b.dataset.rmode === state.routeMode));
+  $('#route-code-mode').classList.toggle('hidden',
+    state.routeMode !== 'code');
+  $('#route-text-mode').classList.toggle('hidden',
+    state.routeMode !== 'text');
+  renderRouteKeypad();
+  renderRouteSearch();
+  renderRouteNearby();
+}
+function routeSearchActive() {
+  return state.routeMode === 'code'
+    ? !!state.routeCode
+    : !!($('#route-q') && $('#route-q').value.trim());
+}
+function renderRouteSearch() {
+  const box = $('#route-results');
+  if (!box) return;
+  if (state.routeMode === 'code') {
+    renderRouteKeypad();
+    if (!state.routeCode) { box.innerHTML = ''; renderRouteNearby(); return; }
+    const results = searchRouteCodes(state.routeCode,
+      state.modes.routes, 60);
+    box.innerHTML = results.length
+      ? results.map(r => routeBigRowHtml(r)).join('')
+      : '<div class="empty">搵唔到呢個編號嘅路線，㩒 ✕ 清除再試。</div>';
+    if (results.length) notifySearchSuccess();
+    renderRouteNearby();
+    return;
+  }
+  const q = $('#route-q').value;
+  if (!q.trim()) { box.innerHTML = ''; renderRouteNearby(); return; }
   const results = searchRoutes(q, state.modes.routes, 80);
   const stationHits = searchStations(q, state.modes.routes, 6);
   if (!results.length && !stationHits.length) {
     box.innerHTML = '<div class="empty">搵唔到相關路線，試吓入少啲字。</div>';
+    renderRouteNearby();
     return;
   }
   const exactCode = results.some(r =>
     String(routeCode(r)).toUpperCase() === q.trim().toUpperCase());
   const stationHtml = stationHits.map(h =>
-    '<div class="result-card station-hit" data-open-station="' + h.stop + '">' +
+    '<div class="result-card station-hit route-big-row" data-open-station="' + h.stop + '">' +
     '<div class="rc-top"><span class="badge station-badge">🚏</span>' +
-    '<div class="rc-dest">' + esc(h.name) + '</div></div>' +
-    '<div class="rc-sub">車站頁 · ' + h.routes + ' 條路線 · 睇呢個站所有車 ›</div></div>'
+    '<div class="route-big-dest">' + esc(h.name) + '</div></div>' +
+    '<div class="route-big-sub">車站頁 · ' + h.routes + ' 條路線 · 睇呢個站所有車 ›</div></div>'
   ).join('');
-  const routeHtml = results.map(r =>
-    '<div class="result-card" data-open-route="' + r +
-    '" data-detail-source="routes">' +
-    '<div class="rc-top">' + badgeHtml(r) +
-    '<div class="rc-dest">' + esc(routeOrig(r)) + ' → ' + esc(routeDest(r)) + '</div></div>' +
-    '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
-    (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
-    ' · ' + routeStops(r).length + ' 個站</div></div>'
-  ).join('');
+  const routeHtml = results.map(r => routeBigRowHtml(r)).join('');
   // v2.79: typing an exact route number (40) means the route,
   // not stops whose address contains 40 — routes first then.
   box.innerHTML = exactCode ? routeHtml + stationHtml
     : stationHtml + routeHtml;
   notifySearchSuccess();
+  renderRouteNearby();
+}
+/* Auto nearby on opening 查路線. Cached fix reused for 5 min so
+   tab-hopping does not re-detect annoyingly; 🔄 forces a fresh
+   detect. Never touches state.centre / journey origin. */
+async function ensureRouteNearby(force) {
+  const cur = state.routeNearby;
+  if (!force && cur && cur.status === 'ok' &&
+      routeNearbyFresh(cur.at, Date.now())) {
+    renderRouteNearby();
+    return;
+  }
+  if (!force && cur && cur.status === 'loading') return;
+  if (!force && state.lastGps &&
+      routeNearbyFresh(state.lastGps.at, Date.now())) {
+    fillRouteNearby(state.lastGps.lat, state.lastGps.lng);
+    return;
+  }
+  const gen = ++state.routeNearbyGen;
+  state.routeNearby = { status: 'loading', expanded: false };
+  renderRouteNearby();
+  const res = await requestLocation();
+  if (gen !== state.routeNearbyGen) return;
+  if (res && res.lat != null) {
+    fillRouteNearby(res.lat, res.lng);
+  } else {
+    state.routeNearby = { status: 'error', expanded: false };
+    renderRouteNearby();
+  }
+}
+function fillRouteNearby(lat, lng) {
+  let radius = 500;
+  let list = nearbyRoutes(lat, lng, radius, state.modes.routes);
+  if (list.length < 4) {
+    radius = 800;
+    list = nearbyRoutes(lat, lng, radius, state.modes.routes);
+  }
+  state.routeNearby = {
+    status: 'ok', at: Date.now(), lat, lng, radius, list,
+    expanded: !!(state.routeNearby && state.routeNearby.expanded)
+  };
+  renderRouteNearby();
+  loadRouteNearbyEtas();
+}
+async function loadRouteNearbyEtas() {
+  const cur = state.routeNearby;
+  if (!cur || cur.status !== 'ok') return;
+  const gen = state.routeNearbyGen;
+  const groups = groupNearbyByMode(cur.list,
+    cur.expanded ? 0 : 3);
+  const shown = groups.flatMap(g => g.items);
+  await Promise.all(shown.map(async item => {
+    const etas = await fetchEta(item.route, item.stop, item.pos);
+    if (gen !== state.routeNearbyGen) return;
+    const el = document.querySelector(
+      '[data-route-nearby-eta="' + item.route + ':' + item.stop + '"]');
+    if (el) el.innerHTML = etaChipsHtml(etas || []);
+  }));
+}
+function renderRouteNearby() {
+  const box = $('#route-nearby');
+  if (!box) return;
+  // While searching, nearby steps aside so results are not buried.
+  if (routeSearchActive()) { box.innerHTML = ''; return; }
+  const cur = state.routeNearby;
+  if (!cur) { box.innerHTML = ''; return; }
+  if (cur.status === 'loading') {
+    box.innerHTML = '<div class="card route-nearby-card">' +
+      '<div class="route-nearby-title">📍 你附近嘅車（500 米內）</div>' +
+      '<p class="hint">偵測緊你嘅位置…</p></div>';
+    return;
+  }
+  if (cur.status === 'error') {
+    box.innerHTML = '<div class="card route-nearby-card">' +
+      '<div class="route-nearby-title">📍 你附近嘅車（500 米內）</div>' +
+      '<p class="hint">偵測唔到位置，附近嘅車暫時顯示唔到。你照樣可以用上面搜尋路線，或者㩒下面再試。</p>' +
+      '<button type="button" class="btn primary route-nearby-more" ' +
+      'data-route-nearby-retry>📍 偵測位置睇附近嘅車</button></div>';
+    return;
+  }
+  const groups = groupNearbyByMode(cur.list, cur.expanded ? 0 : 3);
+  const total = cur.list.length;
+  const shownCount = groups.reduce((n, g) => n + g.items.length, 0);
+  let html = '<div class="card route-nearby-card">' +
+    '<div class="route-nearby-head">' +
+    '<div class="route-nearby-title">📍 你附近嘅車（' + cur.radius +
+    ' 米內）</div>' +
+    '<button type="button" class="btn small route-nearby-refresh" ' +
+    'data-route-nearby-retry>🔄 重新偵測</button></div>' +
+    '<p class="hint">位置只用嚟顯示附近嘅車，唔會儲存。</p>';
+  if (!total) {
+    html += '<p class="hint">呢度附近暫時搵唔到車站，照樣可以用上面搜尋路線。</p>';
+  }
+  groups.forEach(g => {
+    html += '<div class="route-nearby-group">' + MODE_NAMES[g.mode] +
+      ' · ' + g.total + ' 條路線</div>' +
+      g.items.map(item => {
+        const r = item.route;
+        return '<div class="result-card route-big-row" data-open-route="' +
+          r + '" data-board-pos="' + item.pos +
+          '" data-detail-source="routes">' +
+          '<div class="rc-top">' + badgeHtml(r, item.stop) +
+          '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
+          '</div></div>' +
+          '<div class="route-big-sub">' + esc(stopName(item.stop)) +
+          '上車 · 步行約 ' + Math.round(item.dist) + ' 米</div>' +
+          '<div class="eta-row" data-route-nearby-eta="' + r + ':' +
+          item.stop + '">' + etaChipsHtml(null) + '</div></div>';
+      }).join('');
+  });
+  if (total > shownCount || cur.expanded) {
+    html += '<button type="button" class="btn outline route-nearby-more" ' +
+      'data-route-nearby-expand>' +
+      (cur.expanded ? '收起附近路線' : '展開全部附近路線') +
+      '</button>';
+  }
+  html += '</div>';
+  box.innerHTML = html;
 }
 
 /* --- 路線詳情 --- */
@@ -9081,7 +9405,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.90-web.1');
+  lines.push('而家網站版本：v2.91-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -9266,7 +9590,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.90-web.1' +
+    foot.textContent = '米等車網站版 v2.91-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10436,6 +10760,7 @@ function switchTab(tab) {
     updateSettingsSummaries();
   }
   if (tab === 'nearby') { renderCommuteCard(); if (state.centre) renderNearby(true); }
+  if (tab === 'routes') { renderRouteSearch(); ensureRouteNearby(false); }
   if (tab === 'journey' && typeof renderHomeCommon === 'function') renderHomeCommon();
   window.scrollTo(0, 0);
 }
@@ -10828,13 +11153,41 @@ function init() {
     }));
   applyTimeMode();
 
-  // routes
+  // routes (v2.91 big keypad + auto nearby)
   let searchTimer = null;
   $('#route-q').addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(renderRouteSearch, 180);
   });
-  renderRouteSearch();
+  $$('#route-mode-seg button').forEach(b =>
+    b.addEventListener('click', () => setRouteMode(b.dataset.rmode)));
+  $('#tab-routes').addEventListener('click', e => {
+    const key = e.target.closest && e.target.closest('[data-keypad]');
+    if (key) {
+      state.routeCode = keypadPress(state.routeCode, key.dataset.keypad);
+      renderRouteSearch();
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-keypad-toggle]')) {
+      state.routeKeypadOpen = !state.routeKeypadOpen;
+      renderRouteKeypad();
+      return;
+    }
+    if (e.target.closest &&
+        e.target.closest('[data-route-nearby-retry]')) {
+      ensureRouteNearby(true);
+      return;
+    }
+    if (e.target.closest &&
+        e.target.closest('[data-route-nearby-expand]')) {
+      if (state.routeNearby) {
+        state.routeNearby.expanded = !state.routeNearby.expanded;
+        renderRouteNearby();
+        loadRouteNearbyEtas();
+      }
+    }
+  });
+  setRouteMode(state.routeMode);
 
   // v2.0: sort / fare type / lead time / settings / map
   const segWire = (sel, attr, get, set) => {
@@ -10892,7 +11245,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.90-web.1';
+    supportVer.textContent = '米等車網站版 v2.91-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

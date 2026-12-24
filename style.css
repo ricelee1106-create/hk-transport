@@ -617,6 +617,44 @@ html.walk-popup-open,body.walk-popup-open{overflow:hidden}
 .home-common-go{display:flex;flex-direction:column;align-items:flex-start;gap:2px;flex:1 1 40%;min-height:64px;font-size:19px;text-align:left}
 .home-dest-sub{font-size:13px;font-weight:400;opacity:.9}
 
+/* v2.91 查路線 big keypad + auto nearby (older-user big text) */
+.route-mode-seg button{min-height:52px;font-size:18px;font-weight:700}
+.route-code-display{font-size:34px;font-weight:800;letter-spacing:3px;text-align:center;padding:12px 10px;border:2px solid var(--line);border-radius:12px;background:var(--input-bg);color:var(--ink);min-height:68px;line-height:1.25;overflow-wrap:anywhere}
+.route-code-display.empty{color:var(--muted);font-size:22px;letter-spacing:1px;font-weight:700}
+#route-text-mode input{font-size:19px;padding:14px 12px}
+.route-keypad{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom));z-index:20;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 -4px 18px rgba(0,0,0,.14);padding:10px;margin-top:12px}
+.route-keypad.hidden{display:none}
+.keypad-main{display:flex;gap:10px}
+.keypad-digits{flex:1 1 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.keypad-letters{flex:0 0 64px;display:flex;flex-direction:column;gap:8px;max-height:308px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:2px}
+.keypad-btn{min-height:64px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font-size:30px;font-weight:800;cursor:pointer;padding:6px 2px}
+.keypad-btn:active{background:var(--green-soft);transform:scale(.97)}
+.keypad-letter{min-height:56px;border-radius:50%;font-size:24px;flex:none;background:var(--blue-soft);color:var(--blue-dark);border-color:transparent}
+.keypad-letter:active{background:var(--green-soft)}
+.keypad-clear{color:#b91c1c}
+.keypad-back{font-size:26px}
+.keypad-toggle{width:100%;min-height:48px;margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--blue-dark);font-size:16px;font-weight:700;cursor:pointer}
+.route-big-row{padding:16px 14px}
+.route-big-row .badge{min-width:76px;font-size:24px;padding:9px 10px;border-radius:10px}
+.route-big-row .wc-badge{min-width:32px;height:32px;font-size:20px}
+.route-big-dest{font-size:22px;font-weight:800;line-height:1.35;flex:1;min-width:0;overflow-wrap:anywhere}
+.route-big-sub{font-size:16px;color:var(--muted);margin-top:7px;line-height:1.55;overflow-wrap:anywhere}
+.route-big-row .eta-chip{font-size:17px;padding:6px 12px}
+.route-nearby-card{margin-bottom:12px}
+.route-nearby-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.route-nearby-title{font-size:21px;font-weight:800;flex:1;min-width:0}
+.route-nearby-group{font-size:17px;font-weight:800;color:var(--green-dark);margin:14px 2px 8px}
+.route-nearby-refresh{min-height:44px;font-size:15px}
+.route-nearby-more{width:100%;min-height:52px;font-size:17px;font-weight:700;margin-top:4px}
+@media (max-width:380px){
+  .keypad-btn{min-height:58px;font-size:27px}
+  .keypad-letters{flex-basis:58px;max-height:276px}
+  .keypad-letter{min-height:52px;font-size:22px}
+  .route-code-display{font-size:30px}
+  .route-big-dest{font-size:20px}
+  .route-big-row .badge{min-width:68px;font-size:22px}
+}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
