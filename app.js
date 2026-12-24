@@ -5136,7 +5136,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.97';
+const APP_VERSION = '2.98';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5325,6 +5325,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.98', '㩒目的地自動跳落方法：米試用常去地點，㩒落 HOME／工作查到步行直達，但要自己碌落去先睇到下面嘅方法，叫我一㩒就自動跳落去。而家㩒首頁或者收藏頁嘅目的地、㩒「搜尋搭法」、或者㩒常用／最近行程，結果一出就會自動碌去第一個搭法，唔使自己拉；偵測唔到位置嗰陣會碌去提示嗰度講明點做。轉優先／篩選、即時等車時間更新嗰陣唔會亂跳，你睇緊邊度就留喺邊度。手機開咗「減少動態」會即刻跳過去，唔做滑動動畫。順便修好意見收集箱五個類型掣擠埋一行重疊嘅問題，而家分兩欄排列、隻隻字睇得清，優先同篩選掣亦唔再擠埋。多謝米試用完即刻話我知🙏',
+    '点目的地自动跳落方法：米试用常去地点，点落 HOME／工作查到步行直达，但要自己滚下去才看到下面的方法，叫我一点就自动跳下去。现在点首页或者收藏页的目的地、点「搜索路线」、或者点常用／最近行程，结果一出就会自动滚去第一个路线，不用自己拉；侦测不到位置时会滚去提示那里讲明点做。转优先／筛选、实时等车时间更新时不会乱跳，你看紧哪里就留在那里。手机开了「减少动态」会即刻跳过去，不做滑动动画。顺便修好意见收集箱五个类型按钮挤埋一行重叠的问题，现在分两栏排列、个个字看得清，优先和筛选按钮亦不再挤埋。多谢米试用完即刻告诉我🙏',
+    'Tapping a destination jumps straight to the methods: Mai tried his saved places — tapping HOME/work found the walk-direct result, but he had to scroll down himself to see the methods below, and asked for an automatic jump. Now tapping a destination on Home or in Favourites, tapping Search journeys, or tapping a saved/recent journey scrolls to the first method as soon as results render; if locating fails it scrolls to the message explaining what to do. Changing priority/filters and live waiting-time updates never yank the scroll — you stay where you are reading. With Reduce Motion on, it jumps instantly with no sliding animation. Also fixed the five feedback-type buttons overlapping in one squeezed row — they now sit in two clear columns, and priority/filter buttons no longer squeeze either. Thank you for telling me straight after trying it 🙏'],
   ['v2.97', '目的地好近就唔使搭車：米半夜影相話我知，明明自己位置已經喺青山道438號附近，行路唔使 1 分鐘，個 App 仲教佢搭 N122 轉 N241 兜個圈 19 分鐘、行 489 米、俾 $28.1，最後返返去原來位置附近。米講得啱：正常步行 3 分鐘內嘅路程，唔使出車程，只出步行地圖就可以。而家目的地步行約 3 分鐘內（直線約 225 米），只會顯示「🚶 步行直達」同「目的地好近，步行約 X 分鐘就到，唔使搭車」，連本頁步行地圖（可以放大）同 Google 步行導航，唔再出任何車程。步行 3 分鐘以上至約 1 公里，會加「🚶 步行直達」俾你揀（免費，唔使等車），近嘅會排第一；搭車反而行得仲多過直接行過去、或者落車站離目的地仲遠過你起點嗰啲兜圈搭法，會排到最後並標明「⚠️ 步行仲多過直接行過去」，唔會再排頭位呃你上車。步行時間按約每分鐘 75 米估計，實際街道點行睇地圖。多謝米即刻影相話我知🙏',
     '目的地好近就不用乘车：米半夜拍照告诉我，明明自己位置已经在青山道438号附近，走路不用 1 分钟，个 App 还教他搭 N122 转 N241 兜个圈 19 分钟、行 489 米、付 $28.1，最后回回原来位置附近。米讲得对：正常步行 3 分钟内的路程，不用出车程，只出步行地图就可以。现在目的地步行约 3 分钟内（直线约 225 米），只会显示「🚶 步行直达」和「目的地好近，步行约 X 分钟就到，不用乘车」，连本页步行地图（可以放大）和 Google 步行导航，不再出任何车程。步行 3 分钟以上至约 1 公里，会加「🚶 步行直达」给你选（免费，不用等车），近的会排第一；乘车反而行得还多过直接走过去、或者下车站离目的地还远过你起点那些兜圈路线，会排到最后并标明「⚠️ 步行还多过直接走过去」，不会再排头位骗你上车。步行时间按约每分钟 75 米估计，实际街道怎么走看地图。多谢米即刻拍照告诉我🙏',
     'Very close destination? No ride needed: Mai photographed it after midnight — he was already within a minute’s walk of 438 Castle Peak Road, yet the app taught him N122 then N241, a 19-minute loop with 489 m of walking and a $28.1 fare, ending near where he started. Mai is right: within a 3-minute walk there should be no ride options at all, just the walking map. Now, when the destination is about a 3-minute walk or less (about 225 m straight-line), only “🚶 Walk direct” shows, with “Destination is very close — about X min walk, no need to ride”, the in-page walking map (enlargeable) and Google walking directions, and no transit options. Between 3 minutes and about 1 km, a free “🚶 Walk direct” option is added and ranked first when close; ride options that walk more in total than walking straight there, or alight farther from the destination than you started, are demoted to the end and labelled “⚠️ More walking than walking there directly”, never leading the list. Walking time is estimated at about 75 m per minute; the map shows actual streets. Thank you for the instant photo 🙏'],
@@ -5490,7 +5493,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6635,7 +6638,7 @@ function renderSavedBox() {
     state.jFrom = j.from; state.jTo = j.to;
     $('#j-from').value = j.from.name;
     $('#j-to').value = j.to.name;
-    renderJourney();
+    renderJourney({ scroll: true });
   };
   box.querySelectorAll('[data-fav-journey]').forEach(b =>
     b.addEventListener('click', () =>
@@ -6792,7 +6795,7 @@ async function goToDestination(dest) {
     state.jFrom = { name: '我嘅位置', lat: res.lat, lng: res.lng };
     $('#j-from').value = '我嘅位置';
     $('#j-from-suggest').classList.add('hidden');
-    renderJourney();
+    renderJourney({ scroll: true });
     return;
   }
   const fallback = (state.centre && state.centre.kind !== 'gps'
@@ -6806,7 +6809,7 @@ async function goToDestination(dest) {
     state.jFrom = fallback;
     $('#j-from').value = fallback.name;
     $('#j-from-suggest').classList.add('hidden');
-    await renderJourney();
+    await renderJourney({ scroll: true });
     $('#j-status').textContent =
       '偵測唔到位置，用返你之前揀嘅位置做起點去「' +
       dest.label + '」。想用而家位置，可以再㩒多次目的地。';
@@ -6818,6 +6821,7 @@ async function goToDestination(dest) {
     (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
     '目的地已填好「' + dest.label +
     '」，入埋起點再㩒「搜尋搭法」就得。';
+  scrollJourneyStatus();
   $('#j-from').focus();
 }
 function renderFavDestinations() {
@@ -7005,7 +7009,7 @@ function renderFavJourneys() {
       state.jFrom = j.from; state.jTo = j.to;
       $('#j-from').value = j.from.name;
       $('#j-to').value = j.to.name;
-      renderJourney();
+      renderJourney({ scroll: true });
     }));
   box.querySelectorAll('[data-del-fav-journey]').forEach(b =>
     b.addEventListener('click', () => {
@@ -7088,6 +7092,7 @@ async function planJourneyToPlace(place) {
       $('#j-status').textContent =
         (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
         '目的地已填好「' + place.name + '」，入埋起點再㩒「搜尋搭法」就得。';
+      scrollJourneyStatus();
       $('#j-from').focus();
       return;
     }
@@ -7095,7 +7100,7 @@ async function planJourneyToPlace(place) {
   state.jFrom = { name: '我嘅位置', lat: fix.lat, lng: fix.lng };
   $('#j-from').value = '我嘅位置';
   $('#j-from-suggest').classList.add('hidden');
-  renderJourney();
+  renderJourney({ scroll: true });
 }
 
 /* --- v2.9: Google-style instant journey in 附近 ---
@@ -8142,7 +8147,37 @@ function notifySearchSuccess() {
   try { window.dispatchEvent(new CustomEvent('hk:search-success')); }
   catch (e) {}
 }
-async function renderJourney() {
+/* v2.98: 米試用常去地點，㩒落目的地想自動跳落下面方法。
+   Explicit searches (destination tap / 搜尋搭法 / saved journey)
+   scroll to the results once rendered; filter, priority, mode-pref
+   and live-ETA re-renders never yank the scroll. */
+function scrollToJourneyResults() {
+  const box = $('#j-results');
+  if (!box || !box.scrollIntoView) return;
+  const reduced = typeof window !== 'undefined' && window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bar = $('#appbar');
+  if (bar && bar.offsetHeight)
+    box.style.scrollMarginTop = (bar.offsetHeight + 8) + 'px';
+  const go = () => box.scrollIntoView(
+    { behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  if (typeof requestAnimationFrame === 'function')
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  else setTimeout(go, 0);
+}
+function scrollJourneyStatus() {
+  const el = $('#j-status');
+  if (!el || !el.scrollIntoView) return;
+  const reduced = typeof window !== 'undefined' && window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const bar = $('#appbar');
+  if (bar && bar.offsetHeight)
+    el.style.scrollMarginTop = (bar.offsetHeight + 8) + 'px';
+  el.scrollIntoView(
+    { behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+}
+async function renderJourney(opts) {
+  const wantScroll = !!(opts && opts.scroll);
   await ensureJourneyDatasets();
   const status = $('#j-status'), box = $('#j-results');
   status.textContent = '搵緊地點…';
@@ -8160,7 +8195,7 @@ async function renderJourney() {
   if (fromRes.choices) {
     status.textContent = '起點「' + fromRes.query + '」有幾個相似地點，請㩒一個：';
     renderSuggestBox($('#j-from'), $('#j-from-suggest'), fromRes.choices, h => {
-      state.jFrom = h; renderJourney();
+      state.jFrom = h; renderJourney({ scroll: wantScroll });
     });
     $('#j-from').scrollIntoView({ block: 'center' });
     return;
@@ -8169,15 +8204,16 @@ async function renderJourney() {
     if (fromRes.place) state.jFrom = fromRes.place;
     status.textContent = '目的地「' + toRes.query + '」有幾個相似地點，請㩒一個：';
     renderSuggestBox($('#j-to'), $('#j-to-suggest'), toRes.choices, h => {
-      state.jTo = h; renderJourney();
+      state.jTo = h; renderJourney({ scroll: wantScroll });
     });
     $('#j-to').scrollIntoView({ block: 'center' });
     return;
   }
-  if (!fromRes.place) { status.textContent = notFoundText(fromRes, '起點'); return; }
+  if (!fromRes.place) { status.textContent = notFoundText(fromRes, '起點'); if (wantScroll) scrollJourneyStatus(); return; }
   if (!toRes.place) {
     state.jFrom = fromRes.place;
     status.textContent = notFoundText(toRes, '目的地');
+    if (wantScroll) scrollJourneyStatus();
     return;
   }
   const from = fromRes.place, to = toRes.place;
@@ -8190,6 +8226,7 @@ async function renderJourney() {
   const timed = journeyTimedOpts();
   if (state.jTimeMode !== 'now' && !timed) {
     status.textContent = '請揀日期同時間（今日起計 7 日內）。';
+    if (wantScroll) scrollJourneyStatus();
     return;
   }
   renderFestivalStrip(timed ? timed.atMs : Date.now());
@@ -8207,6 +8244,7 @@ async function renderJourney() {
       '或者用 Google 地圖睇。<br><br>' +
       '<button class="btn primary" id="j-gmaps">用 Google 地圖睇路線</button></div>';
     $('#j-gmaps').addEventListener('click', () => openUrl(mapsTransitUrl(from, to)));
+    if (wantScroll) scrollToJourneyResults();
     return;
   }
   if (timed) {
@@ -8232,6 +8270,7 @@ async function renderJourney() {
   renderSavedBox();
   renderJourneyResults();
   notifySearchSuccess();
+  if (wantScroll) scrollToJourneyResults();
 }
 
 function fareLineHtml(option) {
@@ -10149,7 +10188,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.97-web.1' +
+    foot.textContent = '米等車網站版 v2.98-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -11720,12 +11759,13 @@ async function init() {
     $('#j-from').value = b; $('#j-to').value = a;
     const tmp = state.jFrom; state.jFrom = state.jTo; state.jTo = tmp;
   });
-  $('#btn-j-search').addEventListener('click', renderJourney);
+  $('#btn-j-search').addEventListener('click',
+    () => renderJourney({ scroll: true }));
   $('#j-from').addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
       $('#j-from-suggest').classList.add('hidden');
-      if ($('#j-to').value.trim()) renderJourney();
+      if ($('#j-to').value.trim()) renderJourney({ scroll: true });
       else $('#j-to').focus();
     }
   });
@@ -11733,7 +11773,7 @@ async function init() {
     if (e.key === 'Enter') {
       e.preventDefault();
       $('#j-to-suggest').classList.add('hidden');
-      renderJourney();
+      renderJourney({ scroll: true });
     }
   });
   // departure-time picker: default +1 hour (rounded to 5 min), next 7 days
@@ -11870,7 +11910,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.97-web.1';
+    supportVer.textContent = '米等車網站版 v2.98-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
