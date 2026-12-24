@@ -4130,6 +4130,18 @@ const I18N_PHRASES_V287 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V287);
 
+/* v2.89 friend feedback: walking map popup + labels on every leg */
+const I18N_PHRASES_V289 = [
+['🔍 放大','🔍 放大','🔍 Enlarge'],
+['✕ 關閉','✕ 关闭','✕ Close'],
+['上車站：','上车站：','Boarding stop: '],
+['落車站：','下车站：','Alighting stop: '],
+['轉車站：','转车站：','Transfer stop: '],
+['終點：','终点：','Destination: '],
+['步行地圖','步行地图','Walking map'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V289);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -4702,7 +4714,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.88';
+const APP_VERSION = '2.89';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4753,19 +4765,43 @@ function googleWalkUrl(from, to) {
     '&destination=' + to.lat + ',' + to.lng + '&travelmode=walking';
 }
 const stopCoord = stopIdx => ({ lat: stopLat(stopIdx), lng: stopLng(stopIdx) });
-function walkNavHtml(from, to, distM) {
+/* v2.89: friend feedback — the in-page walking map was too small
+   and the final alighting walk often had no map at all. Root
+   cause: walkNavHtml returned '' under 30 m, and the alighting
+   stop is frequently within 30 m of the destination, so the last
+   leg silently lost its map (and Google button). Map button now
+   shows from 10 m on every walking leg (initial, transfer and
+   final); under 10 m the step text alone is clearer than a map.
+   The Google walking button keeps its 30 m rule inline. Labels
+   name both ends (起點/上車站/落車站/轉車站/終點) with the
+   distance, on the inline map and in the enlarge popup. */
+const WALK_MAP_MIN_M = 10;
+function walkNavHtml(from, to, distM, labels) {
   if (!from || !to || from.lat == null || to.lat == null ||
-      distM == null || distM < 30) return '';
-  /* v2.84: friend said walking always redirects to Google Maps.
-     Offer an in-page Lands Department map of the walking leg first
-     (dashed straight-line approximation, labelled); Google walking
-     directions stay as the turn-by-turn option. */
+      distM == null || distM < WALK_MAP_MIN_M) return '';
+  labels = labels || {};
+  const fromLabel = labels.from || '起點';
+  const toLabel = labels.to || '終點';
+  const dist = Math.round(distM);
   const coords = from.lat + ',' + from.lng + ',' + to.lat + ',' + to.lng;
+  const data = 'data-walk-map="' + coords + '" data-walk-from="' +
+    escHtml(fromLabel) + '" data-walk-to="' + escHtml(toLabel) +
+    '" data-walk-dist="' + dist + '"';
   return ' <button type="button" class="map-link walk-map-btn" ' +
-    'data-walk-map="' + coords + '">🗺 本頁地圖睇步行段</button>' +
-    ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
-    '">🧭 Google 步行導航 ›</a>' +
-    '<span class="walk-map-wrap hidden"><span class="walk-map"></span>' +
+    data + '>🗺 本頁地圖睇步行段</button>' +
+    (distM >= 30
+      ? ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
+        '">🧭 Google 步行導航 ›</a>'
+      : '') +
+    '<span class="walk-map-wrap hidden">' +
+    '<span class="walk-map-labels"><b>🟢 ' + escHtml(fromLabel) +
+    '</b> → <b>🟠 ' + escHtml(toLabel) + '</b> · 步行約 ' + dist +
+    ' 米</span>' +
+    '<span class="walk-map"></span>' +
+    '<button type="button" class="btn small walk-popup-btn" ' +
+    'data-walk-popup="' + coords + '" data-walk-from="' +
+    escHtml(fromLabel) + '" data-walk-to="' + escHtml(toLabel) +
+    '" data-walk-dist="' + dist + '">🔍 放大</button>' +
     '<span class="hint walk-map-note">' +
     '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
     '</span></span>';
@@ -4866,6 +4902,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.89', '步行地圖放大＋落車都有地圖：朋友話步行地圖太細、最好可以放大，又問落車之後點解冇地圖去終點。而家每段步行（去上車、轉車、落車去終點）都有「🗺 本頁地圖睇步行段」，㩒地圖或者「🔍 放大」會彈出接近全屏嘅大視窗，可以雙指放大、拖嚟睇，右上角大粒「✕ 關閉」返去原本步驟。地圖兩端加咗大字標籤同距離（起點／上車站／落車站／終點），老人家都睇得清。之前落車站離終點近過 30 米，成個地圖掣會唔出，而家 10 米以上就有地圖；虛線仍然係直線近似，實際街道點行睇 Google 步行導航。多謝朋友意見🙏',
+    '步行地图放大＋下车都有地图：朋友说步行地图太小、最好可以放大，又问下车之后为什么没有地图去终点。现在每段步行（去上车、转车、下车去终点）都有「🗺 本页地图看步行段」，点击地图或者「🔍 放大」会弹出接近全屏的大视窗，可以双指放大、拖来看，右上角大粒「✕ 关闭」回去原本步骤。地图两端加了大字标签和距离（起点／上车站／下车站／终点），老人家都看得清。之前下车站离终点近过 30 米，整个地图按钮会不出，现在 10 米以上就有地图；虚线仍然是直线近似，实际街道怎么走看 Google 步行导航。多谢朋友意见🙏',
+    'Bigger walking map, and a map after alighting too: a friend said the walking map was too small and asked why there was no map from the alighting stop to the destination. Every walking leg (to boarding, transfer, and alighting to destination) now has the in-page walking map; tapping the map or “🔍 Enlarge” opens a near-fullscreen popup you can pinch-zoom and drag, with a big “✕ Close” back to the same step. Both ends carry large labels with the distance (start / boarding / alighting / destination). Previously, when the alighting stop was under 30 m from the destination the whole map button vanished; it now shows from 10 m. The dotted line is still a straight-line approximation — Google walking directions remain for actual streets. Thank you for the feedback 🙏'],
   ['v2.88', '聖誕帽搬去標題隔離：米睇完 v2.87 截圖話聖誕帽加喺圓形 logo 上面怪怪哋，遮住草帽同巴士，叫我放喺「米等車」標題隔離就好。而家頂帽斜戴喺標題右邊，唔遮標題字、副題同版本行；落雪、聖誕祝福同紅綠金主題照舊，12 月 24 至 26 日出現、27 日自動消失。聖誕快樂，夜歸平安🎅',
     '圣诞帽搬去标题隔壁：米看完 v2.87 截图说圣诞帽加在圆形 logo 上面怪怪的，遮住草帽和巴士，叫我放在「米等车」标题隔壁就好。现在帽子斜戴在标题右边，不遮标题字、副题和版本行；落雪、圣诞祝福和红绿金主题照旧，12 月 24 至 26 日出现、27 日自动消失。圣诞快乐，夜归平安🎅',
     'Santa hat moved beside the title: Mai saw the v2.87 screenshot and said the hat over the round logo looked odd, covering the straw hat and bus — better beside the “Mai Dang Che” title. The hat now sits tilted at the right of the title, clear of the title text, subtitle and version line. Snow, the Christmas greeting and the red/green/gold theme are unchanged, showing 24–26 December and switching off on the 27th. Merry Christmas, and get home safe 🎅'],
@@ -5004,7 +5043,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5042,7 +5081,7 @@ if (typeof module !== 'undefined' && module.exports) {
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
     LANDMARKS, landmarkHits, DISTRICT_EN, alightPrevStopNames,
-    walkNavHtml,
+    walkNavHtml, WALK_MAP_MIN_M,
     parseTdGmb, parseHolidays1823,
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
@@ -5537,7 +5576,47 @@ function renderModeChips() {
       MODE_SHORT[m] + '</button>').join('');
   });
 }
+/* v2.89: tap (not drag) on the inline walking map opens the
+   enlarge popup; remember where the finger went down so panning
+   the small map does not pop it open on release. */
+let walkMapTapAt = null;
+document.addEventListener('pointerdown', e => {
+  walkMapTapAt = (e.target.closest && e.target.closest('.walk-map') &&
+    !e.target.closest('.leaflet-control'))
+    ? { x: e.clientX, y: e.clientY } : null;
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeWalkPopup();
+});
 document.addEventListener('click', e => {
+  const popupClose = e.target.closest &&
+    e.target.closest('[data-walk-popup-close]');
+  if (popupClose || (e.target.classList &&
+      e.target.classList.contains('walk-popup'))) {
+    e.preventDefault(); e.stopPropagation();
+    closeWalkPopup();
+    return;
+  }
+  const popupBtn = e.target.closest &&
+    e.target.closest('[data-walk-popup]');
+  if (popupBtn) {
+    e.preventDefault(); e.stopPropagation();
+    openWalkPopup(popupBtn);
+    return;
+  }
+  const inlineMap = e.target.closest && e.target.closest('.walk-map');
+  if (inlineMap && walkMapTapAt &&
+      Math.hypot(e.clientX - walkMapTapAt.x,
+        e.clientY - walkMapTapAt.y) < 10 &&
+      !(e.target.closest && e.target.closest('.leaflet-control'))) {
+    const step = inlineMap.closest('.j-step-body') ||
+      inlineMap.parentElement.parentElement;
+    const src = step && step.querySelector('[data-walk-popup]');
+    if (src) { e.preventDefault(); e.stopPropagation(); openWalkPopup(src); }
+    walkMapTapAt = null;
+    return;
+  }
+  walkMapTapAt = null;
   const walkMapBtn = e.target.closest &&
     e.target.closest('[data-walk-map]');
   if (walkMapBtn) {
@@ -6539,21 +6618,111 @@ function toggleWalkMap(btn) {
         color: '#047857', weight: 4, dashArray: '2 7', lineCap: 'round'
       }).addTo(map);
       L.circleMarker([a, b], {
-        radius: 8, color: '#065f46', weight: 3,
+        radius: 9, color: '#065f46', weight: 3,
         fillColor: '#a7f3d0', fillOpacity: 1
-      }).addTo(map);
+      }).addTo(map).bindTooltip(esc(btn.dataset.walkFrom || '起點'),
+        { permanent: true, direction: 'top', className: 'walk-tip' });
       L.circleMarker([c, d], {
-        radius: 8, color: '#b45309', weight: 3,
+        radius: 9, color: '#b45309', weight: 3,
         fillColor: '#fde68a', fillOpacity: 1
-      }).addTo(map);
+      }).addTo(map).bindTooltip(esc(btn.dataset.walkTo || '終點'),
+        { permanent: true, direction: 'top', className: 'walk-tip' });
       el._walkMap = map;
     }
     el._walkMap.invalidateSize();
-    el._walkMap.fitBounds([[a, b], [c, d]], { padding: [30, 30] });
+    el._walkMap.fitBounds([[a, b], [c, d]],
+      { padding: [36, 36], maxZoom: 18 });
   };
   if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
     ensureLeaflet().then(draw);
   else setTimeout(draw, 30);
+}
+/* v2.89: near-fullscreen walking-map popup (friend: 地圖太細，
+   不如彈 pop up 視窗). Pinch-zoom + drag, big close button,
+   large end labels + distance, Google walking link retained.
+   Overlay sits above snow/theme decoration and the tab bar;
+   background scroll locked; closing restores scroll + focus so
+   the rider lands back on the same journey step. */
+let walkPopupState = null;
+function closeWalkPopup() {
+  if (!walkPopupState) return;
+  const st = walkPopupState;
+  walkPopupState = null;
+  if (st.map) st.map.remove();
+  st.overlay.remove();
+  document.documentElement.classList.remove('walk-popup-open');
+  document.body.classList.remove('walk-popup-open');
+  window.scrollTo(0, st.scrollY);
+  if (st.opener && st.opener.focus) st.opener.focus();
+}
+function openWalkPopup(src) {
+  closeWalkPopup();
+  const [a, b, c, d] = src.dataset.walkPopup.split(',').map(Number);
+  const fromLabel = src.dataset.walkFrom || '起點';
+  const toLabel = src.dataset.walkTo || '終點';
+  const dist = src.dataset.walkDist || '';
+  const overlay = document.createElement('div');
+  overlay.className = 'walk-popup';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', '步行地圖');
+  overlay.innerHTML =
+    '<div class="walk-popup-card">' +
+    '<div class="walk-popup-head"><div class="walk-popup-title">' +
+    '<b>🟢 ' + esc(fromLabel) + '</b> → <b>🟠 ' + esc(toLabel) +
+    '</b>' + (dist ? '<span class="walk-popup-dist">步行約 ' +
+      esc(dist) + ' 米</span>' : '') + '</div>' +
+    '<button type="button" class="walk-popup-close" ' +
+    'data-walk-popup-close="1" aria-label="關閉">✕ 關閉</button></div>' +
+    '<div class="walk-popup-map"></div>' +
+    '<div class="walk-popup-foot">' +
+    '<span class="hint walk-map-note">' +
+    '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
+    '</span>' +
+    '<a class="btn small walk-popup-google" href="#" data-walk-nav="' +
+    a + ',' + b + ',' + c + ',' + d + '">🧭 Google 步行導航 ›</a>' +
+    '</div></div>';
+  document.body.appendChild(overlay);
+  document.documentElement.classList.add('walk-popup-open');
+  document.body.classList.add('walk-popup-open');
+  walkPopupState = { overlay, map: null, opener: src,
+    scrollY: window.scrollY || 0 };
+  const el = overlay.querySelector('.walk-popup-map');
+  const draw = () => {
+    if (!walkPopupState || walkPopupState.overlay !== overlay) return;
+    if (typeof L === 'undefined') return;
+    const map = L.map(el, { zoomControl: true, scrollWheelZoom: true });
+    L.tileLayer(MAP_TILES.base, {
+      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+    }).addTo(map);
+    L.tileLayer(MAP_TILES.label, {
+      minZoom: 10, maxZoom: 20, attribution: ''
+    }).addTo(map);
+    L.polyline([[a, b], [c, d]], {
+      color: '#047857', weight: 5, dashArray: '2 8', lineCap: 'round'
+    }).addTo(map);
+    L.circleMarker([a, b], {
+      radius: 11, color: '#065f46', weight: 3,
+      fillColor: '#a7f3d0', fillOpacity: 1
+    }).addTo(map).bindTooltip(esc(fromLabel),
+      { permanent: true, direction: 'top', className: 'walk-tip' });
+    L.circleMarker([c, d], {
+      radius: 11, color: '#b45309', weight: 3,
+      fillColor: '#fde68a', fillOpacity: 1
+    }).addTo(map).bindTooltip(esc(toLabel),
+      { permanent: true, direction: 'top', className: 'walk-tip' });
+    walkPopupState.map = map;
+    setTimeout(() => {
+      map.invalidateSize();
+      map.fitBounds([[a, b], [c, d]],
+        { padding: [48, 48], maxZoom: 18 });
+    }, 30);
+  };
+  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
+    ensureLeaflet().then(draw);
+  else setTimeout(draw, 30);
+  const closeBtn = overlay.querySelector('.walk-popup-close');
+  if (closeBtn) closeBtn.focus();
 }
 /* Wire chips + map toggle + card selection for one panel.
    getSel/setSel own the selected index; cardAttr marks result cards. */
@@ -7084,13 +7253,17 @@ function journeyStepsHtml(o, from, to, timed) {
   steps.push({ label: '🚶 步行', body:
     nw('步行約 ' + Math.round(o.walk1) + ' 米') + '去 ' +
     esc(stopName(o.legs[0].boardStop)) + ' 上車' +
-    walkNavHtml(from, stopCoord(o.legs[0].boardStop), o.walk1) });
+    walkNavHtml(from, stopCoord(o.legs[0].boardStop), o.walk1,
+      { from: '起點：' + (from.name || '你嘅位置'),
+        to: '上車站：' + stopName(o.legs[0].boardStop) }) });
   o.legs.forEach((leg, li) => {
     if (li > 0) steps.push({ label: '🔁 轉車', body:
       nw('落車步行約 ' + Math.round(transferWalkAt(o, li - 1)) + ' 米') + '去 ' +
       esc(stopName(leg.boardStop)) + ' 轉車' +
       walkNavHtml(stopCoord(o.legs[li - 1].alightStop),
-        stopCoord(leg.boardStop), transferWalkAt(o, li - 1)) });
+        stopCoord(leg.boardStop), transferWalkAt(o, li - 1),
+        { from: '落車站：' + stopName(o.legs[li - 1].alightStop),
+          to: '轉車站：' + stopName(leg.boardStop) }) });
     steps.push({
       label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
       body: legBodyHtml(leg, li === 0, timed,
@@ -7100,7 +7273,10 @@ function journeyStepsHtml(o, from, to, timed) {
     nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' +
     esc(to.name) +
     walkNavHtml(stopCoord(o.legs[o.legs.length - 1].alightStop),
-      to, o.walk2) });
+      to, o.walk2,
+      { from: '落車站：' +
+          stopName(o.legs[o.legs.length - 1].alightStop),
+        to: '終點：' + (to.name || '目的地') }) });
   return '<div class="j-steps">' + steps.map((st, i) =>
     '<div class="j-step"><div class="j-step-num" aria-hidden="true">' +
     (i + 1) + '</div><div class="j-step-body">' +
@@ -8520,7 +8696,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.88-web.1');
+  lines.push('而家網站版本：v2.89-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8705,7 +8881,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.88-web.1' +
+    foot.textContent = '米等車網站版 v2.89-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10310,7 +10486,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.88-web.1';
+    supportVer.textContent = '米等車網站版 v2.89-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
