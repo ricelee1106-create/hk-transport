@@ -3022,6 +3022,19 @@ function buildDatasetFromSources(src) {
       idxs, line + '/' + (direction.endsWith('UT') ? 'UP' : 'DOWN'),
       '港鐵' + lineName]);
   });
+  // v2.94: website cannot fetch MTR/GMB official sources (no CORS);
+  // keep those modes from the bundled dataset, honestly labelled.
+  (src.keepModes || []).forEach(mode => {
+    ((src.bundled && src.bundled.routes) || [])
+      .filter(r => r[0] === mode).forEach(r => {
+        const idxs = r[4].map(i => {
+          const b = src.bundled.stops[i];
+          return b ? addStop(b[0], b[1], b[2], b[3], b[4]) : null;
+        });
+        if (idxs.length >= 2 && idxs.every(i => i != null))
+          routes.push([r[0], r[1], r[2], r[3], idxs, r[5], r[6]]);
+      });
+  });
   return { date: src.date, stops, routes };
 }
 /* Carry frequency/fare arrays across a dataset rebuild by route identity. */
@@ -3751,7 +3764,16 @@ const I18N_PHRASES = [
 ['請入目的地地點，例：尖沙咀、宏利廣場、旺角站。','请输入目的地地点，例：尖沙咀、宏利广场、旺角站。','Enter a destination, e.g. Tsim Sha Tsui, Manulife Plaza, Mong Kok Station.'],
 ['請入','请输入','Enter '],
 ['請揀日期同時間（今日起計 7 日內）。','请选择日期和时间（今日起计 7 日内）。','Pick a date and time (within 7 days).'],
-['資料更新只喺 Android app 入面用到。','资料更新只在 Android app 里面用到。','Data update is only available in the Android app.'],
+['⏳ 檢查同更新緊資料…','⏳ 检查和更新资料中…','⏳ Checking and updating data…'],
+['✅ 資料已更新到 ','✅ 资料已更新到 ','✅ Data updated to '],
+['⚠️ 更新失敗：','⚠️ 更新失败：','⚠️ Update failed: '],
+['，舊資料保留，稍後再㩒一次。','，旧资料保留，稍后再按一次。','. Old data kept — tap again later.'],
+['港鐵／綠色小巴官方源瀏覽器攞唔到，保留內置版；九巴／城巴已更新。','港铁／绿色小巴官方源浏览器拿不到，保留内置版；九巴／城巴已更新。','MTR/green-minibus sources cannot be fetched by browsers, so those stay built-in; KMB/Citybus updated.'],
+['瀏覽器儲存唔到新資料（可能儲存空間不足或者私密模式），舊資料保留。','浏览器存不到新资料（可能储存空间不足或私密模式），旧资料保留。','The browser could not store the new data (storage full or private mode); old data kept.'],
+['已還原內置資料，重新載入緊…','已还原内置资料，重新载入中…','Built-in data restored; reloading…'],
+['而家網站版本：','现在网站版本：','Website version: '],
+['注意：「檢查同更新資料」會下載九巴／城巴最新路線資料（港鐵／綠色小巴保留內置版），同時網站新版會自動更新。','注意：「检查和更新资料」会下载九巴／城巴最新路线资料（港铁／绿色小巴保留内置版），同时网站新版会自动更新。','Note: “Check & update data” downloads the latest KMB/Citybus route data (MTR/green minibus stay built-in); new website versions update automatically.'],
+['（九巴／城巴已更新，港鐵／綠色小巴內置版）','（九巴／城巴已更新，港铁／绿色小巴内置版）',' (KMB/Citybus updated; MTR/green minibus built-in)'],
 ['起點「','起点「','Origin “'],
 ['起點已設做你嘅位置。','起点已设做你的位置。','Origin set to your location.'],
 ['路線按車站位置直線連接（近似）；地圖：地政總署。㩒上面時間或者卡片可以轉搭法，地圖會跟住轉。','路线按车站位置直线连接（近似）；地图：地政总署。点击上面时间或卡片可以转路线，地图会跟着转。','Route drawn straight between stops (approximate); map: Lands Department. Tap a time/card to switch option.'],
@@ -4954,7 +4976,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.93';
+const APP_VERSION = '2.94';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5142,6 +5164,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.94', '網站都有「檢查同更新資料」：米發現網站版路線資料停喺 12 月 21 日，App 㩒過更新就去到 12 月 24 日，兩邊唔一致。原因係網站版之前冇更新資料掣，只靠新版本帶新資料。而家網站「設定」都有「檢查同更新資料」：㩒一下即刻向官方公開數據下載九巴／城巴最新路線車站，驗證合格先換，結果即刻顯示喺掣下面，頁頂「路線資料」日期同「上次成功更新」時間會跟住變，重新整理都保留（存喺瀏覽器入面）。瀏覽器攞唔到港鐵同綠色小巴官方源（對方唔俾跨網站下載），嗰兩部分保留內置版並會寫明，唔會扮全更新；更新失敗會保留舊資料講明原因。網站亦會每日自動檢查一次官方資料有冇變，有新資料先提示你㩒更新，唔會靜靜雞下載大檔案。App 版照舊全模式更新。',
+    '网站都有「检查和更新资料」：米发现网站版路线资料停在 12 月 21 日，App 按过更新就去到 12 月 24 日，两边不一致。原因是网站版之前没有更新资料按钮，只靠新版本带新资料。现在网站「设置」都有「检查和更新资料」：点一下即刻向官方公开数据下载九巴／城巴最新路线车站，验证合格才换，结果即刻显示在按钮下面，页顶「路线资料」日期和「上次成功更新」时间会跟着变，重新整理都保留（存在浏览器里面）。浏览器拿不到港铁和绿色小巴官方源（对方不让跨网站下载），那两部分保留内置版并会写明，不会扮全更新；更新失败会保留旧资料讲明原因。网站亦会每日自动检查一次官方资料有没有变，有新资料才提示你按更新，不会静静鸡下载大档案。App 版照旧全模式更新。',
+    'The website now has “Check & update data” too: Mai noticed the website route data was stuck at 21 Dec while the app, after a data update, showed 24 Dec. The website simply had no data-update button and only got new data with new releases. Settings on the website now has the same button: one tap downloads the latest KMB/Citybus routes and stops from official open data, validates before swapping, reports the result right under the button, and the header route-data date plus “last successful update” time follow — kept across reloads in browser storage. Browsers cannot fetch the MTR and green-minibus official sources (they do not allow cross-site downloads), so those parts stay on the built-in edition and say so plainly rather than pretending to be fully updated; failures keep the old data and explain why. The website also checks once a day whether official data changed and only prompts then — it never silently downloads the big files. The app still updates every mode.'],
   ['v2.93', '版面唔再左右移：米夜晚用網站版影相話我知，收藏頁畫面會移左移右、一次過顯示唔晒，右邊俾切走，「刪除」掣仲擠到直排。原因係目的地大掣入面地址太長，成行俾撐闊過畫面。而家目的地名同地址會自己縮同省略，改／刪除掣固定大細唔再直排；其他頁（去邊度、附近、查路線鍵盤、設定、行程結果、路線詳情）亦逐頁檢查過窄屏，成版唔會再左右移，唔使拉嚟拉去先睇晒。多謝米即刻影相話我知🙏',
     '版面不再左右移：米夜晚用网站版拍照告诉我，收藏页画面会移左移右、一次过显示不完，右边被切走，「删除」按钮还挤到直排。原因是目的地大按钮里面地址太长，整行被撑宽过画面。现在目的地名和地址会自己缩和省略，改／删除按钮固定大小不再直排；其他页（去哪里、附近、查路线键盘、设置、行程结果、路线详情）亦逐页检查过窄屏，整版不会再左右移，不用拉来拉去才看完。多谢米即刻拍照告诉我🙏',
     'No more sideways shifting: Mai photographed the website at night — the Favourites page was wider than the screen, shifting left and right with the right side cut off and the Delete button squeezed vertical. The long address inside the destination button was stretching the whole row past the viewport. Destination names and addresses now shrink and ellipsis properly, Edit/Delete keep a fixed size, and every other tab (Journey, Nearby, Routes keypad, Settings, journey results, route detail) was checked at narrow widths, so nothing shifts sideways any more. Thank you for the instant photo 🙏'],
@@ -5295,7 +5320,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -9397,9 +9422,66 @@ function renderDisruptionStrip() {
 }
 
 /* --- 資料自動更新：載入已更新數據／狀態／還原 --- */
+/* v2.94: website data-update parity. Updated datasets persist in
+   IndexedDB (dataset ~1.5MB, too big for localStorage quota on some
+   browsers); loaded once at startup into this cache. */
+let _webDatasets = null, _webDatasetsPromise = null;
+function webIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('no idb')); return; }
+    const req = indexedDB.open('mai-dang-che', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('datasets');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function webDatasetOp(mode, fn) {
+  const db = await webIdb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('datasets', mode);
+    const req = fn(tx.objectStore('datasets'));
+    tx.oncomplete = () => resolve(req && req.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('idb abort'));
+  });
+}
+function loadWebDatasets() {
+  if (_webDatasets) return Promise.resolve(_webDatasets);
+  if (_webDatasetsPromise) return _webDatasetsPromise;
+  _webDatasetsPromise = (async () => {
+    const out = {};
+    try {
+      for (const k of ['dataset', 'freq', 'fares']) {
+        const v = await webDatasetOp('readonly', st => st.get(k));
+        if (v) out[k === 'dataset' ? 'data' : k] = v;
+      }
+    } catch (e) { /* built-in data still works */ }
+    _webDatasets = out;
+    return out;
+  })();
+  return _webDatasetsPromise;
+}
+async function webDatasetWrite(key, obj) {
+  await webDatasetOp('readwrite', st => st.put(obj, key));
+  if (!_webDatasets) _webDatasets = {};
+  _webDatasets[key === 'dataset' ? 'data' : key] = obj;
+}
+async function webDatasetClear() {
+  await webDatasetOp('readwrite', st => st.clear());
+  _webDatasets = {};
+}
 function loadUpdatedDatasets() {
   const out = {};
-  if (!bridge || !bridge.fileRead) return out;
+  if (!bridge || !bridge.fileRead) {
+    const c = _webDatasets || {};
+    if (c.data && validateDataset(c.data, window.DATA).ok) {
+      out.data = c.data;
+      if (c.freq && validateFreq(c.freq, c.data.routes.length).ok)
+        out.freq = c.freq;
+      if (c.fares && Array.isArray(c.fares.routes)) out.fares = c.fares;
+    }
+    return out;
+  }
   try {
     const raw = bridge.fileRead('dataset.json');
     if (raw) {
@@ -9428,8 +9510,12 @@ function dataStatusText() {
   const lines = [];
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
-      ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.93-web.1');
+      ? (meta.partial
+          ? '（九巴／城巴已更新，港鐵／綠色小巴內置版）' : '（已更新版）')
+      : '（內置版）'));
+  lines.push(bridge
+    ? '而家 App 版本：v' + currentAppVersion()
+    : '而家網站版本：v' + currentAppVersion());
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -9439,7 +9525,9 @@ function dataStatusText() {
   lines.push('公眾假期清單：跟網站版本更新');
   lines.push('綠色小巴路線：運輸署雙週版（可能比營辦商遲一至三星期）；' +
     '班次頻率按路線對應保留，新路線用一般估計並會標明');
-  lines.push('注意：「檢查同更新資料」更新路線資料，同時檢查 App 新版；有新版會出提示，㩒一下喺 App 入面下載安裝，版面就同網站一樣。');
+  lines.push(bridge
+    ? '注意：「檢查同更新資料」更新路線資料，同時檢查 App 新版；有新版會出提示，㩒一下喺 App 入面下載安裝，版面就同網站一樣。'
+    : '注意：「檢查同更新資料」會下載九巴／城巴最新路線資料（港鐵／綠色小巴保留內置版），同時網站新版會自動更新。');
   if (meta && meta.updatedAt)
     lines.push('上次成功更新：' +
       new Date(meta.updatedAt).toLocaleString('zh-HK', { hour12: false }));
@@ -9614,28 +9702,41 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.93-web.1' +
+    foot.textContent = '米等車網站版 v2.94-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
       ((FARE_DATA && FARE_DATA.date) || '暫缺') +
       ' 版 · 即時班次、天氣、路面交通同服務消息係即時攞。' +
-      '網站版會自動更新，唔使自己下載。';
+      '去「設定」可以檢查同更新資料，網站新版會自動更新。';
   }
   const dd = $('#data-date');
   if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 綠色小巴</span>' +
     '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>' +
     '<span class="appbar-sub-line">米等車 v' + currentAppVersion() + '版本</span>';
 }
-function resetDataUpdate() {
-  if (!bridge || !bridge.fileWrite) return;
-  bridge.fileWrite('dataset.json', '');
-  bridge.fileWrite('freq.json', '');
-  bridge.fileWrite('fares.json', '');
+async function resetDataUpdate() {
+  if (bridge && bridge.fileWrite) {
+    bridge.fileWrite('dataset.json', '');
+    bridge.fileWrite('freq.json', '');
+    bridge.fileWrite('fares.json', '');
+  } else {
+    try { await webDatasetClear(); } catch (e) { /* nothing stored */ }
+  }
   state.dataMeta = null;
   store.set('dataMeta', '');
-  $('#data-status').textContent =
-    '已還原內置資料，重新開 app 就會生效。';
+  $('#data-status').textContent = bridge
+    ? '已還原內置資料，重新開 app 就會生效。'
+    : '已還原內置資料，重新載入緊…';
+  if (!bridge) setTimeout(() => window.location.reload(), 800);
+}
+function showDataUpdateStatus(text) {
+  /* v2.85 lesson: result goes under the button the user just tapped. */
+  const el = $('#data-update-status') || $('#app-update-status') ||
+    $('#web-update-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('hidden');
 }
 
 /* --- 資料自動更新流程 ---
@@ -9656,19 +9757,17 @@ async function fetchFreshJson(url) {
   return httpGetJson(url, 1);
 }
 async function runDataUpdate(manual) {
-  if (!bridge || !bridge.fileWrite) {
-    $('#data-status').textContent = '資料更新只喺 Android app 入面用到。';
-    return;
-  }
   dataUpdateCancel = false;
+  if (manual) showDataUpdateStatus('⏳ 檢查同更新緊資料…');
   const btn = $('#btn-data-update');
   btn.disabled = true;
   const cancelBtn = $('#btn-data-cancel');
   if (cancelBtn) cancelBtn.classList.remove('hidden');
   const check = () => { if (dataUpdateCancel) throw new Error('CANCELLED'); };
   try {
-    const net = bridge.networkType ? bridge.networkType() : 'other';
-    if (net === 'none') throw new Error('而家冇網絡，更新唔到。舊資料會保留。');
+    const net = bridge && bridge.networkType ? bridge.networkType() : 'other';
+    if (net === 'none' || (!bridge && navigator.onLine === false))
+      throw new Error('而家冇網絡，更新唔到。');
     dataProgress(2, '下載九巴路線／車站資料…（官方 data.etabus.gov.hk）');
     const [kmbRoute, kmbStop, kmbRouteStop, mtrCsv, ctbRoutes,
            tdGmbRouteXml, tdGmbRstopXml, holidaysJson] =
@@ -9683,9 +9782,15 @@ async function runDataUpdate(manual) {
         fetchFreshJson('https://www.1823.gov.hk/common/ical/tc.json')
       ]);
     check();
-    if (!kmbRoute || !kmbStop || !kmbRouteStop || !mtrCsv ||
-        !ctbRoutes || !tdGmbRouteXml || !tdGmbRstopXml)
-      throw new Error('有官方資料下載唔到，更新取消，舊資料保留。');
+    if (!kmbRoute || !kmbStop || !kmbRouteStop || !ctbRoutes)
+      throw new Error('有官方資料下載唔到，更新取消。');
+    /* v2.94: MTR/TD-GMB sources send no CORS headers, so browsers
+       cannot fetch them; website keeps those modes built-in. */
+    const keepModes = [];
+    if (!mtrCsv) keepModes.push(3);
+    if (!tdGmbRouteXml || !tdGmbRstopXml) keepModes.push(2);
+    if (bridge && keepModes.length)
+      throw new Error('有官方資料下載唔到，更新取消。');
     // Citybus route-stops (~800 requests, queued 6 at a time)
     const ctbCodes = (ctbRoutes.data || []).map(r => r.route);
     const ctbRouteStops = {};
@@ -9706,11 +9811,13 @@ async function runDataUpdate(manual) {
     check();
     // GMB from TD bulk XML (3 files total; biweekly edition)
     dataProgress(35, '解析運輸署綠色小巴資料…');
-    const tdGmb = parseTdGmb(tdGmbRouteXml, tdGmbRstopXml);
+    const tdGmb = keepModes.includes(2)
+      ? { variants: [], routeStops: {} }
+      : parseTdGmb(tdGmbRouteXml, tdGmbRstopXml);
     const gmbVariants = tdGmb.variants;
     const gmbRouteStops = tdGmb.routeStops;
-    if (gmbVariants.length < 500)
-      throw new Error('運輸署小巴資料唔完整，更新取消，舊資料保留。');
+    if (!keepModes.includes(2) && gmbVariants.length < 500)
+      throw new Error('運輸署小巴資料唔完整，更新取消。');
     check();
     // Fetch coords only for stops not in the current dataset
     const knownStop = new Set(DATA.stops.map(s => s[0] + '|' + s[1]));
@@ -9745,12 +9852,11 @@ async function runDataUpdate(manual) {
     const built = buildDatasetFromSources({
       date: dateStr, bundled: DATA,
       kmbRoute, kmbStop, kmbRouteStop, ctbRoutes, ctbRouteStops, ctbStops,
-      gmbVariants, gmbRouteStops, gmbStopCoords, mtrCsv
+      gmbVariants, gmbRouteStops, gmbStopCoords, mtrCsv, keepModes
     });
     const validation = validateDataset(built, DATA);
     if (!validation.ok)
-      throw new Error('新資料驗證唔合格（' + validation.errs.join('；') +
-        '），舊資料保留。');
+      throw new Error('新資料驗證唔合格（' + validation.errs.join('；') + '）。');
     // Carry frequency + fares across by route identity; GMB headways are
     // refreshed from the freshly downloaded variants where available.
     const newFreqRoutes = remapByRouteIdentity(DATA, built,
@@ -9767,30 +9873,49 @@ async function runDataUpdate(manual) {
     };
     const freqCheck = validateFreq(newFreq, built.routes.length);
     dataProgress(90, '寫入新資料…');
-    const okData = bridge.fileWrite('dataset.json', JSON.stringify(built));
-    if (!okData) throw new Error('寫入新資料失敗，舊資料保留。');
-    if (freqCheck.ok)
-      bridge.fileWrite('freq.json', JSON.stringify(newFreq));
-    if (FARE_DATA) {
-      const newFares = { ...FARE_DATA,
-        routes: remapByRouteIdentity(DATA, built, FARE_DATA.routes),
-        childRoutes: FARE_DATA.childRoutes
-          ? remapByRouteIdentity(DATA, built, FARE_DATA.childRoutes) : null };
-      bridge.fileWrite('fares.json', JSON.stringify(newFares));
+    const newFares = FARE_DATA ? { ...FARE_DATA,
+      routes: remapByRouteIdentity(DATA, built, FARE_DATA.routes),
+      childRoutes: FARE_DATA.childRoutes
+        ? remapByRouteIdentity(DATA, built, FARE_DATA.childRoutes) : null }
+      : null;
+    if (bridge && bridge.fileWrite) {
+      const okData = bridge.fileWrite('dataset.json', JSON.stringify(built));
+      if (!okData) throw new Error('寫入新資料失敗。');
+      if (freqCheck.ok)
+        bridge.fileWrite('freq.json', JSON.stringify(newFreq));
+      if (newFares)
+        bridge.fileWrite('fares.json', JSON.stringify(newFares));
+    } else {
+      try {
+        /* freq/fares first, dataset last = commit marker on load */
+        if (freqCheck.ok) await webDatasetWrite('freq', newFreq);
+        if (newFares) await webDatasetWrite('fares', newFares);
+        await webDatasetWrite('dataset', built);
+      } catch (e) {
+        throw new Error('瀏覽器儲存唔到新資料（可能儲存空間不足或者私密模式），舊資料保留。');
+      }
     }
     state.dataMeta = {
       updatedAt: Date.now(), datasetDate: dateStr,
-      stops: built.stops.length, routes: built.routes.length
+      stops: built.stops.length, routes: built.routes.length,
+      partial: keepModes.length > 0
     };
     store.set('dataMeta', JSON.stringify(state.dataMeta));
     store.set('dataLastCheck', String(Date.now()));
     dataProgress(100, '更新完成：' + built.routes.length + ' 條路線方向、' +
       built.stops.length + ' 個車站（' + dateStr + ' 版）。重新載入緊…');
+    showDataUpdateStatus('✅ 資料已更新到 ' + dateStr +
+      (keepModes.length
+        ? '。港鐵／綠色小巴官方源瀏覽器攞唔到，保留內置版；九巴／城巴已更新。'
+        : '。'));
     setTimeout(() => window.location.reload(), 1200);
   } catch (e) {
     dataProgress(0, e.message === 'CANCELLED'
       ? '已取消更新，舊資料保留。'
       : '更新失敗：' + e.message);
+    if (manual && e.message !== 'CANCELLED')
+      showDataUpdateStatus('⚠️ 更新失敗：' + e.message +
+        '，舊資料保留，稍後再㩒一次。');
   } finally {
     btn.disabled = false;
     if (cancelBtn) cancelBtn.classList.add('hidden');
@@ -9844,6 +9969,7 @@ async function maybeAutoCheckData() {
   if (last >= startOfToday.getTime()) return;
   if (bridge && bridge.networkType && bridge.networkType() !== 'wifi')
     return;
+  if (!bridge && navigator.onLine === false) return;
   try {
     const [gtfsDate, kmbRoute] = await Promise.all([
       httpGetText(
@@ -9857,14 +9983,21 @@ async function maybeAutoCheckData() {
     const gtfs = gtfsDate ? gtfsDate.trim().split(/\r?\n/).pop() : null;
     const prevGtfs = store.get('dataGtfsDate');
     if (gtfs) store.set('dataGtfsDate', gtfs);
-    const changed = (prevCount && routeCount && prevCount !== routeCount) ||
+    /* v2.94: website built-in data can go stale between releases;
+       prompt (never silent-download) when it is over a week old. */
+    const staleWeb = !bridge && !(state.dataMeta &&
+      state.dataMeta.datasetDate === DATA.date) &&
+      DATA.date && (Date.now() - Date.parse(DATA.date)) > 7 * 86400000;
+    const changed = staleWeb ||
+      (prevCount && routeCount && prevCount !== routeCount) ||
       (prevGtfs && gtfs && prevGtfs !== gtfs);
     if (changed) {
       const strip = $('#disruption-strip');
       if (strip) {
         strip.classList.remove('hidden');
         strip.classList.add('amber');
-        strip.innerHTML = '🆕 官方交通資料有更新，網站版會自動更新，重新整理頁面就用到最新資料。';
+        strip.innerHTML = '🆕 官方交通資料有更新，去「設定」㩒「檢查同更新資料」' +
+          '就可以更新路線／車站資料（建議用 Wi-Fi）。';
       }
     }
   } catch (e) { /* silent: auto-check is best-effort */ }
@@ -10461,6 +10594,7 @@ function ensureCoreDatasets() {
     return Promise.resolve(true);
   if (_coreDataPromise) return _coreDataPromise;
   _coreDataPromise = (async () => {
+    if (!bridge) { try { await loadWebDatasets(); } catch (e) {} }
     const updated = (typeof loadUpdatedDatasets === 'function')
       ? loadUpdatedDatasets() : {};
     await Promise.all([
@@ -10852,10 +10986,18 @@ function applyChristmas() {
     document.body.insertBefore(snow, document.body.firstChild);
   }
 }
-function init() {
+async function init() {
   if (window.__hkInit) return;
   window.__hkInit = true;
-  // Prefer in-app-updated datasets when present + valid; bundled fallback.
+  /* v2.94: website updated datasets live in IndexedDB (async);
+     wait briefly, never hang startup on storage. */
+  if (!bridge) {
+    try {
+      await Promise.race([loadWebDatasets(),
+        new Promise(r => setTimeout(r, 1500))]);
+    } catch (e) { /* built-in fallback */ }
+  }
+  // Prefer updated datasets when present + valid; bundled fallback.
   const updated = loadUpdatedDatasets();
   initData(updated.data || window.DATA);
   initFreq(updated.freq || window.FREQ);
@@ -11271,7 +11413,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.93-web.1';
+    supportVer.textContent = '米等車網站版 v2.94-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
