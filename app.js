@@ -2647,6 +2647,266 @@ function destEtaEstimate(origin, place) {
   } catch (e) { return null; }
 }
 
+/* ---------- v3.01 daily / festival Bible verses (pure) ----------
+   米 asked for a little of his faith in his own app: a small
+   verse card on Home, one verse a day, festival verses at
+   Christmas / Easter / New Year / Lunar New Year. Short
+   quotations only, always with book/chapter/verse attribution.
+   繁體 follows the Chinese Union Version wording, 簡體 is the
+   same text in simplified characters, English is a short
+   well-known rendering. Rotation is deterministic by local
+   date so everyone sees the same verse on the same day. */
+function verseEntry(refTc, refSc, refEn, tc, sc, en) {
+  return { ref: { tc: refTc, sc: refSc, en: refEn },
+           text: { tc, sc, en } };
+}
+const DAILY_VERSES = [
+  verseEntry('詩篇 121:8', '诗篇 121:8', 'Psalm 121:8',
+    '你出你入，耶和華要保護你，從今時直到永遠。',
+    '你出你入，耶和华要保护你，从今时直到永远。',
+    'The LORD will watch over your coming and going both now and forevermore.'),
+  verseEntry('以賽亞書 40:31', '以赛亚书 40:31', 'Isaiah 40:31',
+    '那等候耶和華的，必從新得力；他們必如鷹展翅上騰。',
+    '那等候耶和华的，必从新得力；他们必如鹰展翅上腾。',
+    'Those who hope in the LORD will renew their strength. They will soar on wings like eagles.'),
+  verseEntry('約書亞記 1:9', '约书亚记 1:9', 'Joshua 1:9',
+    '你當剛強壯膽！不要懼怕，也不要驚惶；因為你無論往哪裡去，耶和華你的神必與你同在。',
+    '你当刚强壮胆！不要惧怕，也不要惊惶；因为你无论往哪里去，耶和华你的神必与你同在。',
+    'Be strong and courageous. Do not be afraid; do not be discouraged, for the LORD your God will be with you wherever you go.'),
+  verseEntry('腓立比書 4:6', '腓立比书 4:6', 'Philippians 4:6',
+    '應當一無掛慮，只要凡事藉著禱告、祈求，和感謝，將你們所要的告訴神。',
+    '应当一无挂虑，只要凡事借着祷告、祈求，和感谢，将你们所要的告诉神。',
+    'Do not be anxious about anything, but in every situation, by prayer and petition, with thanksgiving, present your requests to God.'),
+  verseEntry('詩篇 23:1', '诗篇 23:1', 'Psalm 23:1',
+    '耶和華是我的牧者，我必不致缺乏。',
+    '耶和华是我的牧者，我必不致缺乏。',
+    'The LORD is my shepherd, I lack nothing.'),
+  verseEntry('箴言 3:5', '箴言 3:5', 'Proverbs 3:5',
+    '你要專心仰賴耶和華，不可倚靠自己的聰明。',
+    '你要专心仰赖耶和华，不可倚靠自己的聪明。',
+    'Trust in the LORD with all your heart and lean not on your own understanding.'),
+  verseEntry('馬太福音 11:28', '马太福音 11:28', 'Matthew 11:28',
+    '凡勞苦擔重擔的人可以到我這裡來，我就使你們得安息。',
+    '凡劳苦担重担的人可以到我这里来，我就使你们得安息。',
+    'Come to me, all you who are weary and burdened, and I will give you rest.'),
+  verseEntry('耶利米書 29:11', '耶利米书 29:11', 'Jeremiah 29:11',
+    '我知道我向你們所懷的意念是賜平安的意念，不是降災禍的意念，要叫你們末後有指望。',
+    '我知道我向你们所怀的意念是赐平安的意念，不是降灾祸的意念，要叫你们末后有指望。',
+    'For I know the plans I have for you, plans to prosper you and not to harm you, plans to give you hope and a future.'),
+  verseEntry('詩篇 46:1', '诗篇 46:1', 'Psalm 46:1',
+    '神是我們的避難所，是我們的力量，是我們在患難中隨時的幫助。',
+    '神是我们的避难所，是我们的力量，是我们在患难中随时的帮助。',
+    'God is our refuge and strength, an ever-present help in trouble.'),
+  verseEntry('羅馬書 15:13', '罗马书 15:13', 'Romans 15:13',
+    '但願使人有盼望的神，因信將諸般的喜樂、平安充滿你們的心。',
+    '但愿使人有盼望的神，因信将诸般的喜乐、平安充满你们的心。',
+    'May the God of hope fill you with all joy and peace as you trust in him.'),
+  verseEntry('詩篇 118:24', '诗篇 118:24', 'Psalm 118:24',
+    '這是耶和華所定的日子，我們在其中要高興歡喜！',
+    '这是耶和华所定的日子，我们在其中要高兴欢喜！',
+    'The LORD has done it this very day; let us rejoice today and be glad.'),
+  verseEntry('申命記 31:8', '申命记 31:8', 'Deuteronomy 31:8',
+    '耶和華必在你前面行；他必與你同在，必不撇下你，也不丟棄你。',
+    '耶和华必在你前面行；他必与你同在，必不撇下你，也不丢弃你。',
+    'The LORD himself goes before you and will be with you; he will never leave you nor forsake you.'),
+  verseEntry('詩篇 37:5', '诗篇 37:5', 'Psalm 37:5',
+    '當將你的事交託耶和華，並倚靠他，他就必成全。',
+    '当将你的事交托耶和华，并倚靠他，他就必成全。',
+    'Commit your way to the LORD; trust in him and he will do this.'),
+  verseEntry('以賽亞書 41:10', '以赛亚书 41:10', 'Isaiah 41:10',
+    '你不要害怕，因為我與你同在；不要驚惶，因為我是你的神。我必堅固你，我必幫助你。',
+    '你不要害怕，因为我与你同在；不要惊惶，因为我是你的神。我必坚固你，我必帮助你。',
+    'Do not fear, for I am with you; do not be dismayed, for I am your God. I will strengthen you and help you.'),
+  verseEntry('約翰福音 14:27', '约翰福音 14:27', 'John 14:27',
+    '我留下平安給你們；我將我的平安賜給你們。',
+    '我留下平安给你们；我将我的平安赐给你们。',
+    'Peace I leave with you; my peace I give you.'),
+  verseEntry('詩篇 90:12', '诗篇 90:12', 'Psalm 90:12',
+    '求你指教我們怎樣數算自己的日子，好叫我們得著智慧的心。',
+    '求你指教我们怎样数算自己的日子，好叫我们得着智慧的心。',
+    'Teach us to number our days, that we may gain a heart of wisdom.'),
+  verseEntry('哥林多前書 13:4', '哥林多前书 13:4', '1 Corinthians 13:4',
+    '愛是恆久忍耐，又有恩慈。',
+    '爱是恒久忍耐，又有恩慈。',
+    'Love is patient, love is kind.'),
+  verseEntry('歌羅西書 3:23', '歌罗西书 3:23', 'Colossians 3:23',
+    '無論做甚麼，都要從心裡做，像是給主做的，不是給人做的。',
+    '无论做什么，都要从心里做，像是给主做的，不是给人做的。',
+    'Whatever you do, work at it with all your heart, as working for the Lord.'),
+  verseEntry('詩篇 19:14', '诗篇 19:14', 'Psalm 19:14',
+    '耶和華我的磐石，我的救贖主啊，願我口中的言語、心裡的意念在你面前蒙悅納。',
+    '耶和华我的磐石，我的救赎主啊，愿我口中的言语、心里的意念在你面前蒙悦纳。',
+    'May these words of my mouth and this meditation of my heart be pleasing in your sight, LORD, my Rock and my Redeemer.'),
+  verseEntry('彌迦書 6:8', '弥迦书 6:8', 'Micah 6:8',
+    '世人哪，耶和華已指示你何為善。他向你所要的是甚麼呢？只要你行公義，好憐憫，存謙卑的心，與你的神同行。',
+    '世人哪，耶和华已指示你何为善。他向你所要的是什么呢？只要你行公义，好怜悯，存谦卑的心，与你的神同行。',
+    'He has shown you what is good. And what does the LORD require of you? To act justly and to love mercy and to walk humbly with your God.'),
+  verseEntry('詩篇 34:8', '诗篇 34:8', 'Psalm 34:8',
+    '你們要嘗嘗主恩的滋味，便知道他是美善；投靠他的人有福了！',
+    '你们要尝尝主恩的滋味，便知道他是美善；投靠他的人有福了！',
+    'Taste and see that the LORD is good; blessed is the one who takes refuge in him.'),
+  verseEntry('彼得前書 5:7', '彼得前书 5:7', '1 Peter 5:7',
+    '你們要將一切的憂慮卸給神，因為他顧念你們。',
+    '你们要将一切的忧虑卸给神，因为他顾念你们。',
+    'Cast all your anxiety on him because he cares for you.'),
+  verseEntry('約翰一書 4:19', '约翰一书 4:19', '1 John 4:19',
+    '我們愛，因為神先愛我們。',
+    '我们爱，因为神先爱我们。',
+    'We love because he first loved us.'),
+  verseEntry('詩篇 27:1', '诗篇 27:1', 'Psalm 27:1',
+    '耶和華是我的亮光，是我的拯救，我還怕誰呢？',
+    '耶和华是我的亮光，是我的拯救，我还怕谁呢？',
+    'The LORD is my light and my salvation — whom shall I fear?'),
+  verseEntry('以賽亞書 43:2', '以赛亚书 43:2', 'Isaiah 43:2',
+    '你從水中經過，我必與你同在；你逕過江河，水必不漫過你。',
+    '你从水中经过，我必与你同在；你径过江河，水必不漫过你。',
+    'When you pass through the waters, I will be with you; and when you pass through the rivers, they will not sweep over you.'),
+  verseEntry('加拉太書 6:9', '加拉太书 6:9', 'Galatians 6:9',
+    '我們行善，不可喪志；若不灰心，到了時候就要收成。',
+    '我们行善，不可丧志；若不灰心，到了时候就要收成。',
+    'Let us not become weary in doing good, for at the proper time we will reap a harvest if we do not give up.'),
+  verseEntry('詩篇 62:1', '诗篇 62:1', 'Psalm 62:1',
+    '我的心默默無聲，專等候神；我的救恩是從他而來。',
+    '我的心默默无声，专等候神；我的救恩是从他而来。',
+    'Truly my soul finds rest in God; my salvation comes from him.'),
+  verseEntry('羅馬書 8:28', '罗马书 8:28', 'Romans 8:28',
+    '萬事都互相效力，叫愛神的人得益處。',
+    '万事都互相效力，叫爱神的人得益处。',
+    'In all things God works for the good of those who love him.'),
+  verseEntry('馬太福音 6:34', '马太福音 6:34', 'Matthew 6:34',
+    '不要為明天憂慮，因為明天自有明天的憂慮；一天的難處一天當就夠了。',
+    '不要为明天忧虑，因为明天自有明天的忧虑；一天的难处一天当就够了。',
+    'Do not worry about tomorrow, for tomorrow will worry about itself. Each day has enough trouble of its own.'),
+  verseEntry('詩篇 145:18', '诗篇 145:18', 'Psalm 145:18',
+    '凡求告耶和華的，就是誠心求告他的，耶和華便與他們相近。',
+    '凡求告耶和华的，就是诚心求告他的，耶和华便与他们相近。',
+    'The LORD is near to all who call on him, to all who call on him in truth.'),
+  verseEntry('尼希米記 8:10', '尼希米记 8:10', 'Nehemiah 8:10',
+    '靠耶和華而得的喜樂是你們的力量。',
+    '靠耶和华而得的喜乐是你们的力量。',
+    'The joy of the LORD is your strength.'),
+  verseEntry('詩篇 121:1-2', '诗篇 121:1-2', 'Psalm 121:1-2',
+    '我要向山舉目；我的幫助從何而來？我的幫助從造天地的耶和華而來。',
+    '我要向山举目；我的帮助从何而来？我的帮助从造天地的耶和华而来。',
+    'I lift up my eyes to the mountains — where does my help come from? My help comes from the LORD, the Maker of heaven and earth.')
+];
+const FESTIVAL_VERSES = {
+  christmas: {
+    label: { tc: '🎄 聖誕經文', sc: '🎄 圣诞经文',
+             en: '🎄 Christmas verse' },
+    verses: [
+      verseEntry('以賽亞書 9:6', '以赛亚书 9:6', 'Isaiah 9:6',
+        '因有一嬰孩為我們而生，有一子賜給我們。',
+        '因有一婴孩为我们而生，有一子赐给我们。',
+        'For to us a child is born, to us a son is given.'),
+      verseEntry('路加福音 2:11', '路加福音 2:11', 'Luke 2:11',
+        '今天在大衛的城裡，為你們生了救主，就是主基督。',
+        '今天在大卫的城里，为你们生了救主，就是主基督。',
+        'Today in the town of David a Saviour has been born to you; he is the Messiah, the Lord.')
+    ]
+  },
+  easter: {
+    label: { tc: '🕊 復活節經文', sc: '🕊 复活节经文',
+             en: '🕊 Easter verse' },
+    verses: [
+      verseEntry('約翰福音 11:25', '约翰福音 11:25', 'John 11:25',
+        '復活在我，生命也在我。信我的人雖然死了，也必復活。',
+        '复活在我，生命也在我。信我的人虽然死了，也必复活。',
+        'I am the resurrection and the life. The one who believes in me will live, even though they die.'),
+      verseEntry('馬太福音 28:6', '马太福音 28:6', 'Matthew 28:6',
+        '他不在這裡，照他所說的，已經復活了。',
+        '他不在这里，照他所说的，已经复活了。',
+        'He is not here; he has risen, just as he said.')
+    ]
+  },
+  newyear: {
+    label: { tc: '🎆 新年經文', sc: '🎆 新年经文',
+             en: '🎆 New Year verse' },
+    verses: [
+      verseEntry('詩篇 65:11', '诗篇 65:11', 'Psalm 65:11',
+        '你以恩典為年歲的冠冕；你的路徑都滴下脂油。',
+        '你以恩典为年岁的冠冕；你的路径都滴下脂油。',
+        'You crown the year with your bounty, and your carts overflow with abundance.'),
+      verseEntry('耶利米哀歌 3:22-23', '耶利米哀歌 3:22-23',
+        'Lamentations 3:22-23',
+        '我們不致消滅，是出於耶和華諸般的慈愛，是因他的憐憫不致斷絕。每早晨，這都是新的；你的誠實極其廣大！',
+        '我们不致消灭，是出于耶和华诸般的慈爱，是因他的怜悯不致断绝。每早晨，这都是新的；你的诚实极其广大！',
+        'Because of the LORD’s great love we are not consumed, for his compassions never fail. They are new every morning; great is your faithfulness.')
+    ]
+  },
+  lunar: {
+    label: { tc: '🧧 農曆新年祝福', sc: '🧧 农历新年祝福',
+             en: '🧧 Lunar New Year blessing' },
+    verses: [
+      verseEntry('民數記 6:24-26', '民数记 6:24-26', 'Numbers 6:24-26',
+        '願耶和華賜福給你，保護你。願耶和華使他的臉光照你，賜恩給你。',
+        '愿耶和华赐福给你，保护你。愿耶和华使他的脸光照你，赐恩给你。',
+        'The LORD bless you and keep you; the LORD make his face shine on you and be gracious to you.'),
+      verseEntry('詩篇 20:4', '诗篇 20:4', 'Psalm 20:4',
+        '願他將你心所願的賜給你，成就你的一切籌算。',
+        '愿他将你心所愿的赐给你，成就你的一切筹算。',
+        'May he give you the desire of your heart and make all your plans succeed.')
+    ]
+  }
+};
+/* Easter Sunday by the Gregorian computus (no table to go stale). */
+function easterSunday(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31); // 3=Mar 4=Apr
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return { y: year, m: month - 1, d: day };
+}
+/* Lunar New Year （年初一） dates; blessing shows 年初一至年初三. */
+const LUNAR_NEW_YEAR = {
+  2026: [1, 17], 2027: [1, 6], 2028: [0, 26], 2029: [1, 13],
+  2030: [1, 3], 2031: [0, 23], 2032: [1, 11], 2033: [0, 31],
+  2034: [1, 19], 2035: [1, 8]
+};
+function verseDayNumber(d) {
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(),
+    d.getDate()) / 86400000);
+}
+/* Which festival (if any) a local date falls in:
+   Christmas Dec 24-26, Easter Good Friday..Easter Monday,
+   New Year Dec 31-Jan 1, Lunar New Year 年初一..年初三. */
+function festivalVerseKey(ms) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  const y = d.getFullYear(), mo = d.getMonth(), da = d.getDate();
+  if (mo === 11 && da >= 24 && da <= 26) return 'christmas';
+  const e = easterSunday(y);
+  const diff = verseDayNumber(d) -
+    verseDayNumber(new Date(e.y, e.m, e.d));
+  if (diff >= -2 && diff <= 1) return 'easter';
+  const lunar = LUNAR_NEW_YEAR[y];
+  if (lunar) {
+    const ld = verseDayNumber(d) -
+      verseDayNumber(new Date(y, lunar[0], lunar[1]));
+    if (ld >= 0 && ld <= 2) return 'lunar';
+  }
+  if ((mo === 11 && da === 31) || (mo === 0 && da === 1))
+    return 'newyear';
+  return null;
+}
+/* The verse to show: festival pool overrides the daily rotation
+   in its period; offset is the tap-to-next count within the
+   current pool. Returns { verse, festival, index }. */
+function verseForDate(ms, offset) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  const fest = festivalVerseKey(d.getTime());
+  const pool = fest ? FESTIVAL_VERSES[fest].verses : DAILY_VERSES;
+  const base = fest ? verseDayNumber(d) : verseDayNumber(d);
+  const idx = ((base + (offset || 0)) % pool.length + pool.length) %
+    pool.length;
+  return { verse: pool[idx], festival: fest, index: idx };
+}
+
 /* ---------- saved places / recents / favourite journeys (pure) ---------- */
 function addRecent(list, entry, max) {
   const key = entry.from.name + '→' + entry.to.name;
@@ -4604,6 +4864,17 @@ const I18N_PHRASES_V300 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V300);
 
+/* v3.01 daily verse settings labels */
+const I18N_PHRASES_V301 = [
+['🕊 每日經文','🕊 每日经文','🕊 Daily verse'],
+['每日經文','每日经文','Daily verse'],
+['顯示每日經文（首頁）','显示每日经文（首页）','Show the daily verse (Home)'],
+['首頁會顯示一句聖經經文，每日一句，節日有節日經文；㩒經文卡可以睇下一句。唔想睇可以喺度關咗佢，或者㩒經文卡右上角 ✕。','首页会显示一句圣经经文，每日一句，节日有节日经文；点经文卡可以看下一句。不想看可以在这里关掉，或者点经文卡右上角 ✕。','Home shows one Bible verse a day, with festival verses at Christmas, Easter and New Year; tap the card for the next verse. Turn it off here, or tap ✕ on the card, if you would rather not see it.'],
+['顯示','显示','On'],
+['已關閉','已关闭','Off'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V301);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -5176,7 +5447,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.00';
+const APP_VERSION = '3.01';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5365,6 +5636,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.01', '每日經文：米想加少少聖經經文元素，先試試個版面。首頁大掣下面加咗一張細細張經文卡，每日一句（出門、平安、等候、鼓勵主題，例如詩篇 121:8「你出你入，耶和華要保護你」），㩒一下睇下一句，唔阻查車，搜尋照樣係主角。聖誕、復活節、新年同農曆新年會有節日經文（聖誕係以賽亞書 9:6，農曆新年係民數記祝福）。唔想睇嘅朋友，㩒經文卡右上角 ✕ 或者去設定「🕊 每日經文」關咗佢就得，尊重唔同信仰；想睇返隨時喺設定開返。經文繁／簡／英都有，附出處。多謝米俾意見🙏',
+    '每日经文：米想加少少圣经经文元素，先试试个版面。首页大按钮下面加了一张细细张经文卡，每日一句（出门、平安、等候、鼓励主题，例如诗篇 121:8「你出你入，耶和华要保护你」），点一下看下一句，不阻查车，搜索照样是主角。圣诞、复活节、新年和农历新年会有节日经文（圣诞是以赛亚书 9:6，农历新年是民数记祝福）。不想看的朋友，点经文卡右上角 ✕ 或者去设置「🕊 每日经文」关掉就得，尊重不同信仰；想看回随时在设置开返。经文繁／简／英都有，附出处。多谢米给意见🙏',
+    'Daily verse: Mai wanted a little of his faith in the app, trying the layout first. A small verse card now sits under the Home big buttons — one verse a day on going out, peace, waiting and encouragement (for example Psalm 121:8, “The LORD will watch over your coming and going”), tap for the next one, never blocking journey search. Christmas, Easter, New Year and Lunar New Year bring festival verses (Isaiah 9:6 at Christmas, the Numbers blessing at Lunar New Year). If you would rather not see it, tap ✕ on the card or turn it off in Settings → “🕊 Daily verse” — every faith respected; turn it back on there any time. Verses in Traditional, Simplified and English, always with their reference. Thank you for the idea 🙏'],
   ['v3.00', '字體大小可以揀特大，首頁目的地有預計時間：米問仲有咩可以優化，揀咗兩樣。第一，設定加咗「🔤 字體大小」，標準／大／特大任揀，成個 App 嘅字一齊放大，即刻生效，選擇會記喺呢部機；老人家睇字吃力，揀「特大」就唔使戴眼鏡都睇到，特大嗰陣版面照樣企理，唔會擠爆或者要橫拉。第二，首頁 HOME／工作等目的地大掣下面，而家會寫埋預計時間，例「約 25 分鐘到」，朝早趕時間一眼就知要幾耐，唔使㩒入去先知；目的地好近就寫「🚶 步行約 X 分鐘」；未偵測到位置就寫「㩒入查時間」，唔會亂估。預計時間用返平時搜尋搭法嘅最快估計（按班次頻率，唔係即時班次），實際以即時等車時間為準。多謝米俾意見🙏',
     '字体大小可以选特大，首页目的地有预计时间：米问还有什么可以优化，选了两样。第一，设置加了「🔤 字体大小」，标准／大／特大任选，整个 App 的字一起放大，即刻生效，选择会记在这部机；老人家看字吃力，选「特大」就不用戴眼镜都看到，特大时版面照样企理，不会挤爆或者要横拉。第二，首页 HOME／工作等目的地大按钮下面，现在会写埋预计时间，例「约 25 分钟到」，早上赶时间一眼就知要几耐，不用点进去才知；目的地好近就写「🚶 步行约 X 分钟」；未侦测到位置就写「点入查时间」，不会乱估。预计时间用回平时搜索路线的最快估计（按班次频率，不是实时班次），实际以实时等车时间为准。多谢米给意见🙏',
     'Font size up to extra large, and Home destinations show estimated time: Mai asked what else could be improved and picked two. First, Settings gains “🔤 Font size” — Standard / Large / Extra large scales every word in the app at once, applies immediately and is remembered on this device; older eyes can pick Extra large and read without glasses, and the layout stays tidy at that size with no squeezing or sideways scrolling. Second, the Home destination buttons (HOME, work and friends) now show the estimated journey time underneath, e.g. “About 25 min”, so a rushed morning needs one glance, not a tap; a very close destination reads “🚶 About X min walk”, and before your position is known it honestly says “Tap to check time” instead of guessing. The estimate uses the same fastest-journey estimate as search (frequency-based, not live departures); live waiting times remain the real check. Thank you for the ideas 🙏'],
@@ -5539,7 +5813,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5554,6 +5828,8 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, walkOnlyOption, applyWalkOnly, isAbsurdTransit,
     FONT_SIZES, fontSizeOf, destEtaEstimate,
+    DAILY_VERSES, FESTIVAL_VERSES, easterSunday, festivalVerseKey,
+    verseForDate, LUNAR_NEW_YEAR,
     WALK_ONLY_NEAR_MIN, WALK_OPTION_MAX_M, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
     optionServiceNow, demoteNoServiceNow,
@@ -5708,6 +5984,81 @@ function initFontSize() {
   $$('#font-size-seg button').forEach(b =>
     b.addEventListener('click', () => applyFontSize(b.dataset.fs)));
 }
+/* --- v3.01 daily verse card （米：加少少聖經經文元素） ---
+   Small gentle card on Home under the big buttons, above the
+   saved destinations, so journey search still leads. One verse
+   a day (festival verses in their periods), tap for the next,
+   ✕ or Settings toggle turns it off — every faith respected.
+   Rendered per-language and marked data-no-i18n so the DOM
+   translator never rewrites verse text. */
+const VERSE_LABELS = {
+  tc: { daily: '🕊 每日經文', next: '㩒一下睇下一句',
+        close: '關閉每日經文' },
+  sc: { daily: '🕊 每日经文', next: '点一下看下一句',
+        close: '关闭每日经文' },
+  en: { daily: '🕊 Daily verse', next: 'Tap for the next verse',
+        close: 'Turn off the daily verse' }
+};
+let verseOffset = 0;
+function verseEnabled() { return store.get('verseOff') !== '1'; }
+function renderVerseCard() {
+  const box = $('#verse-card');
+  if (!box) return;
+  const toggle = $('#verse-toggle');
+  if (toggle) toggle.checked = verseEnabled();
+  if (!verseEnabled()) { box.innerHTML = ''; return; }
+  const lang = curLang();
+  const labels = VERSE_LABELS[lang] || VERSE_LABELS.tc;
+  const picked = verseForDate(Date.now(), verseOffset);
+  const v = picked.verse;
+  const head = picked.festival
+    ? FESTIVAL_VERSES[picked.festival].label[lang] : labels.daily;
+  box.innerHTML =
+    '<div class="card verse-card" data-no-i18n role="button" ' +
+    'tabindex="0" aria-label="' + esc(head) + '">' +
+    '<div class="verse-head"><span class="verse-title">' +
+    esc(head) + '</span>' +
+    '<button type="button" class="verse-close" aria-label="' +
+    esc(labels.close) + '">✕</button></div>' +
+    '<p class="verse-text">「' + esc(v.text[lang]) + '」</p>' +
+    '<p class="verse-ref">' + esc(v.ref[lang]) +
+    '<span class="verse-next">' + esc(labels.next) + '</span></p>' +
+    '</div>';
+  const card = box.querySelector('.verse-card');
+  const next = () => { verseOffset++; renderVerseCard(); };
+  card.addEventListener('click', next);
+  card.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); next();
+    }
+  });
+  card.querySelector('.verse-close')
+    .addEventListener('click', e => {
+      e.stopPropagation();
+      store.set('verseOff', '1');
+      renderVerseCard();
+      updateSettingsSummaries();
+    });
+}
+function initVerse() {
+  const toggle = $('#verse-toggle');
+  if (toggle && !toggle.dataset.verseReady) {
+    toggle.dataset.verseReady = '1';
+    toggle.addEventListener('change', () => {
+    store.set('verseOff', toggle.checked ? '0' : '1');
+    verseOffset = 0;
+      renderVerseCard();
+      updateSettingsSummaries();
+    });
+  }
+  renderVerseCard();
+  // Left open past midnight: roll to the new day's verse.
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(),
+    now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => { verseOffset = 0; renderVerseCard(); initVerse(); },
+    Math.max(1000, nextMidnight - now));
+}
 function renderThemePicker() {
   const box = $('#theme-picker');
   if (!box) return;
@@ -5736,7 +6087,7 @@ const SET_SECTION_KEYS = [
   ['資料', 'data'], ['主畫面', 'home'],
   ['Android App', 'apk'], ['關於米等車', 'about'], ['支持小弟', 'support'],
   ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
-  ['意見收集箱', 'feedback'],
+  ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog']
 ];
 function settingsSummary(key) {
@@ -5769,6 +6120,7 @@ function settingsSummary(key) {
     if (key === 'lang') return (LANGS.find(x => x.key === curLang()) || {}).name || '';
     if (key === 'font')
       return (FONT_LABELS[curLang()] || FONT_LABELS.tc)[currentFontSize()];
+    if (key === 'verse') return verseEnabled() ? '顯示' : '已關閉';
     if (key === 'share') return '一㩒轉發';
     if (key === 'changelog') return 'v' + APP_VERSION;
   } catch (e) { /* summary is decorative; never break settings */ }
@@ -10146,7 +10498,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.00-web.1' +
+    foot.textContent = '米等車網站版 v3.01-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10483,6 +10835,7 @@ function i18nSkipNode(node) {
   if (!el) return true;
   if (el.closest('script,style,textarea')) return true;
   if (el.closest('#lang-seg')) return true; // language names stay native
+  if (el.closest('[data-no-i18n]')) return true; // verse text renders per-language
   return false;
 }
 function translateDom(root, lang) {
@@ -10547,6 +10900,7 @@ function applyLanguage(lang) {
   renderCommuteCard();
   translateDom(document.body, lang);
   applyFontSize(currentFontSize()); // seg labels follow language
+  renderVerseCard(); // verse text follows language
   if (!i18nObserver && typeof MutationObserver !== 'undefined') {
     i18nObserver = new MutationObserver(muts => {
       if (i18nApplying || curLang() === 'tc') return;
@@ -11495,6 +11849,7 @@ async function init() {
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
   renderThemePicker();
   initFontSize();
+  initVerse();
   applyChristmas();
   initSettingsCollapse();
   initV217();
@@ -11913,7 +12268,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.00-web.1';
+    supportVer.textContent = '米等車網站版 v3.01-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
