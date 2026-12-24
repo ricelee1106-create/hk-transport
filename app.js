@@ -5135,7 +5135,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.98';
+const APP_VERSION = '2.99';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5324,6 +5324,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.99', '車費類型一次過顯示晒：米影相話我知，設定入面「車費類型」第三個掣「長者／合資格 $2」俾畫面切走一半，要拉過去先睇到。而家三個車費掣分兩行排列，成人八達通、小童、長者／合資格 $2 全部一次過顯示晒，唔使拉嚟拉去，掣仲大粒咗易㩒。順便檢查晒全 App 所有選擇掣（語言、主題、出發時間、優先、篩選、提醒、意見類型等等）喺窄屏同英文版會唔會切走或者重疊：出發時間三個掣同行程時間掣都改成分行顯示，唔再要拉過去先睇得晒。多謝米即刻影相話我知🙏',
+    '车费类型一次过显示完：米拍照告诉我，设置里面「车费类型」第三个按钮「长者／合资格 $2」被画面切走一半，要拉过去才看到。现在三个车费按钮分两行排列，成人八达通、小童、长者／合资格 $2 全部一次过显示完，不用拉来拉去，按钮还大粒了易点。顺便检查完整个 App 所有选择按钮（语言、主题、出发时间、优先、筛选、提醒、意见类型等等）在窄屏和英文版会不会切走或者重叠：出发时间三个按钮和行程时间按钮都改成分行显示，不再要拉过去才看得完。谢谢米即刻拍照告诉我🙏',
+    'Fare type fully visible at once: Mai photographed Settings — the third fare-type button, “Elderly / eligible $2”, was cut off by the screen edge and needed a sideways scroll to see. The three fare buttons now sit in two rows — Adult Octopus, Child and Elderly / eligible $2 all fully visible at once, no sideways scrolling, with larger tap targets. Every selector in the app (language, themes, departure time, priority, filters, reminder, feedback type and more) was also audited at narrow widths in Chinese and English for clipping or overlap: the departure-time buttons and journey time chips now wrap into rows too, so nothing needs a sideways scroll to read. Thank you for the instant photo 🙏'],
   ['v2.98', '㩒目的地自動跳落方法：米試用常去地點，㩒落 HOME／工作查到步行直達，但要自己碌落去先睇到下面嘅方法，叫我一㩒就自動跳落去。而家㩒首頁或者收藏頁嘅目的地、㩒「搜尋搭法」、或者㩒常用／最近行程，結果一出就會自動碌去第一個搭法，唔使自己拉；偵測唔到位置嗰陣會碌去提示嗰度講明點做。轉優先／篩選、即時等車時間更新嗰陣唔會亂跳，你睇緊邊度就留喺邊度。手機開咗「減少動態」會即刻跳過去，唔做滑動動畫。順便修好意見收集箱五個類型掣擠埋一行重疊嘅問題，而家分兩欄排列、隻隻字睇得清，優先同篩選掣亦唔再擠埋。多謝米試用完即刻話我知🙏',
     '点目的地自动跳落方法：米试用常去地点，点落 HOME／工作查到步行直达，但要自己滚下去才看到下面的方法，叫我一点就自动跳下去。现在点首页或者收藏页的目的地、点「搜索路线」、或者点常用／最近行程，结果一出就会自动滚去第一个路线，不用自己拉；侦测不到位置时会滚去提示那里讲明点做。转优先／筛选、实时等车时间更新时不会乱跳，你看紧哪里就留在那里。手机开了「减少动态」会即刻跳过去，不做滑动动画。顺便修好意见收集箱五个类型按钮挤埋一行重叠的问题，现在分两栏排列、个个字看得清，优先和筛选按钮亦不再挤埋。设置里面重复的「常用地点」卡亦移除了，家里／公司统一在收藏「我的目的地」管理，附近回家／上班和首页快按钮照用。多谢米试用完即刻告诉我🙏',
     'Tapping a destination jumps straight to the methods: Mai tried his saved places — tapping HOME/work found the walk-direct result, but he had to scroll down himself to see the methods below, and asked for an automatic jump. Now tapping a destination on Home or in Favourites, tapping Search journeys, or tapping a saved/recent journey scrolls to the first method as soon as results render; if locating fails it scrolls to the message explaining what to do. Changing priority/filters and live waiting-time updates never yank the scroll — you stay where you are reading. With Reduce Motion on, it jumps instantly with no sliding animation. Also fixed the five feedback-type buttons overlapping in one squeezed row — they now sit in two clear columns, and priority/filter buttons no longer squeeze either. The duplicate “Saved places” card in Settings is gone too: home/work are managed in Favourites → My destinations, while Nearby home/work and the Home quick buttons keep working. Thank you for telling me straight after trying it 🙏'],
@@ -5492,7 +5495,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10065,7 +10068,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.98-web.2' +
+    foot.textContent = '米等車網站版 v2.99-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -11787,7 +11790,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.98-web.2';
+    supportVer.textContent = '米等車網站版 v2.99-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
