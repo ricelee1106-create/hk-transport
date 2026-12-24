@@ -2531,6 +2531,97 @@ function toggleFavJourney(list, entry) {
   return [entry, ...cur].slice(0, 20);
 }
 
+/* ---------- v2.90 favourite destinations (pure) ----------
+   Saved destinations live on-device only. Home/work saved places
+   migrate in as kind:'home'/'work' entries and stay in sync both
+   ways, so there is one list, not two confusing ones. Tap = fresh
+   GPS detect as origin + saved place as destination + search. */
+const DEST_MAX = 12;
+const DEST_ICONS = ['🏠', '💼', '🏥', '🛍️', '🎓', '🍽️', '⭐', '📍'];
+function normalizeDest(d) {
+  if (!d || !d.place || !isFinite(d.place.lat) ||
+      !isFinite(d.place.lng) || !d.place.name) return null;
+  const label = String(d.label || '').trim().slice(0, 20) ||
+    d.place.name;
+  return {
+    id: String(d.id || ('d' + Math.abs(Math.round(
+      d.place.lat * 1e5) * 31 + Math.round(d.place.lng * 1e5)))),
+    label,
+    icon: DEST_ICONS.includes(d.icon) ? d.icon : '📍',
+    kind: d.kind === 'home' || d.kind === 'work' ? d.kind : '',
+    place: {
+      name: d.place.name, nameEn: d.place.nameEn || '',
+      sub: d.place.sub || d.place.kind || '',
+      subEn: d.place.subEn || '',
+      lat: d.place.lat, lng: d.place.lng
+    },
+    uses: Math.max(0, Math.floor(Number(d.uses) || 0)),
+    seq: Math.floor(Number(d.seq) || 0)
+  };
+}
+function sortDestinations(list) {
+  return (Array.isArray(list) ? list : [])
+    .map(normalizeDest).filter(Boolean)
+    .sort((a, b) => (b.uses - a.uses) || (a.seq - b.seq) ||
+      a.label.localeCompare(b.label));
+}
+/* Returns {list} or {error:'full'} — never silently drops one. */
+function addDestination(list, entry) {
+  const cur = sortDestinations(list);
+  const e = normalizeDest(entry);
+  if (!e) return { error: 'invalid' };
+  if (cur.some(d => d.id === e.id))
+    return { list: cur.map(d => d.id === e.id
+      ? { ...e, uses: d.uses, seq: d.seq } : d) };
+  if (cur.length >= DEST_MAX) return { error: 'full' };
+  e.seq = cur.reduce((m, d) => Math.max(m, d.seq), 0) + 1;
+  return { list: [...cur, e] };
+}
+function updateDestination(list, id, patch) {
+  return sortDestinations(list).map(d => {
+    if (d.id !== id) return d;
+    const next = normalizeDest({ ...d, ...patch,
+      place: patch.place || d.place });
+    return next ? { ...next, uses: d.uses, seq: d.seq,
+                    kind: d.kind } : d;
+  });
+}
+function removeDestination(list, id) {
+  return sortDestinations(list).filter(d => d.id !== id);
+}
+function bumpDestUsage(list, id) {
+  return sortDestinations(list).map(d =>
+    d.id === id ? { ...d, uses: d.uses + 1 } : d);
+}
+/* Seed from existing home/work (first run only, when no list yet). */
+function seedDestinations(savedPlaces) {
+  const out = [];
+  const sp = savedPlaces || {};
+  if (sp.home && isFinite(sp.home.lat))
+    out.push({ id: 'home', kind: 'home', label: '屋企', icon: '🏠',
+               place: sp.home, uses: 0, seq: 1 });
+  if (sp.work && isFinite(sp.work.lat))
+    out.push({ id: 'work', kind: 'work', label: '公司', icon: '💼',
+               place: sp.work, uses: 0, seq: 2 });
+  return sortDestinations(out);
+}
+/* Settings home/work save/clear -> destination list sync. */
+function syncSavedPlaceDest(list, kind, place) {
+  const cur = sortDestinations(list);
+  const rest = cur.filter(d => d.kind !== kind);
+  if (!place) return rest;
+  const old = cur.find(d => d.kind === kind);
+  const entry = normalizeDest({
+    id: kind, kind,
+    label: old ? old.label : (kind === 'home' ? '屋企' : '公司'),
+    icon: old ? old.icon : (kind === 'home' ? '🏠' : '💼'),
+    place, uses: old ? old.uses : 0,
+    seq: old ? old.seq
+      : cur.reduce((m, d) => Math.max(m, d.seq), 0) + 1
+  });
+  return entry ? [...rest, entry] : rest;
+}
+
 /* ---------- reminders (pure scheduling maths) ---------- */
 /* Last estimated boarding at boardPos on the service day containing
    dayMs (for last-bus warnings). Returns ms or null; fallback routes
@@ -4142,6 +4233,38 @@ const I18N_PHRASES_V289 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V289);
 
+/* v2.90 favourite destinations */
+const I18N_PHRASES_V290 = [
+['📍 我嘅目的地','📍 我的目的地','📍 My destinations'],
+['㩒一下就自動偵測你而家位置，即刻查點去。目的地只存喺你部裝置，定位唔會儲存。','点一下就自动侦测你现在位置，即刻查怎么去。目的地只存在你部装置，定位不会储存。','One tap detects where you are now and plans the journey there. Destinations stay on your device; your location is never stored.'],
+['未有收藏目的地。加屋企、公司、阿媽屋企等等，之後一㩒就查到點去。','未有收藏目的地。加家里、公司、妈妈家等等，之后一点就查到怎么去。','No saved destinations yet. Add home, work, mum\'s place and so on — then one tap plans the journey.'],
+['➕ 加目的地','➕ 加目的地','➕ Add destination'],
+['目的地名（例：屋企、阿媽屋企）','目的地名（例：家里、妈妈家）','Destination name (e.g. Home, Mum\'s place)'],
+['入目的地地點／大廈／屋邨／站名','入目的地地点／大厦／屋邨／站名','Enter place / building / estate / station'],
+['揀圖示','选图示','Choose an icon'],
+['儲存目的地','储存目的地','Save destination'],
+['取消','取消','Cancel'],
+['改','改','Edit'],
+['刪除','删除','Delete'],
+['編輯目的地','编辑目的地','Edit destination'],
+['請先入目的地名，同埋喺建議入面揀一個地點。','请先入目的地名，同埋在建议里面选一个地点。','Please enter a name and pick a place from the suggestions.'],
+['最多收藏 12 個目的地，刪走一個先再加啦。','最多收藏 12 个目的地，删走一个先再加啦。','You can save up to 12 destinations — delete one before adding another.'],
+['已儲存目的地，首頁同收藏頁一㩒就查到點去。','已储存目的地，首页和收藏页一点就查到怎么去。','Destination saved — one tap on Home or Favourites plans the journey.'],
+['已刪除目的地。','已删除目的地。','Destination deleted.'],
+['偵測緊你嘅位置，去「','侦测紧你的位置，去「','Locating you, heading to “'],
+['」…','」…','”…'],
+['偵測唔到位置，用返你之前揀嘅位置做起點去「','侦测不到位置，用回你之前选的位置做起点去「','Could not locate you, so your previously chosen position is the origin for “'],
+['」。想用而家位置，可以再㩒多次目的地。','」。想用现在位置，可以再点多次目的地。','”. Tap the destination again to retry locating.'],
+['目的地已填好「','目的地已填好「','Destination filled in: “'],
+['」，入埋起點再㩒「搜尋搭法」就得。','」，入埋起点再点「搜索路线」就得。','”. Enter an origin and tap Search journeys.'],
+['㩒去查點去','点去查怎么去','Tap to plan the journey'],
+['去收藏目的地','去收藏目的地','Save a destination'],
+['一㩒查點去嘅目的地','一点查怎么去的目的地','One-tap destinations'],
+['屋企','家里','Home'],
+['公司','公司','Work'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V290);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -4714,7 +4837,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.89';
+const APP_VERSION = '2.90';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4902,6 +5025,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.90', '收藏目的地一㩒查點去：米提議收藏位置可以收藏目的地，㩒入去就自動偵測當前位置點去到。而家「收藏」頁有「📍 我嘅目的地」，可以加屋企、公司、阿媽屋企等等（自訂名、揀圖示 🏠💼🏥🛍️🎓🍽️⭐📍，最多 12 個），地點用返平時搜尋建議揀。㩒一下目的地就會即刻偵測你而家位置做起點、目的地填好、自動搜尋搭法；偵測唔到會用返之前揀嘅位置，或者叫你入起點，唔會卡住。首頁「我嘅常用」亦有最多 4 個目的地大掣，用得最多自動排前。之前設定咗嘅屋企／公司會自動變成目的地，兩邊同步，唔使入兩次。目的地只存喺你部裝置，定位唔會儲存。',
+    '收藏目的地一点查怎么去：米提议收藏位置可以收藏目的地，点进去就自动侦测当前位置怎么去到。现在「收藏」页有「📍 我的目的地」，可以加家里、公司、妈妈家等等（自订名、选图示 🏠💼🏥🛍️🎓🍽️⭐📍，最多 12 个），地点用回平时搜索建议选。点一下目的地就会即刻侦测你现在位置做起点、目的地填好、自动搜索路线；侦测不到会用回之前选的位置，或者叫你入起点，不会卡住。首页「我的常用」亦有最多 4 个目的地大按钮，用得最多自动排前。之前设置了的家里／公司会自动变成目的地，两边同步，不用入两次。目的地只存在你部装置，定位不会储存。',
+    'Saved destinations, one tap to plan: Mai suggested saving destinations you can tap to auto-detect where you are and see how to get there. Favourites now has “📍 My destinations” — add home, work, mum\'s place and more (custom name, icon 🏠💼🏥🛍️🎓🍽️⭐📍, up to 12), picking the place from the usual search suggestions. One tap locates you as the origin, fills the destination and searches journeys straight away; if locating fails it falls back to your previously chosen position or asks for an origin, never hanging. Home shows up to 4 large destination buttons, most-used first. Existing home/work places become destinations automatically and stay in sync, so nothing is entered twice. Destinations stay on your device; your location is never stored.'],
   ['v2.89', '步行地圖放大＋落車都有地圖：朋友話步行地圖太細、最好可以放大，又問落車之後點解冇地圖去終點。而家每段步行（去上車、轉車、落車去終點）都有「🗺 本頁地圖睇步行段」，㩒地圖或者「🔍 放大」會彈出接近全屏嘅大視窗，可以雙指放大、拖嚟睇，右上角大粒「✕ 關閉」返去原本步驟。地圖兩端加咗大字標籤同距離（起點／上車站／落車站／終點），老人家都睇得清。之前落車站離終點近過 30 米，成個地圖掣會唔出，而家 10 米以上就有地圖；虛線仍然係直線近似，實際街道點行睇 Google 步行導航。多謝朋友意見🙏',
     '步行地图放大＋下车都有地图：朋友说步行地图太小、最好可以放大，又问下车之后为什么没有地图去终点。现在每段步行（去上车、转车、下车去终点）都有「🗺 本页地图看步行段」，点击地图或者「🔍 放大」会弹出接近全屏的大视窗，可以双指放大、拖来看，右上角大粒「✕ 关闭」回去原本步骤。地图两端加了大字标签和距离（起点／上车站／下车站／终点），老人家都看得清。之前下车站离终点近过 30 米，整个地图按钮会不出，现在 10 米以上就有地图；虚线仍然是直线近似，实际街道怎么走看 Google 步行导航。多谢朋友意见🙏',
     'Bigger walking map, and a map after alighting too: a friend said the walking map was too small and asked why there was no map from the alighting stop to the destination. Every walking leg (to boarding, transfer, and alighting to destination) now has the in-page walking map; tapping the map or “🔍 Enlarge” opens a near-fullscreen popup you can pinch-zoom and drag, with a big “✕ Close” back to the same step. Both ends carry large labels with the distance (start / boarding / alighting / destination). Previously, when the alighting stop was under 30 m from the destination the whole map button vanished; it now shows from 10 m. The dotted line is still a straight-line approximation — Google walking directions remain for actual streets. Thank you for the feedback 🙏'],
@@ -5043,7 +5169,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5070,6 +5196,9 @@ if (typeof module !== 'undefined' && module.exports) {
     FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
     wheelchairInfo, WHEELCHAIR_LEGEND,
     addRecent, toggleFavJourney, journeyKey,
+    DEST_MAX, DEST_ICONS, normalizeDest, sortDestinations,
+    addDestination, updateDestination, removeDestination,
+    bumpDestUsage, seedDestinations, syncSavedPlaceDest,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
     legDisruptions, optionDisruption, validateDataset, validateFreq,
@@ -5415,6 +5544,7 @@ const state = {
   fareType: store.get('fareType') || 'adult',
   leadMin: Number(store.get('leadMin')) || 10,
   savedPlaces: storeJson('savedPlaces', {}),   // {home:{name,lat,lng}, work:{...}}
+  favDests: storeJson('favDestinations', null), // v2.90 null = never set (seed home/work)
   recents: storeJson('recentJourneys', []),
   favJourneys: storeJson('favJourneys', []),
   placeHistory: storeJson('placeHistory', []),
@@ -5472,6 +5602,26 @@ function clearPlaceHistory() {
  state.savedPlaces && state.savedPlaces.work,
  ...(state.recents || []), ...(state.favJourneys || []),
  ...(state.placeHistory || [])].forEach(registerPlaceNames);
+/* v2.90 favourite destinations: seed once from home/work, then the
+   list is the single source; settings home/work edits sync in via
+   syncSavedPlaceDest, destination edits of kind home/work sync back
+   to savedPlaces (nearby 返屋企/返工 + commute keep working). */
+if (!Array.isArray(state.favDests)) {
+  state.favDests = seedDestinations(state.savedPlaces);
+  store.set('favDestinations', JSON.stringify(state.favDests));
+} else {
+  state.favDests = sortDestinations(state.favDests);
+}
+state.favDests.forEach(d => registerPlaceNames(d.place));
+function saveFavDests() {
+  state.favDests = sortDestinations(state.favDests);
+  store.set('favDestinations', JSON.stringify(state.favDests));
+}
+function syncDestToSavedPlace(dest) {
+  if (!dest || !dest.kind) return;
+  state.savedPlaces[dest.kind] = { ...dest.place };
+  store.set('savedPlaces', JSON.stringify(state.savedPlaces));
+}
 const favSet = () => new Set(state.favs.map(f => f.key));
 function saveFavs() { store.set('favourites', JSON.stringify(state.favs)); }
 function toggleFav(routeIdx, stopIdx) {
@@ -6205,6 +6355,9 @@ function renderSavedPlacesSettings() {
       sub: place.sub || place.kind || '', subEn: place.subEn || ''
     };
     saveSettings();
+    state.favDests = syncSavedPlaceDest(state.favDests, kind,
+      state.savedPlaces[kind]);
+    saveFavDests();
     savePlaceHistory(state.savedPlaces[kind]);
     refreshAll();
     const st = $('#sp-' + kind + '-status');
@@ -6260,11 +6413,243 @@ function renderSavedPlacesSettings() {
       const kind = b.dataset.clearPlace;
       delete state.savedPlaces[kind];
       saveSettings();
+      state.favDests = syncSavedPlaceDest(state.favDests, kind, null);
+      saveFavDests();
       refreshAll();
       const st = $('#sp-' + kind + '-status');
       if (st) st.textContent = '已清除' +
         (kind === 'home' ? '屋企' : '公司') + '設定。';
     }));
+}
+/* v2.90 收藏目的地: CRUD in 收藏 tab; tap = fresh GPS detect as
+   origin + saved destination + immediate journey search. GPS fail
+   falls back to the remembered manual centre / last session fix,
+   else destination stays filled and origin is asked for — the
+   flow never hangs (requestLocation has its own timeout). */
+let destEditingId = null;
+let destFormIcon = '📍';
+let destSelectedPlace = null;
+async function goToDestination(dest) {
+  if (!dest || !dest.place) return;
+  state.favDests = bumpDestUsage(state.favDests, dest.id);
+  saveFavDests();
+  if (typeof renderHomeCommon === 'function') renderHomeCommon();
+  renderFavDestinations();
+  if (state.detailRoute != null) closeDetail();
+  switchTab('journey');
+  state.jTimeMode = 'now';
+  $$('#j-time-seg button').forEach(b =>
+    b.classList.toggle('on', b.dataset.t === 'now'));
+  $('#j-time-picker').classList.add('hidden');
+  $('#j-time-hint').classList.add('hidden');
+  renderFestivalStrip(Date.now());
+  const place = dest.place;
+  state.jTo = { name: place.name, nameEn: place.nameEn || '',
+                lat: place.lat, lng: place.lng };
+  registerPlaceNames(place);
+  $('#j-to').value = place.name;
+  $('#j-to-suggest').classList.add('hidden');
+  $('#j-status').textContent =
+    '偵測緊你嘅位置，去「' + dest.label + '」…';
+  const res = await requestLocation();
+  if (res && res.lat != null) {
+    state.jFrom = { name: '我嘅位置', lat: res.lat, lng: res.lng };
+    $('#j-from').value = '我嘅位置';
+    $('#j-from-suggest').classList.add('hidden');
+    renderJourney();
+    return;
+  }
+  const fallback = (state.centre && state.centre.kind !== 'gps'
+      ? { name: state.centre.label || '之前揀嘅位置',
+          lat: state.centre.lat, lng: state.centre.lng }
+      : state.lastGps
+        ? { name: '我嘅位置', lat: state.lastGps.lat,
+            lng: state.lastGps.lng }
+        : null);
+  if (fallback) {
+    state.jFrom = fallback;
+    $('#j-from').value = fallback.name;
+    $('#j-from-suggest').classList.add('hidden');
+    await renderJourney();
+    $('#j-status').textContent =
+      '偵測唔到位置，用返你之前揀嘅位置做起點去「' +
+      dest.label + '」。想用而家位置，可以再㩒多次目的地。';
+    return;
+  }
+  state.jFrom = null;
+  $('#j-from').value = '';
+  $('#j-status').textContent =
+    (LOC_ERRORS[res && res.error] || LOC_ERRORS.TIMEOUT) +
+    '目的地已填好「' + dest.label +
+    '」，入埋起點再㩒「搜尋搭法」就得。';
+  $('#j-from').focus();
+}
+function renderFavDestinations() {
+  const box = $('#fav-destinations');
+  if (!box) return;
+  const dests = sortDestinations(state.favDests);
+  const editing = dests.find(d => d.id === destEditingId) || null;
+  let h = '<div class="card"><h2 class="set-h">📍 我嘅目的地</h2>' +
+    '<p class="hint">㩒一下就自動偵測你而家位置，即刻查點去。' +
+    '目的地只存喺你部裝置，定位唔會儲存。</p>';
+  if (dests.length) {
+    h += dests.map(d =>
+      '<div class="dest-row">' +
+      '<button type="button" class="btn primary dest-go" ' +
+      'data-dest-go="' + esc(d.id) + '">' +
+      '<span class="dest-icon">' + d.icon + '</span>' +
+      '<span class="dest-text"><b>' + esc(d.label) + '</b>' +
+      '<span class="dest-sub">' + esc(d.place.name) +
+      (d.place.sub ? ' · ' + esc(d.place.sub) : '') +
+      '</span></span></button>' +
+      '<button type="button" class="btn small" data-dest-edit="' +
+      esc(d.id) + '">改</button>' +
+      '<button type="button" class="btn small" data-dest-del="' +
+      esc(d.id) + '">刪除</button></div>').join('');
+  } else {
+    h += '<p class="hint">未有收藏目的地。加屋企、公司、' +
+      '阿媽屋企等等，之後一㩒就查到點去。</p>';
+  }
+  h += '<div class="dest-form">' +
+    '<label class="field-label">' +
+    (editing ? '編輯目的地' : '➕ 加目的地') + '</label>' +
+    '<input id="dest-label" type="text" maxlength="20" ' +
+    'placeholder="目的地名（例：屋企、阿媽屋企）" autocomplete="off" ' +
+    'value="' + (editing ? esc(editing.label) : '') + '">' +
+    '<div class="dest-icons" role="group" aria-label="揀圖示">' +
+    DEST_ICONS.map(ic =>
+      '<button type="button" class="dest-icon-btn' +
+      (ic === destFormIcon ? ' on' : '') +
+      '" data-dest-icon="' + ic + '">' + ic + '</button>').join('') +
+    '</div>' +
+    '<div class="suggest-wrap">' +
+    '<input id="dest-place" type="text" ' +
+    'placeholder="入目的地地點／大廈／屋邨／站名" autocomplete="off" ' +
+    'value="' + (editing ? esc(editing.place.name) : '') + '">' +
+    '<div id="dest-place-suggest" class="suggest hidden"></div></div>' +
+    '<div class="btn-row">' +
+    '<button type="button" class="btn primary" id="btn-dest-save">' +
+    '儲存目的地</button>' +
+    (editing
+      ? '<button type="button" class="btn" id="btn-dest-cancel">' +
+        '取消</button>' : '') +
+    '</div><p class="hint" id="dest-status"></p></div></div>';
+  box.innerHTML = h;
+  const status = box.querySelector('#dest-status');
+  box.querySelectorAll('[data-dest-go]').forEach(b =>
+    b.addEventListener('click', () => {
+      const d = dests.find(x => x.id === b.dataset.destGo);
+      if (d) goToDestination(d);
+    }));
+  box.querySelectorAll('[data-dest-edit]').forEach(b =>
+    b.addEventListener('click', () => {
+      const d = dests.find(x => x.id === b.dataset.destEdit);
+      if (!d) return;
+      destEditingId = d.id;
+      destFormIcon = d.icon;
+      destSelectedPlace = d.place;
+      renderFavDestinations();
+      const inp = $('#dest-label');
+      if (inp) inp.focus();
+    }));
+  box.querySelectorAll('[data-dest-del]').forEach(b =>
+    b.addEventListener('click', () => {
+      const d = dests.find(x => x.id === b.dataset.destDel);
+      state.favDests = removeDestination(state.favDests,
+        b.dataset.destDel);
+      if (d && d.kind) {
+        delete state.savedPlaces[d.kind];
+        store.set('savedPlaces', JSON.stringify(state.savedPlaces));
+        renderSavedBox();
+      }
+      if (destEditingId === b.dataset.destDel) destEditingId = null;
+      saveFavDests();
+      renderFavDestinations();
+      if (typeof renderHomeCommon === 'function') renderHomeCommon();
+      toastMsg('已刪除目的地。');
+    }));
+  box.querySelectorAll('[data-dest-icon]').forEach(b =>
+    b.addEventListener('click', () => {
+      destFormIcon = b.dataset.destIcon;
+      box.querySelectorAll('[data-dest-icon]').forEach(x =>
+        x.classList.toggle('on', x === b));
+    }));
+  const placeInput = box.querySelector('#dest-place');
+  const sug = box.querySelector('#dest-place-suggest');
+  if (placeInput && sug)
+    attachSuggest(placeInput, sug, hit => {
+      destSelectedPlace = hit;
+    }, { history: true, selectOnFocus: true });
+  const cancel = box.querySelector('#btn-dest-cancel');
+  if (cancel) cancel.addEventListener('click', () => {
+    destEditingId = null;
+    destSelectedPlace = null;
+    destFormIcon = '📍';
+    renderFavDestinations();
+  });
+  const saveBtn = box.querySelector('#btn-dest-save');
+  if (saveBtn) saveBtn.addEventListener('click', async () => {
+    const label = box.querySelector('#dest-label').value.trim();
+    if (sug && sug._cancelSuggest) sug._cancelSuggest();
+    if (sug) sug.classList.add('hidden');
+    if (!label || !placeInput.value.trim()) {
+      status.textContent =
+        '請先入目的地名，同埋喺建議入面揀一個地點。';
+      return;
+    }
+    status.textContent = '搵緊「' + placeInput.value.trim() + '」…';
+    const res = await resolveField(placeInput, destSelectedPlace);
+    if (res.choices) {
+      status.textContent = '「' + res.query +
+        '」有幾個相似地點，請㩒一個：';
+      renderSuggestBox(placeInput, sug, res.choices, hit => {
+        destSelectedPlace = hit;
+        saveBtn.click();
+      });
+      return;
+    }
+    if (!res.place) {
+      status.textContent = notFoundText(res, '目的地');
+      return;
+    }
+    const place = {
+      name: res.place.name, nameEn: res.place.nameEn || '',
+      sub: res.place.sub || res.place.kind || '',
+      subEn: res.place.subEn || '',
+      lat: res.place.lat, lng: res.place.lng
+    };
+    if (editing) {
+      state.favDests = updateDestination(state.favDests, editing.id,
+        { label, icon: destFormIcon, place });
+      const updated = state.favDests.find(d => d.id === editing.id);
+      syncDestToSavedPlace(updated);
+    } else {
+      const added = addDestination(state.favDests, {
+        id: 'd' + Date.now().toString(36),
+        label, icon: destFormIcon, place
+      });
+      if (added.error === 'full') {
+        status.textContent =
+          '最多收藏 12 個目的地，刪走一個先再加啦。';
+        return;
+      }
+      if (added.error) {
+        status.textContent =
+          '請先入目的地名，同埋喺建議入面揀一個地點。';
+        return;
+      }
+      state.favDests = added.list;
+    }
+    saveFavDests();
+    savePlaceHistory(place);
+    destEditingId = null;
+    destSelectedPlace = null;
+    destFormIcon = '📍';
+    renderFavDestinations();
+    renderSavedBox();
+    if (typeof renderHomeCommon === 'function') renderHomeCommon();
+    toastMsg('已儲存目的地，首頁同收藏頁一㩒就查到點去。');
+  });
 }
 function renderFavJourneys() {
   const box = $('#fav-journeys');
@@ -8696,7 +9081,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.89-web.1');
+  lines.push('而家網站版本：v2.90-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8881,7 +9266,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.89-web.1' +
+    foot.textContent = '米等車網站版 v2.90-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9781,11 +10166,25 @@ async function renderHomeCommon() {
   const favs = (state.favs || []).slice(0, 6);
   let body = '';
   if (!collapsed) {
-    body += '<div class="home-common-actions">' +
-      '<button type="button" class="btn primary home-common-go" data-home-go="home">🏠 返屋企' +
-      (sp.home ? '：' + esc(sp.home.name) : '（未設定）') + '</button>' +
-      '<button type="button" class="btn primary home-common-go" data-home-go="work">💼 返工' +
-      (sp.work ? '：' + esc(sp.work.name) : '（未設定）') + '</button></div>';
+    // v2.90: one-tap destinations (max 4, most-used first) replace
+    // the old home/work pair — home/work migrated into the list.
+    const dests = sortDestinations(state.favDests).slice(0, 4);
+    if (dests.length) {
+      body += '<p class="hint home-common-sub">一㩒查點去嘅目的地</p>' +
+        '<div class="home-common-actions">' +
+        dests.map(d =>
+          '<button type="button" class="btn primary home-common-go" ' +
+          'data-home-dest="' + esc(d.id) + '">' + d.icon + ' ' +
+          esc(d.label) + '<span class="home-dest-sub">' +
+          esc(d.place.name) + '</span></button>').join('') +
+        '</div>';
+    } else {
+      body += '<p class="hint">未有收藏目的地：加屋企、公司等等，' +
+        '之後一㩒就自動偵測位置查點去。</p>' +
+        '<div class="btn-row"><button type="button" ' +
+        'class="btn small primary" data-home-add-dest>' +
+        '去收藏目的地</button></div>';
+    }
     if (favs.length) {
       body += '<p class="hint home-common-sub">常用路線下一班</p>' +
         favs.map((f, i) => {
@@ -9815,8 +10214,15 @@ async function renderHomeCommon() {
     store.set('homeCommonCollapsed', collapsed ? '0' : '1');
     renderHomeCommon();
   });
-  box.querySelectorAll('[data-home-go]').forEach(b =>
-    b.addEventListener('click', () => goSavedPlace(b.dataset.homeGo)));
+  box.querySelectorAll('[data-home-dest]').forEach(b =>
+    b.addEventListener('click', () => {
+      const d = sortDestinations(state.favDests)
+        .find(x => x.id === b.dataset.homeDest);
+      if (d) goToDestination(d);
+    }));
+  const addDestBtn = box.querySelector('[data-home-add-dest]');
+  if (addDestBtn) addDestBtn.addEventListener('click', () =>
+    switchTab('favs'));
   const addBtn = box.querySelector('[data-home-add-fav]');
   if (addBtn) addBtn.addEventListener('click', () => switchTab('routes'));
   if (!collapsed) {
@@ -10022,7 +10428,7 @@ function switchTab(tab) {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['nearby', 'journey', 'routes', 'favs', 'settings'].forEach(t =>
     $('#tab-' + t).classList.toggle('hidden', t !== tab));
-  if (tab === 'favs') { renderFavJourneys(); renderFavs(); }
+  if (tab === 'favs') { renderFavDestinations(); renderFavJourneys(); renderFavs(); }
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderSavedPlacesSettings(); renderDataStatus();
@@ -10486,7 +10892,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.89-web.1';
+    supportVer.textContent = '米等車網站版 v2.90-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
