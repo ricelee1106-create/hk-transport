@@ -878,7 +878,8 @@ function festivalBanner(ms) {
   return null;
 }
 /* --- v2.87 Christmas atmosphere (米: 聖誕幾日加點氣氛) ---
-   Santa hat on the header logo, gentle snow behind the cards and
+   Santa hat beside the header title (v2.88: 米 said on the logo
+   looked odd, 「放係米等車標題隔離就好」), gentle snow behind the cards and
    a greeting in the one-line notice. Date-gated to Dec 24-26
    local time every year, so it switches itself off on Dec 27
    with no manual step. Decoration only: pointer-events none,
@@ -4701,7 +4702,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.87';
+const APP_VERSION = '2.88';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -4865,6 +4866,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.88', '聖誕帽搬去標題隔離：米睇完 v2.87 截圖話聖誕帽加喺圓形 logo 上面怪怪哋，遮住草帽同巴士，叫我放喺「米等車」標題隔離就好。而家頂帽斜戴喺標題右邊，唔遮標題字、副題同版本行；落雪、聖誕祝福同紅綠金主題照舊，12 月 24 至 26 日出現、27 日自動消失。聖誕快樂，夜歸平安🎅',
+    '圣诞帽搬去标题隔壁：米看完 v2.87 截图说圣诞帽加在圆形 logo 上面怪怪的，遮住草帽和巴士，叫我放在「米等车」标题隔壁就好。现在帽子斜戴在标题右边，不遮标题字、副题和版本行；落雪、圣诞祝福和红绿金主题照旧，12 月 24 至 26 日出现、27 日自动消失。圣诞快乐，夜归平安🎅',
+    'Santa hat moved beside the title: Mai saw the v2.87 screenshot and said the hat over the round logo looked odd, covering the straw hat and bus — better beside the “Mai Dang Che” title. The hat now sits tilted at the right of the title, clear of the title text, subtitle and version line. Snow, the Christmas greeting and the red/green/gold theme are unchanged, showing 24–26 December and switching off on the 27th. Merry Christmas, and get home safe 🎅'],
   ['v2.87', '聖誕氣氛三樣齊：米話聖誕幾日朋友一開 App／網站可以加點聖誕氣氛。而家 12 月 24 至 26 日，頁頂米仔會戴聖誕帽，背景有雪花輕輕飄（喺內容後面，唔遮字、唔阻撳掣），通知嗰一行會加「🎄 聖誕快樂，夜歸平安」；12 月 27 日自動消失，唔使手動閂，每年聖誕自動再出現。設定「介面主題」場景主題色亦加咗紅綠金「聖誕快樂」主題，鍾意先揀，唔會強制轉你而家嘅主題，過咗聖誕都留得。港鐵官方綫色不變。聖誕快樂，夜歸平安🎅',
     '圣诞气氛三样齐：米说圣诞几天朋友一开 App／网站可以加点圣诞气氛。现在 12 月 24 至 26 日，页顶米仔会戴圣诞帽，背景有雪花轻轻飘（在内容后面，不遮字、不阻点击），通知那一行会加「🎄 圣诞快乐，夜归平安」；12 月 27 日自动消失，不用手动关，每年圣诞自动再出现。设置「界面主题」场景主题色亦加了红绿金「圣诞快乐」主题，喜欢才选，不会强制转你现在的主题，过了圣诞都留得。港铁官方线色不变。圣诞快乐，夜归平安🎅',
     'Christmas atmosphere, all three: Mai wanted the app/website to feel festive when friends open it over Christmas. From 24 to 26 December the header mascot wears a Santa hat, snow falls gently behind the content (never over text or taps), and the one-line notice adds “🎄 Merry Christmas, get home safe”. It switches itself off on 27 December and returns each Christmas. Settings → Theme also gains a red/green/gold “Merry Christmas” scene theme — optional only, your current theme is never changed for you, and it stays available after Christmas. Official MTR line colours are unchanged. Merry Christmas, and get home safe 🎅'],
@@ -5000,7 +5004,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8516,7 +8520,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.87-web.1');
+  lines.push('而家網站版本：v2.88-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -8701,7 +8705,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.87-web.1' +
+    foot.textContent = '米等車網站版 v2.88-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -9875,15 +9879,17 @@ window.__openTab = tab => {
 };
 
 /* v2.87: Santa hat + snow, Dec 24-26 only (see isChristmasPeriod).
-   Hat is an original inline SVG overlay on the header logo; the
-   permanent logo/icon files are untouched. Snow flakes sit in a
+   Hat is an original inline SVG beside the 「米等車」 title text
+   (v2.88, per 米's screenshot feedback — on the round logo it
+   covered the straw hat/bus and looked odd); the logo itself and
+   permanent icon files are untouched. Snow flakes sit in a
    fixed layer behind the opaque cards (z-index 0, main above),
    pointer-events none, and stop under prefers-reduced-motion. */
 function applyChristmas() {
   if (!isChristmasPeriod()) return;
   document.documentElement.classList.add('xmas');
-  const logo = document.querySelector('#appbar .logo');
-  if (logo && !logo.querySelector('.santa-hat')) {
+  const title = document.querySelector('#appbar .appbar-text h1');
+  if (title && !title.querySelector('.santa-hat')) {
     const hat = document.createElement('span');
     hat.className = 'santa-hat';
     hat.setAttribute('aria-hidden', 'true');
@@ -9892,7 +9898,7 @@ function applyChristmas() {
       '<path d="M14 58 C20 26 44 8 74 12 C58 20 50 34 50 50 L86 58 Z" fill="#c62828"/>' +
       '<rect x="8" y="52" width="84" height="14" rx="7" fill="#ffffff"/>' +
       '<circle cx="80" cy="16" r="11" fill="#ffffff"/></svg>';
-    logo.appendChild(hat);
+    title.appendChild(hat);
   }
   if (!document.querySelector('.xmas-snow')) {
     const snow = document.createElement('div');
@@ -10304,7 +10310,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.87-web.1';
+    supportVer.textContent = '米等車網站版 v2.88-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

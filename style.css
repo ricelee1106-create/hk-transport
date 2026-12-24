@@ -568,11 +568,14 @@ html[data-theme="xmas"] #main{position:relative;z-index:1}
 html[data-theme="xmas"] #appbar{overflow:hidden}
 html[data-theme="xmas"] #appbar::after{content:"";position:absolute;right:-8px;top:-14px;width:104px;height:104px;background-repeat:no-repeat;background-size:contain;opacity:.16;pointer-events:none;z-index:0;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27120%27%20height%3D%27120%27%20viewBox%3D%270%200%20120%20120%27%3E%3Cg%20fill%3D%27%23ffffff%27%3E%3Cpath%20d%3D%27M60%208%20L84%2052%20H72%20L92%2086%20H28%20L48%2052%20H36%20Z%27%2F%3E%3Crect%20x%3D%2754%27%20y%3D%2786%27%20width%3D%2712%27%20height%3D%2716%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
 html[data-theme="xmas"] #appbar>*{position:relative;z-index:1}
-/* Santa hat overlay on header logo (Dec 24-26, class added by JS) */
-html.xmas .logo{position:relative}
-.santa-hat{position:absolute;top:-4px;right:-6px;width:58px;line-height:0;pointer-events:none;transform:rotate(10deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+/* Santa hat beside the title text (Dec 24-26, class added by JS;
+   v2.88 米: on the logo looked odd, beside 「米等車」 is right).
+   h1 shrinks to fit its text so the hat anchors to the last
+   character, tilted above-right, clear of subtitle/version. */
+html.xmas .appbar-text h1{position:relative;display:inline-block}
+.santa-hat{position:absolute;top:-8px;right:-40px;width:42px;line-height:0;pointer-events:none;transform:rotate(12deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
 .santa-hat svg{width:100%;height:auto;display:block}
-@media (max-width:380px){.santa-hat{width:54px;top:-3px;right:-5px}}
+@media (max-width:380px){.santa-hat{width:38px;top:-7px;right:-36px}}
 /* Gentle snow behind opaque cards */
 .xmas-snow{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 html.xmas #main{position:relative;z-index:1}
