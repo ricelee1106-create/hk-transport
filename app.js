@@ -4366,6 +4366,7 @@ const I18N_PHRASES_V291 = [
 ['清除','清除','Clear'],
 ['刪除一個字','删除一个字','Delete one character'],
 ['收起鍵盤','收起键盘','Hide keypad'],
+['入路線編號','入路线编号','Enter route number'],
 ['顯示鍵盤','显示键盘','Show keypad'],
 ['搵唔到呢個編號嘅路線，㩒 ✕ 清除再試。','找不到这个编号的路线，点 ✕ 清除再试。','No route with this number — tap ✕ to clear and try again.'],
 ['📍 你附近嘅車（','📍 你附近的车（','📍 Buses near you ('],
@@ -4953,7 +4954,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '2.91';
+const APP_VERSION = '2.92';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5141,6 +5142,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v2.92', '查路線鍵盤唔再遮住輸入：米夜晚出街試 v2.91，截圖話輸入唔錯，但鍵盤太大，入咗咩數字、結果係咩都要拉落先睇到。而家開住鍵盤嗰陣頁頂會縮細，入咗嘅編號大字顯示喺鍵盤正上面，結果喺中間自己碌，數字掣、字母掣、結果同編號同一版面睇晒，唔使拉上拉落。鍵盤掣仍然大粒易㩒，字母照樣跟數字變（入 6 出 A、C、D、E、F、P、R、X），附近嘅車喺未入數字前照樣自動顯示。收起鍵盤就回復平時版面。多謝米即刻截圖話我知🙏',
+    '查路线键盘不再遮住输入：米夜晚出街试 v2.91，截图说输入不错，但键盘太大，入了什么数字、结果是什么都要拉下才看到。现在开着键盘时页顶会缩细，入了的编号大字显示在键盘正上面，结果在中间自己滚，数字按钮、字母按钮、结果和编号同一版面看完，不用拉上拉下。键盘按钮仍然大粒易点，字母照样跟数字变（入 6 出 A、C、D、E、F、P、R、X），附近的车在未入数字前照样自动显示。收起键盘就回复平时版面。多谢米即刻截图告诉我🙏',
+    'Route keypad no longer hides what you typed: Mai tried v2.91 out at night and sent a screenshot — typing felt good, but the keypad filled the screen and the entered number and results were off-screen above. Now, while the keypad is open the header shrinks, the number you entered shows in large text directly above the keypad, and results scroll in their own area between them, so digits, letters, results and your entry are all visible together with no page scrolling. Buttons stay large and easy to tap, letters still follow your digits (type 6 for A, C, D, E, F, P, R, X), and nearby buses still show automatically before you type. Hiding the keypad restores the usual layout. Thank you for the instant screenshot 🙏'],
   ['v2.91', '查路線大字版＋一㩒睇附近車：朋友話查路線啲字同顯示太細，想用大字模式，又想一㩒查路線就偵測埋附近有咩巴士。而家查路線預設「🔢 路線編號」大鍵盤，數字掣大粒，字母掣會跟住你入嘅數字即時變——只顯示真係配到路線嘅字母（例如入 6 就出 A、C、D、E、F、P、R、X，入 68 就只出 68 開頭真係有嘅字母），唔會㩒到冇嘅車。結果列表字體加大，路線號碼同目的地一眼睇清，㩒入照樣睇沿途每個站等候時間。想用站名查，㩒「🔤 站名搜尋」就得，選擇會記住。一入查路線頁亦會自動偵測位置，上面列出「📍 你附近嘅車」，九巴／龍運、城巴、綠色小巴、港鐵分組大字顯示最近上車站、步行距離同即時等候；偵測唔到會講明，你照樣可以搜尋路線。位置只用嚟顯示附近嘅車，唔會儲存。多謝朋友意見🙏',
     '查路线大字版＋一点看附近车：朋友说查路线的字和显示太小，想用大字模式，又想一点查路线就侦测埋附近有什么巴士。现在查路线预设「🔢 路线编号」大键盘，数字按钮大粒，字母按钮会跟着你入的数字即时变——只显示真系配到路线的字母（例如入 6 就出 A、C、D、E、F、P、R、X，入 68 就只出 68 开头真系有的字母），不会点到没有的车。结果列表字体加大，路线号码和目的地一眼看清，点入照样看沿途每个站等候时间。想用站名查，点「🔤 站名搜索」就得，选择会记住。一入查路线页亦会自动侦测位置，上面列出「📍 你附近的车」，九巴／龙运、城巴、绿色小巴、港铁分组大字显示最近上车站、步行距离和实时等候；侦测不到会讲明，你照样可以搜索路线。位置只用来显示附近的车，不会储存。多谢朋友意见🙏',
     'Routes tab in big text, plus nearby buses on open: a friend said route search text was too small and wanted a big-text mode, with nearby buses detected as soon as the Routes tab opens. Routes now defaults to a “🔢 Route number” big keypad with large digit buttons, and the letter buttons change as you type — only letters that really combine with your digits into a route are shown (type 6 and you get A, C, D, E, F, P, R, X; type 68 and only real 68x letters appear), so you cannot tap a bus that does not exist. Result rows are larger, route number and destination clear at a glance, tapping still shows live waiting times at every stop. “🔤 Stop name” keeps station-name search, and your choice is remembered. Opening Routes also locates you and lists “📍 Buses near you” grouped by KMB/LWB, Citybus, green minibus and MTR in large text with nearest boarding stop, walking distance and live waits; if locating fails it says so and route search still works. Location is only used to show nearby buses and is never stored. Thank you for the feedback 🙏'],
@@ -5288,7 +5292,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8586,11 +8590,24 @@ function routeBigRowHtml(r, extraSub, boardPos) {
     ' · ' + routeStops(r).length + ' 個站' +
     (extraSub || '') + '</div></div>';
 }
+/* v2.92: while the keypad is open on 查路線, body classes compact
+   the header/card and give results/nearby their own scroll area, so
+   entered digits + top results + keypad are all visible together
+   without page scrolling (米 screenshot: keypad filled the screen,
+   typed digits/results were off-screen above). */
+function updateRouteLayoutClass() {
+  const open = state.tab === 'routes' && state.routeMode === 'code' &&
+    state.routeKeypadOpen;
+  document.body.classList.toggle('route-keypad-open', !!open);
+  document.body.classList.toggle('route-typing',
+    !!(open && state.routeCode));
+}
 function renderRouteKeypad() {
   const box = $('#route-keypad');
   if (!box) return;
   const codeMode = state.routeMode === 'code';
   box.classList.toggle('hidden', !codeMode);
+  updateRouteLayoutClass();
   if (!codeMode) return;
   const disp = $('#route-code-display');
   if (disp) {
@@ -8607,6 +8624,12 @@ function renderRouteKeypad() {
     '<button type="button" class="keypad-btn" data-keypad="' + k +
     '" aria-label="' + k + '">' + k + '</button>';
   box.innerHTML =
+    '<div class="keypad-display-row">' +
+    '<div class="keypad-display' + (state.routeCode ? '' : ' empty') +
+    '" aria-live="polite">' + esc(state.routeCode || '入路線編號') +
+    '</div>' +
+    '<button type="button" class="keypad-toggle keypad-hide" ' +
+    'data-keypad-toggle>收起鍵盤</button></div>' +
     '<div class="keypad-main"><div class="keypad-digits">' +
     ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(digitBtn).join('') +
     '<button type="button" class="keypad-btn keypad-clear" ' +
@@ -8619,9 +8642,7 @@ function renderRouteKeypad() {
       '<button type="button" class="keypad-btn keypad-letter" ' +
       'data-keypad="' + l + '" aria-label="' + l + '">' + l +
       '</button>').join('') +
-    '</div></div>' +
-    '<button type="button" class="keypad-toggle" data-keypad-toggle>' +
-    '收起鍵盤</button>';
+    '</div></div>';
 }
 function setRouteMode(mode) {
   state.routeMode = mode === 'text' ? 'text' : 'code';
@@ -9405,7 +9426,7 @@ function dataStatusText() {
   lines.push('路線／車站資料：' + (DATA.date || '內置版') +
     (meta && meta.datasetDate && meta.datasetDate === DATA.date
       ? '（已更新版）' : '（內置版）'));
-  lines.push('而家網站版本：v2.91-web.1');
+  lines.push('而家網站版本：v2.92-web.1');
   lines.push('班次頻率資料：運輸署 ' + ((FREQ && FREQ.date) || '內置版'));
   lines.push('車費資料：' +
     ((FARE_DATA && FARE_DATA.date) ? FARE_DATA.date + ' 版' : '暫缺'));
@@ -9590,7 +9611,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v2.91-web.1' +
+    foot.textContent = '米等車網站版 v2.92-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -10761,6 +10782,8 @@ function switchTab(tab) {
   }
   if (tab === 'nearby') { renderCommuteCard(); if (state.centre) renderNearby(true); }
   if (tab === 'routes') { renderRouteSearch(); ensureRouteNearby(false); }
+  if (typeof updateRouteLayoutClass === 'function')
+    updateRouteLayoutClass();
   if (tab === 'journey' && typeof renderHomeCommon === 'function') renderHomeCommon();
   window.scrollTo(0, 0);
 }
@@ -11245,7 +11268,7 @@ function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v2.91-web.1';
+    supportVer.textContent = '米等車網站版 v2.92-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
