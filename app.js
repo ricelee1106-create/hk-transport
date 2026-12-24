@@ -4869,7 +4869,7 @@ const I18N_PHRASES_V301 = [
 ['🕊 每日經文','🕊 每日经文','🕊 Daily verse'],
 ['每日經文','每日经文','Daily verse'],
 ['顯示每日經文（首頁）','显示每日经文（首页）','Show the daily verse (Home)'],
-['首頁會顯示一句聖經經文，每日一句，節日有節日經文；㩒經文卡可以睇下一句。唔想睇可以喺度關咗佢，或者㩒經文卡右上角 ✕。','首页会显示一句圣经经文，每日一句，节日有节日经文；点经文卡可以看下一句。不想看可以在这里关掉，或者点经文卡右上角 ✕。','Home shows one Bible verse a day, with festival verses at Christmas, Easter and New Year; tap the card for the next verse. Turn it off here, or tap ✕ on the card, if you would rather not see it.'],
+['首頁會用一行顯示一句聖經經文，每日一句，節日有節日經文；㩒「展開」睇全文同下一句。唔想睇可以喺度關咗佢，或者展開後㩒 ✕。','首页会用一行显示一句圣经经文，每日一句，节日有节日经文；点「展开」看全文和下一句。不想看可以在这里关掉，或者展开后点 ✕。','Home shows one Bible verse a day on a single line, with festival verses at Christmas, Easter and New Year; tap Expand for the full verse and the next one. Turn it off here, or tap ✕ after expanding, if you would rather not see it.'],
 ['顯示','显示','On'],
 ['已關閉','已关闭','Off'],
 ];
@@ -5447,7 +5447,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.01';
+const APP_VERSION = '3.02';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -5636,6 +5636,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.02', '經文收成一行，唔阻查車：米試完經文卡，話幾好但佔太多位置，問可唔可以唔用嗰個位、改用展開方式睇。而家經文收成一行，同天氣通知差唔多高：「🕊 今日經文：你出你入，耶和華要保護你…（詩篇 121:8）展開 ▸」，首頁即刻慳返好多位，查車照樣係主角。㩒「展開」先出完整經文、下一句同關閉掣，㩒「收起」返一行；每次開 App 都預設收起，唔會自己彈開阻住你。聖誕、復活節、新年、農曆新年嗰行會寫明節日經文（例如「🎄 聖誕經文」）。唔想睇嘅朋友照舊可以喺設定「🕊 每日經文」關咗佢，成行都唔會出，尊重唔同信仰。多謝米試完即刻俾意見🙏',
+    '经文收成一行，不阻查车：米试完经文卡，说几好但占太多位置，问可不可以不用那个位、改用展开方式看。现在经文收成一行，和天气通知差不多高：「🕊 今日经文：你出你入，耶和华要保护你…（诗篇 121:8）展开 ▸」，首页即刻省回好多位，查车照样是主角。点「展开」才出完整经文、下一句和关闭按钮，点「收起」回一行；每次开 App 都预设收起，不会自己弹开阻住你。圣诞、复活节、新年、农历新年那行会写明节日经文（例如「🎄 圣诞经文」）。不想看的朋友照旧可以在设置「🕊 每日经文」关掉它，整行都不会出，尊重不同信仰。多谢米试完即刻给意见🙏',
+    'Verse on one line, never blocking search: Mai tried the verse card, liked it, but said it took too much space and asked for an expand-to-read layout instead. The verse now sits on a single line, about the height of the weather notice: “🕊 Verse today: The LORD will watch over your coming and going… (Psalm 121:8) Expand ▸”, giving Home its space back with journey search still leading. Tap Expand for the full verse, the next verse and the close button; tap Collapse to return to one line. It starts collapsed every time you open the app, never springing open in your way. At Christmas, Easter, New Year and Lunar New Year the line names the festival verse (e.g. “🎄 Christmas verse”). If you would rather not see it, turn it off in Settings → “🕊 Daily verse” and the whole line disappears — every faith respected. Thank you for trying it and telling me straight away 🙏'],
   ['v3.01', '每日經文：米想加少少聖經經文元素，先試試個版面。首頁大掣下面加咗一張細細張經文卡，每日一句（出門、平安、等候、鼓勵主題，例如詩篇 121:8「你出你入，耶和華要保護你」），㩒一下睇下一句，唔阻查車，搜尋照樣係主角。聖誕、復活節、新年同農曆新年會有節日經文（聖誕係以賽亞書 9:6，農曆新年係民數記祝福）。唔想睇嘅朋友，㩒經文卡右上角 ✕ 或者去設定「🕊 每日經文」關咗佢就得，尊重唔同信仰；想睇返隨時喺設定開返。經文繁／簡／英都有，附出處。多謝米俾意見🙏',
     '每日经文：米想加少少圣经经文元素，先试试个版面。首页大按钮下面加了一张细细张经文卡，每日一句（出门、平安、等候、鼓励主题，例如诗篇 121:8「你出你入，耶和华要保护你」），点一下看下一句，不阻查车，搜索照样是主角。圣诞、复活节、新年和农历新年会有节日经文（圣诞是以赛亚书 9:6，农历新年是民数记祝福）。不想看的朋友，点经文卡右上角 ✕ 或者去设置「🕊 每日经文」关掉就得，尊重不同信仰；想看回随时在设置开返。经文繁／简／英都有，附出处。多谢米给意见🙏',
     'Daily verse: Mai wanted a little of his faith in the app, trying the layout first. A small verse card now sits under the Home big buttons — one verse a day on going out, peace, waiting and encouragement (for example Psalm 121:8, “The LORD will watch over your coming and going”), tap for the next one, never blocking journey search. Christmas, Easter, New Year and Lunar New Year bring festival verses (Isaiah 9:6 at Christmas, the Numbers blessing at Lunar New Year). If you would rather not see it, tap ✕ on the card or turn it off in Settings → “🕊 Daily verse” — every faith respected; turn it back on there any time. Verses in Traditional, Simplified and English, always with their reference. Thank you for the idea 🙏'],
@@ -5813,7 +5816,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -5984,22 +5987,27 @@ function initFontSize() {
   $$('#font-size-seg button').forEach(b =>
     b.addEventListener('click', () => applyFontSize(b.dataset.fs)));
 }
-/* --- v3.01 daily verse card （米：加少少聖經經文元素） ---
-   Small gentle card on Home under the big buttons, above the
-   saved destinations, so journey search still leads. One verse
-   a day (festival verses in their periods), tap for the next,
-   ✕ or Settings toggle turns it off — every faith respected.
-   Rendered per-language and marked data-no-i18n so the DOM
+/* --- v3.01 daily verse, v3.02 collapsed one-line （米：佔太多
+   位置，改一行展開） --- One line on Home under the big buttons
+   (「🕊 今日經文：…（出處）展開 ▸」), tap to expand the full
+   verse + next + close; default collapsed every load so journey
+   search leads. Festival label replaces 今日經文 in its period.
+   ✕ (expanded) or Settings toggle turns it off — every faith
+   respected. Rendered per-language, data-no-i18n so the DOM
    translator never rewrites verse text. */
 const VERSE_LABELS = {
-  tc: { daily: '🕊 每日經文', next: '㩒一下睇下一句',
-        close: '關閉每日經文' },
-  sc: { daily: '🕊 每日经文', next: '点一下看下一句',
-        close: '关闭每日经文' },
-  en: { daily: '🕊 Daily verse', next: 'Tap for the next verse',
-        close: 'Turn off the daily verse' }
+  tc: { daily: '🕊 每日經文', today: '🕊 今日經文',
+        expand: '展開 ▸', collapse: '收起 ▴',
+        next: '下一句', close: '關閉每日經文' },
+  sc: { daily: '🕊 每日经文', today: '🕊 今日经文',
+        expand: '展开 ▸', collapse: '收起 ▴',
+        next: '下一句', close: '关闭每日经文' },
+  en: { daily: '🕊 Daily verse', today: '🕊 Verse today',
+        expand: 'Expand ▸', collapse: 'Collapse ▴',
+        next: 'Next verse', close: 'Turn off the daily verse' }
 };
 let verseOffset = 0;
+let verseExpanded = false; // default collapsed every load (v3.02)
 function verseEnabled() { return store.get('verseOff') !== '1'; }
 function renderVerseCard() {
   const box = $('#verse-card');
@@ -6013,29 +6021,50 @@ function renderVerseCard() {
   const v = picked.verse;
   const head = picked.festival
     ? FESTIVAL_VERSES[picked.festival].label[lang] : labels.daily;
+  const lineHead = picked.festival ? head : labels.today;
+  if (!verseExpanded) {
+    box.innerHTML =
+      '<div class="card verse-card verse-collapsed" data-no-i18n>' +
+      '<button type="button" class="verse-line" ' +
+      'aria-expanded="false" aria-label="' + esc(lineHead) + '">' +
+      '<span class="verse-line-text">' + esc(lineHead) + '：' +
+      esc(v.text[lang]) + '</span>' +
+      '<span class="verse-line-ref">（' + esc(v.ref[lang]) +
+      '）</span>' +
+      '<span class="verse-expand">' + esc(labels.expand) +
+      '</span></button></div>';
+    box.querySelector('.verse-line')
+      .addEventListener('click', () => {
+        verseExpanded = true; renderVerseCard();
+      });
+    return;
+  }
   box.innerHTML =
-    '<div class="card verse-card" data-no-i18n role="button" ' +
-    'tabindex="0" aria-label="' + esc(head) + '">' +
+    '<div class="card verse-card" data-no-i18n>' +
     '<div class="verse-head"><span class="verse-title">' +
     esc(head) + '</span>' +
     '<button type="button" class="verse-close" aria-label="' +
     esc(labels.close) + '">✕</button></div>' +
     '<p class="verse-text">「' + esc(v.text[lang]) + '」</p>' +
-    '<p class="verse-ref">' + esc(v.ref[lang]) +
-    '<span class="verse-next">' + esc(labels.next) + '</span></p>' +
-    '</div>';
-  const card = box.querySelector('.verse-card');
-  const next = () => { verseOffset++; renderVerseCard(); };
-  card.addEventListener('click', next);
-  card.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault(); next();
-    }
-  });
-  card.querySelector('.verse-close')
-    .addEventListener('click', e => {
-      e.stopPropagation();
+    '<p class="verse-ref">' + esc(v.ref[lang]) + '</p>' +
+    '<div class="verse-actions">' +
+    '<button type="button" class="verse-action verse-next-btn">' +
+    esc(labels.next) + '</button>' +
+    '<button type="button" class="verse-action verse-collapse" ' +
+    'aria-expanded="true">' + esc(labels.collapse) +
+    '</button></div></div>';
+  box.querySelector('.verse-next-btn')
+    .addEventListener('click', () => {
+      verseOffset++; renderVerseCard();
+    });
+  box.querySelector('.verse-collapse')
+    .addEventListener('click', () => {
+      verseExpanded = false; renderVerseCard();
+    });
+  box.querySelector('.verse-close')
+    .addEventListener('click', () => {
       store.set('verseOff', '1');
+      verseExpanded = false;
       renderVerseCard();
       updateSettingsSummaries();
     });
@@ -6046,7 +6075,7 @@ function initVerse() {
     toggle.dataset.verseReady = '1';
     toggle.addEventListener('change', () => {
     store.set('verseOff', toggle.checked ? '0' : '1');
-    verseOffset = 0;
+    verseOffset = 0; verseExpanded = false;
       renderVerseCard();
       updateSettingsSummaries();
     });
@@ -6056,7 +6085,8 @@ function initVerse() {
   const now = new Date();
   const nextMidnight = new Date(now.getFullYear(), now.getMonth(),
     now.getDate() + 1, 0, 0, 5);
-  setTimeout(() => { verseOffset = 0; renderVerseCard(); initVerse(); },
+  setTimeout(() => { verseOffset = 0; verseExpanded = false;
+    renderVerseCard(); initVerse(); },
     Math.max(1000, nextMidnight - now));
 }
 function renderThemePicker() {
@@ -10498,7 +10528,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.01-web.1' +
+    foot.textContent = '米等車網站版 v3.02-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -12268,7 +12298,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.01-web.1';
+    supportVer.textContent = '米等車網站版 v3.02-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
