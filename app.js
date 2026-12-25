@@ -8721,7 +8721,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.21';
+const APP_VERSION = '3.22';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9604,6 +9604,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.22', '設定頁面精簡：米話設定入面「一鍵截圖求助」「新用戶導覽」「深夜安全搭法」「機場／口岸」四張卡唔需要，而家全部移除，設定頁短返好多，「收藏備份／還原」同「每日經文」照舊保留。功能本身冇刪：機場／口岸入口照舊喺首頁，深夜時段查搭法照舊會自動建議深夜安全搭法（你之前開咗／關咗嘅選擇照舊記住），新用戶第一次開 App 照舊有三步導覽。',
+    '设置页面精简：米说设置里面「一键截图求助」「新用户导览」「深夜安全路线」「机场／口岸」四张卡不需要，现在全部移除，设置页短了很多，「收藏备份／还原」和「每日经文」照旧保留。功能本身没有删：机场／口岸入口照旧在首页，深夜时段查路线照旧会自动建议深夜安全路线（你之前开了／关了的选择照旧记住），新用户第一次开 App 照旧有三步导览。',
+    'Settings tidied up — Mai said the One-tap help card, New-user tour, Night-safety journeys and Airport / border cards in Settings were not needed, so all four are removed and Settings is much shorter; Backup & restore favourites and Daily verse stay. The features themselves are not deleted: Airport / border is still on Home, night-time journey searches still suggest night-safety journeys automatically (your previous on/off choice is still remembered), and first-time users still get the three-step tour.'],
   ['v3.21', '收藏每一欄可以展開收起：米話收藏頁每一欄都要可以展開及收起。而家收藏分組、我嘅目的地、常用行程、車費月結估算、收藏路線，每一欄標題右邊都有「收起 ▴／展開 ▸」同一個位嘅掣，㩒完唔跳位；收起嗰陣標題隔離會寫明有幾多項（車費月結寫本月約幾多錢），唔使展開都知入面有咩。分組入面每一組（返工／放假／屋企人等）嘅目的地同路線都可以逐組收起。收起咗邊欄會記喺呢部裝置，重新開 App 照舊；預設全部展開，唔會自己收埋。',
     '收藏每一栏可以展开收起：米说收藏页每一栏都要可以展开及收起。现在收藏分组、我的目的地、常用行程、车费月结估算、收藏路线，每一栏标题右边都有「收起 ▴／展开 ▸」同一个位的按钮，点完不跳位；收起时标题旁边会写明有多少项（车费月结写本月约多少钱），不用展开都知道里面有什么。分组里面每一组（返工／放假／屋企人等）的目的地和路线都可以逐组收起。收起了哪栏会记在这部装置，重新开 App 照旧；预设全部展开，不会自己收埋。',
     'Every Favourites section expands and collapses — Mai asked for each section on the Favourites tab to fold away. Favourite groups, My destinations, Saved journeys, Monthly fare estimate and Favourite routes now each have a Collapse / Expand button in the same spot at the right of the heading, so it never jumps; while collapsed the heading shows how many items are inside (the fare section shows about how much this month), so you know what is there without opening it. Each group (Work / Days off / Family and so on) folds separately for destinations and routes too. Which sections you collapsed is remembered on this device across restarts; everything starts expanded.'],
@@ -9841,7 +9844,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10224,9 +10227,7 @@ const SET_SECTION_KEYS = [
   ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
   ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog'],
-  ['節日交通', 'festival'], ['收藏備份', 'backup'],
-  ['截圖求助', 'help'], ['新用戶導覽', 'tour'],
-  ['深夜安全', 'night'], ['機場／口岸', 'gateway']
+  ['節日交通', 'festival'], ['收藏備份', 'backup']
 ];
 function settingsSummary(key) {
   try {
@@ -10265,11 +10266,6 @@ function settingsSummary(key) {
     if (key === 'changelog') return 'v' + APP_VERSION;
     if (key === 'festival') return '聖誕／農曆新年／復活節';
     if (key === 'backup') return '換機唔使重新收藏';
-    if (key === 'help') return '俾家人／開發者睇';
-    if (key === 'tour') return '三步大字導覽';
-    if (key === 'night')
-      return store.get('nightSafety') === 'on' ? '開咗' : '夜晚自動建議';
-    if (key === 'gateway') return '機場／羅湖／落馬洲／港珠澳';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -15231,7 +15227,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.21-web.1' +
+    foot.textContent = '米等車網站版 v3.22-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18331,7 +18327,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.21-web.1';
+    supportVer.textContent = '米等車網站版 v3.22-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
