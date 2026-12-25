@@ -786,18 +786,40 @@ function routeCumDist(r) {
    urban lines. One 38 km/h for all overstated 九龍塘->羅湖 by
    ~5 min vs Google (44.5 vs ~40), making feeder+MTR look worse
    than it is. Speeds are in-vehicle estimates incl. dwell. */
-const MTR_LINE_SPEED = { AEL: 65, EAL: 48, TCL: 50, TML: 42,
+const MTR_LINE_SPEED = { AEL: 72, EAL: 48, TCL: 52, TML: 42,
   TKL: 42, DRL: 40 };
+/* v3.26: road speed by inter-stop segment length. One 21 km/h
+   for every bus made airport A-routes absurd: A29 九龍灣->機場
+   priced at 88 min (Google ~40) because the 青嶼幹線 expressway
+   segments are 12 km stop-to-stop at motorway speed, not urban
+   crawl. Long segments are expressway/tunnel running; short
+   ones are street running. Straight-line distance understates
+   road distance, so long segments carry a 1.15 road factor.
+   米 2026-12-25 宏利廣場->機場 vs Google: A28/A29 combos
+   (54-57 min) were buried under 73-93 min MTR/AEL options. */
+function roadSegmentSpeedKmh(segKm, mode) {
+  if (segKm >= 4) return 58;
+  if (segKm >= 2) return 48;
+  if (segKm >= 1) return 36;
+  if (segKm >= 0.5) return 26;
+  return SPEED_KMH[mode];
+}
 function rideMinutes(r, fromPos, toPos) {
   const cum = routeCumDist(r);
-  const distKm = Math.max(cum[toPos] - cum[fromPos], 0) / 1000;
   const mode = routeMode(r);
-  let speed = SPEED_KMH[mode];
   if (mode === 3) {
+    const distKm = Math.max(cum[toPos] - cum[fromPos], 0) / 1000;
     const line = String(routeEtaParam(r) || '').split('/')[0];
-    if (MTR_LINE_SPEED[line]) speed = MTR_LINE_SPEED[line];
+    const speed = MTR_LINE_SPEED[line] || SPEED_KMH[3];
+    return distKm / speed * 60 + (toPos - fromPos) * DWELL_MIN[3];
   }
-  return distKm / speed * 60 + (toPos - fromPos) * DWELL_MIN[mode];
+  let mins = 0;
+  for (let i = fromPos; i < toPos; i++) {
+    const segKm = Math.max(cum[i + 1] - cum[i], 0) / 1000;
+    const roadKm = segKm >= 2 ? segKm * 1.15 : segKm;
+    mins += roadKm / roadSegmentSpeedKmh(segKm, mode) * 60;
+  }
+  return mins + (toPos - fromPos) * DWELL_MIN[mode];
 }
 const walkMinutes = distM => distM / 75; // ~4.5 km/h
 /* v2.67: options may have 2 transfers (feeder bus/minibus -> MTR ->
@@ -1379,8 +1401,17 @@ function planJourney(origin, dest, modes, opts) {
     return out;
   };
 
-  const boardList = [...board.entries()]
-    .sort((a, b) => a[1].walk - b[1].walk).slice(0, timed || maxResults > 12 ? 280 : 90);
+  const boardSorted = [...board.entries()]
+    .sort((a, b) => a[1].walk - b[1].walk);
+  const boardList = boardSorted
+    .slice(0, timed || maxResults > 12 ? 280 : 90);
+  /* v3.26: MTR boarding routes near the origin are never cut by
+     the walk-sorted slice — in Kwun Tong dozens of bus routes
+     board closer than 牛頭角站, so 觀塘綫+A28 (Google's 57-min
+     option 宏利廣場->機場) was never even generated. */
+  for (const e of boardSorted)
+    if (routeMode(e[0]) === 3 && !boardList.includes(e))
+      boardList.push(e);
   const bestPair = new Map();
   for (const [rA, bA] of boardList) {
     const stopsA = routeStops(rA);
@@ -2559,6 +2590,18 @@ function optionAccessInfo(option) {
 /* Stable re-rank for 無障礙模式： step-free first, green-minibus
    and non-step-free MTR options sink, nothing is hidden.
    Walk-first / absurd / not-running tiers keep their meaning. */
+/* v3.26: accessibility is a preference worth a few minutes,
+   never a licence to bury a much faster journey. Score used to
+   dominate time outright: 宏利廣場->機場 put a 73-min all-MTR
+   option (score 12) ahead of 54-min A29 combos (score 5).
+   Effective time = total minus a capped bonus (max 6 min), so
+   step-free options win near-ties but a 19-min-faster option
+   still leads. */
+function accessEffectiveMin(o) {
+  const bonus = Math.max(-6, Math.min(6,
+    optionAccessInfo(o).score));
+  return o.total - bonus;
+}
 function accessibleSort(options) {
   const tier = o => [
     (o._walkOnly && o._walkFirst) ? 0 : 1,
@@ -2568,8 +2611,8 @@ function accessibleSort(options) {
     const tx = tier(x[0]), ty = tier(y[0]);
     for (let k = 0; k < tx.length; k++)
       if (tx[k] !== ty[k]) return tx[k] - ty[k];
-    return (optionAccessInfo(y[0]).score -
-            optionAccessInfo(x[0]).score) || (x[1] - y[1]);
+    return (accessEffectiveMin(x[0]) - accessEffectiveMin(y[0])) ||
+      (x[0].total - y[0].total) || (x[1] - y[1]);
   }).map(pair => pair[0]);
 }
 /* Sort journey options. fareType needed for 'cheap'; disruption penalty
@@ -2749,15 +2792,15 @@ function orderShownOptions(shown, opts) {
     x._absurdWalk ? 1 : 0,
     x._serviceNow === false ? 1 : 0,
     prefGroup(x)];
-  return arr.sort((a, b) => {
+  arr.sort((a, b) => {
     const ta = tier(a), tb = tier(b);
     for (let i = 0; i < ta.length; i++)
       if (ta[i] !== tb[i]) return ta[i] - tb[i];
-    // v3.17 無障礙模式： step-free preference inside every tier,
-    // criterion order breaks ties. Off = unchanged order.
-    if (o.accessMode) {
-      const d = optionAccessInfo(b).score -
-        optionAccessInfo(a).score;
+    // v3.17 無障礙模式： step-free preference inside every tier.
+    // v3.26: capped-bonus effective time, and under 最快 the
+    // fastest overall still leads (米 rule: shortest first).
+    if (o.accessMode && (o.sortMode || 'fast') === 'fast') {
+      const d = accessEffectiveMin(a) - accessEffectiveMin(b);
       if (d) return d;
     }
     /* v3.20 深夜安全： safety-preferred first only while the
@@ -2766,6 +2809,19 @@ function orderShownOptions(shown, opts) {
       return nightSafetyInfo(b).score - nightSafetyInfo(a).score;
     return 0; // stable: criterion order from sortOptions stands
   });
+  /* v3.26: under 最快 with no mode-pref group, the fastest
+     sensible running option leads whatever preference is on. */
+  if ((o.sortMode || 'fast') === 'fast' && !o.pref &&
+      !o.nightMode && arr.length > 1) {
+    let bi = -1;
+    arr.forEach((x, i) => {
+      if (x._absurdWalk || x._serviceNow === false) return;
+      if (bi < 0 || x.total < arr[bi].total) bi = i;
+    });
+    if (bi > 0 && !(arr[0]._walkOnly && arr[0]._walkFirst))
+      arr.unshift(arr.splice(bi, 1)[0]);
+  }
+  return arr;
 }
 /* Display list that always contains the fastest direct option (and,
    when includeMtr, a reasonable MTR option within +20 min), swapping
@@ -8755,7 +8811,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.25';
+const APP_VERSION = '3.26';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9742,6 +9798,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.26', '搭法時間同 Google 對照校正：米影相對比宏利廣場去機場，Google 最快 54–57 分鐘（觀塘綫／巴士轉 A28、A29 機場巴士），米等車就排 73 分鐘全程港鐵加機場快綫喺頭，A28／A29 唔見影。查到三個原因：一，巴士車程一律用市區速度計，A29 九龍灣去機場行青嶼幹線高速公路嗰段俾計到 88 分鐘，實際約 40 分鐘，而家長路段按高速公路速度計；二，觀塘太多巴士站近過牛頭角站，觀塘綫上車路線俾截走，根本冇生成到，而家港鐵上車路線唔會俾截；三，無障礙模式之前用分數排先過時間，而家無障礙只係值幾分鐘偏好，最快嗰個照排第一。修正後宏利廣場去機場最快約 55 分鐘，A28／A29 組合入返頭排。老實講明：我哋冇辦法每次查車即時問 Google 地圖對比（Google 路線 API 要付費帳戶），所以整咗一組 14 條代表性路線對照測試（機場、羅湖、跨區），每次出新版之前自動跑，時間偏差太大就會攔住唔出。',
+    '路线时间与 Google 对照校正：米拍照对比宏利广场去机场，Google 最快 54–57 分钟（观塘线／巴士转 A28、A29 机场巴士），米等车却排 73 分钟全程港铁加机场快线在头，A28／A29 不见影。查到三个原因：一，巴士车程一律用市区速度计，A29 九龙湾去机场行青屿干线高速公路那段被计到 88 分钟，实际约 40 分钟，现在长路段按高速公路速度计；二，观塘太多巴士站近过牛头角站，观塘线上车路线被截走，根本没有生成，现在港铁上车路线不会被截；三，无障碍模式之前用分数排先过时间，现在无障碍只是值几分钟偏好，最快那个照排第一。修正后宏利广场去机场最快约 55 分钟，A28／A29 组合入回头排。老实讲明：我们没有办法每次查车实时问 Google 地图对比（Google 路线 API 要付费帐户），所以做了一组 14 条代表性路线对照测试（机场、罗湖、跨区），每次出新版之前自动跑，时间偏差太大就会拦住不出。',
+    'Journey times calibrated against Google — Mai compared Manulife Place to the Airport: Google fastest 54–57 min (Kwun Tong Line / bus to A28/A29 airport buses), while Mai Dang Che led with a 73-min all-MTR + Airport Express option and A28/A29 were nowhere. Three causes found: bus ride time used one urban speed, so A29 Kowloon Bay to Airport over the Lantau Link expressway priced at 88 min instead of about 40 — long segments now use expressway speed; in Kwun Tong so many bus stops board closer than Ngau Tau Kok Station that the Kwun Tong Line boarding route was cut from the pool and never generated — MTR boarding routes are now never cut; Accessible mode ranked by score ahead of time — it is now worth only a few minutes of preference and the fastest option still leads. After the fix Manulife Place to Airport is about 55 min with A28/A29 combos up front. Said plainly: we cannot ask Google Maps live on every search (its Directions API needs a billed account), so a 14-journey benchmark set (airport, Lo Wu, cross-district) now runs automatically before every release and blocks it if times drift too far.'],
   ['v3.25', 'App 內地圖轉 OpenStreetMap 底圖：高德地圖登記要用內地電話，米冇，所以改用 OpenStreetMap。所有 App 內地圖（路線詳情分站、步行地圖同彈窗、附近／車站、搭法地圖）底圖一齊轉 OpenStreetMap，街道標籤齊，風格接近 Google 地圖，免費唔使登記，標明 © OpenStreetMap contributors。設定「地圖開啟方式」下面新加「地圖底圖」可以揀返地政總署官方地圖，選擇記喺部機；OpenStreetMap 圖磚載入唔到嗰陣會自動退回地政總署，唔會空白。所有「用 Google 地圖開」掣同地圖開啟方式完全不變。',
     'App 内地图转 OpenStreetMap 底图：高德地图登记要用内地电话，米没有，所以改用 OpenStreetMap。所有 App 内地图（路线详情分站、步行地图和弹窗、附近／车站、路线地图）底图一起转 OpenStreetMap，街道标签齐，风格接近 Google 地图，免费不用登记，标明 © OpenStreetMap contributors。设置「地图打开方式」下面新加「地图底图」可以选回地政总署官方地图，选择记在机上；OpenStreetMap 图砖载入不到时会自动退回地政总署，不会空白。所有「用 Google 地图打开」按钮和地图打开方式完全不变。',
     'In-app maps switch to OpenStreetMap — Amap signup needs a mainland phone number, which Mai does not have, so OpenStreetMap it is. Every in-app map (route-detail stops, walking map and popup, nearby/station, journey) now uses OpenStreetMap basemap tiles with full street labels in a Google-Maps-like style, free with no signup, credited © OpenStreetMap contributors. Settings gains a Map basemap choice under How maps open to switch back to the official Lands Department map, remembered on this device; if OpenStreetMap tiles fail to load, maps fall back to Lands Department automatically instead of going blank. Every “Open in Google Maps” button and the how-maps-open setting are unchanged.'],
@@ -9991,7 +10050,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10053,7 +10112,8 @@ if (typeof module !== 'undefined' && module.exports) {
     lastBusWarning, lastServiceInfo, optionLastServiceWarnings,
     firstDeparture, firstServiceInfo, optionFirstServiceWarnings,
     serviceGapInfo, optionServiceGap,
-    optionAccessInfo, accessibleSort,
+    optionAccessInfo, accessibleSort, accessEffectiveMin,
+    roadSegmentSpeedKmh, rideMinutes,
     rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, etaTargetMs, etaMinsLeft,
     etaCountdownText, mtrStationHint, I18N, LANGS, t,
@@ -15660,7 +15720,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.25-web.1' +
+    foot.textContent = '米等車網站版 v3.26-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18769,7 +18829,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.25-web.1';
+    supportVer.textContent = '米等車網站版 v3.26-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
