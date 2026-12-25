@@ -5796,6 +5796,267 @@ function shareJourneyText(from, to, option, fareTotal, opts) {
   lines.push(L.identity);
   return lines.join('\n');
 }
+/* v3.15 item 1: one-time location snapshot for family. The user
+   taps during a journey; we take a FRESH GPS fix at tap time and
+   share that single point (Google Maps link) with destination and,
+   when the fix is plausibly on the chosen journey, stops
+   remaining / ETA labelled as estimates. This is NOT live
+   tracking: no backend, no background sharing, the fix is never
+   stored — the message itself says so. Link discipline: the map
+   link appears exactly once in the text; the site link rides in
+   the share url field (native bridge / navigator.share append it
+   once) and is only written into the text for the clipboard
+   fallback (includeSite), so no receiver ever shows it twice. */
+const LOC_SHARE_STRINGS = {
+  tc: { head: '📍 我而家喺呢度（米等車位置分享）',
+    at: '🕐 位置時間：', accuracy: '（GPS 誤差約 ', accuracy2: ' 米）',
+    dest: '🎯 我去緊：', route: '🚌 搭緊：',
+    stopsLeft: '仲有約 ', stopsLeft2: ' 個站到落車站「',
+    stopsLeft3: '」，預計約 ', etaMins: ' 分鐘到目的地（估計）',
+    map: '🗺 我而家位置（Google 地圖）：',
+    snapshot: '⚠️ 呢個係㩒嗰刻嘅位置，唔會自動更新，唔係即時追蹤；想知最新位置要我再㩒多次分享。',
+    privacy: '🔒 位置只係因為我㩒咗分享先俾你睇，米等車唔會儲存我嘅位置。',
+    site: '米等車：' },
+  sc: { head: '📍 我现在在这里（米等车位置分享）',
+    at: '🕐 位置时间：', accuracy: '（GPS 误差约 ', accuracy2: ' 米）',
+    dest: '🎯 我正在去：', route: '🚌 正在乘：',
+    stopsLeft: '还有约 ', stopsLeft2: ' 个站到下车站「',
+    stopsLeft3: '」，预计约 ', etaMins: ' 分钟到目的地（估计）',
+    map: '🗺 我现在位置（Google 地图）：',
+    snapshot: '⚠️ 这个是点击那刻的位置，不会自动更新，不是实时追踪；想知最新位置要我再点多次分享。',
+    privacy: '🔒 位置只是因为我点了分享才给你看，米等车不会储存我的位置。',
+    site: '米等车：' },
+  en: { head: '📍 I am here right now (Mai Dang Che location share)',
+    at: '🕐 Location time: ', accuracy: ' (GPS accuracy about ±',
+    accuracy2: ' m)',
+    dest: '🎯 I am heading to: ', route: '🚌 Riding: ',
+    stopsLeft: 'About ', stopsLeft2: ' stop(s) to my alighting stop “',
+    stopsLeft3: '”, arriving in about ', etaMins: ' min (estimate)',
+    map: '🗺 My current location (Google Maps): ',
+    snapshot: '⚠️ This is my location at the moment I tapped share. It does not update automatically and is not live tracking — I need to tap share again for a newer position.',
+    privacy: '🔒 You can see this only because I tapped share; Mai Dang Che does not store my location.',
+    site: 'Mai Dang Che: ' }
+};
+function googleMapsPointUrl(lat, lng) {
+  return 'https://www.google.com/maps/search/?api=1&query=' +
+    Number(lat).toFixed(6) + ',' + Number(lng).toFixed(6);
+}
+/* Where on the chosen journey is this fix? Nearest stop along
+   each leg; only claim progress when the fix is plausibly on the
+   journey (within 1.5 km of a leg stop) — otherwise return null
+   and the share simply omits stops/ETA rather than inventing. */
+function journeyProgressAt(option, lat, lng) {
+  if (!option || !option.legs || !option.legs.length ||
+      lat == null || lng == null) return null;
+  let best = null;
+  option.legs.forEach((leg, li) => {
+    const stops = routeStops(leg.route);
+    for (let pos = leg.boardPos; pos <= leg.alightPos; pos++) {
+      const si = stops[pos];
+      if (si == null || stopLat(si) == null) continue;
+      const d = haversine(lat, lng, stopLat(si), stopLng(si));
+      if (!best || d < best.distM)
+        best = { legIndex: li, pos, distM: d };
+    }
+  });
+  if (!best || best.distM > 1500) return null;
+  const leg = option.legs[best.legIndex];
+  const stopsLeft = Math.max(0, leg.alightPos - best.pos);
+  const span = Math.max(1, leg.alightPos - leg.boardPos);
+  let etaMin = (leg.rideMin || 0) * stopsLeft / span;
+  for (let i = best.legIndex + 1; i < option.legs.length; i++)
+    etaMin += (option.legs[i].waitMin || 0) +
+      (option.legs[i].rideMin || 0);
+  etaMin += (option.walk2 || 0) / 80;
+  return { legIndex: best.legIndex, stopsLeft,
+    alightStop: leg.alightStop, distM: Math.round(best.distM),
+    etaMin: Math.max(0, Math.round(etaMin)) };
+}
+function locationShareText(opts) {
+  const o = opts || {};
+  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
+  const L = LOC_SHARE_STRINGS[lang];
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  const lines = [L.head,
+    L.at + clockText(nowMs) +
+      (o.accuracy != null && o.accuracy > 0
+        ? L.accuracy + Math.round(o.accuracy) + L.accuracy2 : '')];
+  if (o.toName) lines.push(L.dest + shareName(o.toName, lang));
+  const option = o.option;
+  if (option && option.legs && option.legs.length)
+    lines.push(L.route + option.legs.map(l => routeCode(l.route))
+      .join(lang === 'en' ? ' → ' : ' 轉 '));
+  const prog = o.progress !== undefined ? o.progress
+    : journeyProgressAt(option, o.lat, o.lng);
+  if (prog)
+    lines.push(L.stopsLeft + prog.stopsLeft + L.stopsLeft2 +
+      shareName(stopName(prog.alightStop), lang) + L.stopsLeft3 +
+      prog.etaMin + L.etaMins);
+  lines.push(L.map + googleMapsPointUrl(o.lat, o.lng));
+  lines.push(L.snapshot);
+  lines.push(L.privacy);
+  if (o.includeSite) lines.push(L.site + SHARE_SITE_URL);
+  return lines.join('\n');
+}
+
+/* v3.15 item 3: monthly fare estimate — device-only trip log.
+   「搭咗呢程」 records date / mode(s) / route(s) / fare estimate
+   from the journey option (optionFare total, so MTR through
+   fares and published interchange discounts already counted the
+   same way as the fare line). Unknown fare stays null and is
+   excluded from totals, labelled — never guessed as $0.
+   Bus-to-bus interchange (BBI) discounts have no public dataset
+   and are not counted; the UI and export say so. Entries live
+   only on this device (store: localStorage on web, app storage
+   on Android); nothing is uploaded. */
+const TRIP_LOG_KEY = 'tripLogV1';
+const TRIP_MODE_NAMES = {
+  tc: ['九巴／龍運', '城巴', '綠色小巴', '港鐵'],
+  sc: ['九巴／龙运', '城巴', '绿色小巴', '港铁'],
+  en: ['KMB/LWB', 'Citybus', 'Green minibus', 'MTR']
+};
+function monthKeyOf(atMs) {
+  const d = new Date(atMs);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function shiftMonth(ym, delta) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(ym || ''));
+  if (!m) return monthKeyOf(Date.now());
+  const d = new Date(Number(m[1]), Number(m[2]) - 1 + delta, 1);
+  return monthKeyOf(d.getTime());
+}
+function sanitizeTripEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  const at = Number(e.at);
+  if (!isFinite(at) || at <= 0) return null;
+  const legs = (Array.isArray(e.legs) ? e.legs : [])
+    .filter(l => l && [0, 1, 2, 3].includes(Number(l.mode)))
+    .map(l => ({ mode: Number(l.mode),
+      code: String(l.code || '').slice(0, 24),
+      fare: l.fare == null || !isFinite(Number(l.fare))
+        ? null : Math.max(0, Math.round(Number(l.fare) * 10) / 10) }));
+  const fare = e.fare == null || !isFinite(Number(e.fare))
+    ? null : Math.max(0, Math.round(Number(e.fare) * 10) / 10);
+  return { id: String(e.id || ('t' + at)).slice(0, 40), at,
+    from: String(e.from || '').slice(0, 60),
+    to: String(e.to || '').slice(0, 60),
+    legs, fare, manual: !!e.manual };
+}
+function sanitizeTripLog(raw) {
+  let arr = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch (e) { arr = []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr.map(sanitizeTripEntry).filter(Boolean)
+    .sort((a, b) => b.at - a.at).slice(0, 2000);
+}
+function tripEntryFromOption(from, to, option, fare, atMs) {
+  const at = atMs == null ? Date.now() : atMs;
+  if (option && option._walkOnly)
+    return sanitizeTripEntry({ id: 't' + at, at,
+      from: from && from.name, to: to && to.name,
+      legs: [], fare: 0 });
+  const comps = fare && (fare.components || fare.legs) || [];
+  const legs = (option.legs || []).map((leg, i) => {
+    const comp = comps.find(c => c && c._firstLeg === leg);
+    const included = comps.some(c => c && c._firstLeg !== leg &&
+      c._lastLeg && option.legs.indexOf(c._firstLeg) < i &&
+      option.legs.indexOf(c._lastLeg) >= i);
+    return { mode: routeMode(leg.route), code: routeCode(leg.route),
+      fare: comp ? comp.fare : included ? 0 : null };
+  });
+  return sanitizeTripEntry({ id: 't' + at, at,
+    from: from && from.name, to: to && to.name, legs,
+    fare: fare && fare.known ? fare.total : null });
+}
+function manualTripEntry(input) {
+  const o = input || {};
+  const mode = Number(o.mode);
+  if (![0, 1, 2, 3].includes(mode)) return { error: 'mode' };
+  const fare = Number(o.fare);
+  if (o.fare === '' || o.fare == null || !isFinite(fare) || fare < 0 ||
+      fare > 1000) return { error: 'fare' };
+  let at = o.atMs;
+  if (at == null && o.dateStr) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(o.dateStr));
+    if (!m) return { error: 'date' };
+    at = new Date(Number(m[1]), Number(m[2]) - 1,
+      Number(m[3]), 12).getTime();
+  }
+  if (at == null || !isFinite(at)) return { error: 'date' };
+  const entry = sanitizeTripEntry({ id: 't' + at + 'm', at,
+    from: o.from || '', to: o.to || '',
+    legs: [{ mode, code: String(o.route || '').trim(), fare }],
+    fare, manual: true });
+  return entry ? { entry } : { error: 'date' };
+}
+function monthlyTripSummary(entries, ym) {
+  const list = sanitizeTripLog(entries)
+    .filter(e => monthKeyOf(e.at) === ym);
+  const byMode = {};
+  let total = 0, unknown = 0;
+  list.forEach(e => {
+    if (e.fare == null) unknown++;
+    else total += e.fare;
+    const seen = new Set();
+    e.legs.forEach(l => {
+      if (!byMode[l.mode]) byMode[l.mode] = { total: 0, trips: 0 };
+      if (l.fare != null) byMode[l.mode].total += l.fare;
+      if (!seen.has(l.mode)) { byMode[l.mode].trips++; seen.add(l.mode); }
+    });
+  });
+  Object.values(byMode).forEach(v =>
+    { v.total = Math.round(v.total * 10) / 10; });
+  return { ym, entries: list, trips: list.length, unknown,
+    total: Math.round(total * 10) / 10, byMode };
+}
+function tripMonths(entries) {
+  const set = new Set(sanitizeTripLog(entries)
+    .map(e => monthKeyOf(e.at)));
+  set.add(monthKeyOf(Date.now()));
+  return [...set].sort().reverse();
+}
+const TRIP_STRINGS = {
+  tc: { head: '🧾 米等車車費月結估算（', head2: '）',
+    total: '本月估計總車費：$', trips: '程數：', trips2: ' 程',
+    unknown: '（另有 ', unknown2: ' 程車費資料暫缺，未計入總數）',
+    byMode: '按交通工具（估計）：', modeTrips: ' 程',
+    note: '⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。',
+    site: '米等車：' },
+  sc: { head: '🧾 米等车车费月结估算（', head2: '）',
+    total: '本月估计总车费：$', trips: '程数：', trips2: ' 程',
+    unknown: '（另有 ', unknown2: ' 程车费资料暂缺，未计入总数）',
+    byMode: '按交通工具（估计）：', modeTrips: ' 程',
+    note: '⚠️ 车费是估算：巴士转巴士转乘优惠（BBI）没有公开电子资料，未能计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。',
+    site: '米等车：' },
+  en: { head: '🧾 Mai Dang Che monthly fare estimate (', head2: ')',
+    total: 'Estimated fares this month: $', trips: 'Trips: ',
+    trips2: '',
+    unknown: ' (plus ', unknown2: ' trip(s) with fare data unavailable, excluded from the total)',
+    byMode: 'By mode (estimate):', modeTrips: ' trip(s)',
+    note: '⚠️ Fares are estimates: bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.',
+    site: 'Mai Dang Che: ' }
+};
+function tripSummaryText(entries, ym, lang, includeSite) {
+  const lg = ['tc', 'sc', 'en'].includes(lang) ? lang : 'tc';
+  const L = TRIP_STRINGS[lg];
+  const s = monthlyTripSummary(entries, ym);
+  const lines = [L.head + ym + L.head2,
+    L.total + s.total.toFixed(1) + ' · ' + L.trips + s.trips +
+      L.trips2 +
+      (s.unknown ? L.unknown + s.unknown + L.unknown2 : '')];
+  const modes = Object.keys(s.byMode).map(Number).sort();
+  if (modes.length) {
+    lines.push(L.byMode);
+    modes.forEach(m => lines.push('· ' + TRIP_MODE_NAMES[lg][m] +
+      ' $' + s.byMode[m].total.toFixed(1) + '（' +
+      s.byMode[m].trips + L.modeTrips + '）'));
+  }
+  lines.push(L.note);
+  if (includeSite !== false) lines.push(L.site + SHARE_SITE_URL);
+  return lines.join('\n');
+}
 /* 10. 每日小結 direction by hour: morning -> work, evening -> home. */
 function commuteDirection(hour) {
   if (hour >= 5 && hour < 12) return 'work';
@@ -6031,7 +6292,7 @@ const I18N_PHRASES = [
 ['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
 ['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
 ['6. 私隱及個人資料政策','6. 私隐及个人资料政策','6. Privacy & personal data policy'],
-['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站，或者開啟落車提醒嗰陣使用，唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、收藏目的地、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔儲存 IP 位址、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站，或开启下车提醒时使用，不会储存，也不会传送给开发者或第三方。收藏、收藏目的地、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不储存 IP 地址、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, or enable get-off reminders; it is never stored or sent to the developer or third parties. Favourites, saved destinations, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no stored IP addresses, no personal tracking, and location is never sent to the statistics service.'],
+['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站、開啟落車提醒，或者㩒「分享我而家位置俾家人」嗰陣使用；分享俾家人嗰次係你㩒嗰刻嘅一次性位置，經你揀嘅程式傳俾你揀嘅人，唔會自動更新，亦唔係即時追蹤。除此之外位置唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、收藏目的地、車費月結記錄、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔儲存 IP 位址、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站、开启下车提醒，或点击「分享我现在位置给家人」时使用；分享给家人那次是你点击那刻的一次性位置，经你选的程式传给你选的人，不会自动更新，也不是实时追踪。除此之外位置不会储存，也不会传送给开发者或第三方。收藏、收藏目的地、车费月结记录、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不储存 IP 地址、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, enable get-off reminders, or tap “Share my location with family”. That family share is a one-time snapshot of the moment you tapped, sent through the app and to the person you choose — it never auto-updates and is not live tracking. Otherwise location is never stored or sent to the developer or third parties. Favourites, saved destinations, monthly fare records, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no stored IP addresses, no personal tracking, and location is never sent to the statistics service.'],
 ['車費、轉乘優惠、無障礙設施同輪椅標誌只供參考，實際收費、優惠資格、車輛同設施狀況以營辦商同現場為準。本 App／網站入面嘅外部連結（例如地圖或者營辦商網站）由第三方提供，內容同私隱做法由嗰啲第三方負責，開發者唔保證其準確性或者可用性。','车费、转乘优惠、无障碍设施和轮椅标志只供参考，实际收费、优惠资格、车辆和设施状况以营办商和现场为准。本 App／网站里面的外部链接（例如地图或营办商网站）由第三方提供，内容和私隐做法由那些第三方负责，开发者不保证其准确性或可用性。','Fares, interchange discounts, accessibility facilities and wheelchair badges are for reference only; actual charges, discount eligibility, vehicles and facility conditions follow the operators and conditions on site. External links in this app (e.g. maps or operator sites) are provided by third parties, who are responsible for their content and privacy practices; the developer does not guarantee their accuracy or availability.'],
 ['意見收集箱係自願使用：你提交嘅意見同你自願填寫嘅聯絡方法，會經電郵傳俾開發者，只用嚟回覆同改善本 App／網站，唔會賣俾或者交俾第三方作推廣；唔想俾聯絡方法可以留空。隨心支持會經第三方付款服務（例如 PayMe、轉數快、支付寶HK）處理，嗰啲服務點收集同使用你嘅資料，受佢哋自己嘅條款同私隱政策約束，開發者唔會收到你嘅付款帳戶密碼。','意见收集箱是自愿使用：你提交的意见和你自愿填写的联络方法，会经电邮传给开发者，只用来回复和改善本 App／网站，不会卖给或交给第三方作推广；不想给联络方法可以留空。随心支持会经第三方付款服务（例如 PayMe、转数快、支付宝HK）处理，那些服务如何收集和使用你的资料，受他们自己的条款和私隐政策约束，开发者不会收到你的付款账户密码。','The feedback box is voluntary: feedback and any contact details you choose to provide are emailed to the developer and used only to reply and improve this app; they are not sold or given to third parties for marketing, and contact details may be left blank. Voluntary support is processed by third-party payment services (e.g. PayMe, FPS, Alipay HK), whose own terms and privacy policies govern how they collect and use your data; the developer never receives your payment account password.'],
 ['本 App／網站唔設帳戶，唔會要求你俾登入密碼。如果你認為開發者持有你嘅個人資料（例如你經意見收集箱提交嘅內容），想查閱、改正或者刪除，可以經意見收集箱聯絡開發者。','本 App／网站不设账户，不会要求你给登入密码。如果你认为开发者持有你的个人资料（例如你经意见收集箱提交的内容），想查阅、改正或删除，可以经意见收集箱联络开发者。','This app has no accounts and never asks for a login password. If you believe the developer holds your personal data (e.g. feedback you submitted) and wish to access, correct or delete it, contact the developer via the feedback box.'],
@@ -6874,6 +7135,56 @@ const I18N_PHRASES_V313 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V313);
 
+/* v3.15 location snapshot share + monthly fare estimate */
+const I18N_PHRASES_V315 = [
+['📍 分享我而家位置俾家人','📍 分享我现在位置给家人','📍 Share my location with family'],
+['🧾 搭咗呢程，記低車費','🧾 乘了这程，记下车费','🧾 I rode this — log the fare'],
+['偵測緊你而家位置…（只會分享㩒嗰刻嘅位置，唔會自動更新，位置唔會儲存）','侦测你现在位置中…（只会分享点击那刻的位置，不会自动更新，位置不会储存）','Finding your current location… (only this moment’s position is shared — no auto-updates, never stored)'],
+['偵測唔到位置，冇分享任何位置出去。','侦测不到位置，没有分享任何位置出去。','Could not get your location — nothing was shared.'],
+['已取消分享，位置冇傳送出去。','已取消分享，位置没有传送出去。','Share cancelled — your location was not sent.'],
+['已複製位置分享文字，可以貼去 WhatsApp 俾家人。','已复制位置分享文字，可以粘贴到 WhatsApp 给家人。','Location message copied — paste it into WhatsApp for your family.'],
+['已記低呢程（車費估計 $','已记下这程（车费估计 $','Trip logged (fare estimate $'],
+['），喺「收藏」頁「車費月結估算」睇到。','），在「收藏」页「车费月结估算」看到。',' — see it under Favourites → Monthly fare estimate.'],
+['已記低呢程；呢程車費資料暫缺，月結會標明未計入。喺「收藏」頁「車費月結估算」睇到。','已记下这程；这程车费资料暂缺，月结会标明未计入。在「收藏」页「车费月结估算」看到。','Trip logged; fare data is unavailable for it, so the monthly total will label it as excluded. See Favourites → Monthly fare estimate.'],
+['啱啱已記低呢程，唔使重複㩒。','刚刚已记下这程，不用重复点。','Just logged this trip — no need to tap again.'],
+['🧾 車費月結估算','🧾 车费月结估算','🧾 Monthly fare estimate'],
+['搭完車喺搭法詳情㩒「搭咗呢程，記低車費」，或者喺下面手動加一程；呢度會按月計估計總車費。記錄只存喺呢部裝置，冇上載，唔會俾任何人睇到。','乘完车在路线详情点「乘了这程，记下车费」，或在下面手动加一程；这里会按月计估计总车费。记录只存在这部装置，没有上载，不会给任何人看到。','After riding, tap “I rode this — log the fare” in the journey details, or add a trip manually below. Monthly estimated totals appear here. Records stay on this device only — never uploaded, never shown to anyone.'],
+['◀ 上個月','◀ 上个月','◀ Previous month'],
+['下個月 ▶','下个月 ▶','Next month ▶'],
+['（本月）','（本月）',' (this month)'],
+['本月估計總車費：$','本月估计总车费：$','Estimated fares this month: $'],
+['程數：','程数：','Trips: '],
+[' 程',' 程',''],
+['另有 ','另有 ','Plus '],
+[' 程車費資料暫缺，未計入總數。',' 程车费资料暂缺，未计入总数。',' trip(s) with fare data unavailable, excluded from the total.'],
+['按交通工具（估計）','按交通工具（估计）','By mode (estimate)'],
+['⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。','⚠️ 车费是估算：巴士转巴士转乘优惠（BBI）没有公开电子资料，未能计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。','⚠️ Fares are estimates: bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.'],
+['呢個月未有記錄。搭完車喺搭法詳情㩒「搭咗呢程，記低車費」就會記低。','这个月未有记录。乘完车在路线详情点「乘了这程，记下车费」就会记下。','No trips logged this month yet. After riding, tap “I rode this — log the fare” in the journey details.'],
+['手動加一程','手动加一程','Add a trip manually'],
+['日期','日期','Date'],
+['交通工具','交通工具','Mode'],
+['路線（可留空）','路线（可留空）','Route (optional)'],
+['例：68X','例：68X','e.g. 68X'],
+['車費 $（估計）','车费 $（估计）','Fare $ (estimate)'],
+['加呢程','加这程','Add trip'],
+['請揀日期。','请选日期。','Please pick a date.'],
+['請入車費（$0 或以上）。','请输入车费（$0 或以上）。','Please enter a fare ($0 or more).'],
+['已加一程，月結更新咗。','已加一程，月结更新了。','Trip added — monthly total updated.'],
+['📤 分享／匯出本月小結','📤 分享／导出本月小结','📤 Share / export this month'],
+['已複製本月小結，可以貼去任何地方。','已复制本月小结，可以粘贴到任何地方。','Monthly summary copied — paste it anywhere.'],
+['清除全部記錄','清除全部记录','Clear all records'],
+['真係清除全部車費記錄？清除咗唔可以復原。','真的清除全部车费记录？清除后不可以复原。','Really clear all fare records? This cannot be undone.'],
+['確認清除','确认清除','Yes, clear all'],
+['取消','取消','Cancel'],
+['已清除全部車費記錄。','已清除全部车费记录。','All fare records cleared.'],
+['刪除','删除','Delete'],
+['確認刪除？','确认删除？','Delete this trip?'],
+['已刪除嗰程記錄。','已删除那程记录。','Trip record deleted.'],
+['（手動）','（手动）',' (manual)'],
+['步行','步行','Walk'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V315);
+
 /* v2.89 friend feedback: walking map popup + labels on every leg */
 const I18N_PHRASES_V289 = [
 ['🔍 放大','🔍 放大','🔍 Enlarge'],
@@ -7610,7 +7921,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.14';
+const APP_VERSION = '3.15';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -7813,6 +8124,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.15', '分享位置俾家人＋車費月結估算：米揀咗嘅優化第二批。第一，搭緊車嗰陣，喺搭法詳情㩒「📍 分享我而家位置俾家人」，會即刻重新偵測你而家位置，經系統分享俾屋企人：位置時間、去緊邊度、搭緊邊條線、仲有約幾多個站同預計幾耐到（估計，位置唔喺搭法附近就唔會亂估），加一條 Google 地圖連結，一㩒就睇到你喺邊。老實講明：呢個係㩒嗰刻嘅一次性位置，唔會自動更新，唔係即時追蹤，想更新要再㩒多次；位置只係因為你㩒咗分享先俾對方睇，米等車唔會儲存。偵測唔到位置會老實話你知，唔會分享錯位置；落車提醒全屏提示嗰陣都有呢個掣。第二，車費月結估算：搭完喺搭法詳情㩒「🧾 搭咗呢程，記低車費」，就會記低日期、交通工具、路線同車費估計；「收藏」頁新加「🧾 車費月結估算」，按月睇估計總車費、程數同每種交通工具幾多，可以睇返上個月、手動加一程、刪除一程或者清除全部（要確認），仲可以分享／匯出本月小結。車費係估算，巴士轉巴士優惠（BBI）冇公開資料未能計入，實際可能俾少啲；車費資料暫缺嘅程會標明未計入，唔會當 $0。記錄只存喺你部裝置，冇上載。',
+    '分享位置给家人＋车费月结估算：米选的优化第二批。第一，乘车时在路线详情点「📍 分享我现在位置给家人」，会即刻重新侦测你现在位置，经系统分享给家人：位置时间、正在去哪里、正在乘哪条线、还有约多少个站和预计多久到（估计，位置不在路线附近就不会乱估），加一条 Google 地图链接，一点就看到你在哪里。老实讲明：这个是点击那刻的一次性位置，不会自动更新，不是实时追踪，想更新要再点多次；位置只是因为你点了分享才给对方看，米等车不会储存。侦测不到位置会老实告诉你，不会分享错位置；下车提醒全屏提示时也有这个按钮。第二，车费月结估算：乘完在路线详情点「🧾 乘了这程，记下车费」，就会记下日期、交通工具、路线和车费估计；「收藏」页新加「🧾 车费月结估算」，按月看估计总车费、程数和每种交通工具多少，可以看回上个月、手动加一程、删除一程或者清除全部（要确认），还可以分享／导出本月小结。车费是估算，巴士转巴士优惠（BBI）没有公开资料未能计入，实际可能付少些；车费资料暂缺的程会标明未计入，不会当 $0。记录只存在你部装置，没有上载。',
+    'Share your location with family, plus a monthly fare estimate — the second batch of Mai’s picks. First, while riding, tap “📍 Share my location with family” in the journey details: it takes a fresh GPS fix at that moment and sends it through the system share sheet — the location time, where you are heading, which route you are on, about how many stops remain and the estimated arrival (labelled an estimate, and omitted rather than guessed when your position is not near the journey), plus one Google Maps link so family can see where you are in one tap. Said plainly: this is a one-time snapshot of the moment you tapped, it does not update automatically and is not live tracking — tap again for a newer position. Your location is shared only because you tapped share, and Mai Dang Che never stores it. If no fix is available it says so honestly instead of sharing a wrong place, and the same button sits on the full-screen get-off alert. Second, monthly fare estimate: after riding, tap “🧾 I rode this — log the fare” to record the date, mode, route and fare estimate. Favourites gains “🧾 Monthly fare estimate” with the month’s estimated total, trip count and a by-mode breakdown; browse previous months, add a trip manually, delete one trip or clear all (with confirmation), and share/export the monthly summary. Fares are estimates — bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less; trips with fare data unavailable are labelled and excluded, never counted as $0. Records stay on your device only, never uploaded.'],
   ['v3.14', '轉車時間校正＋小巴即時提示＋節日交通一頁：米揀咗三樣優化一齊做。第一，港鐵轉車步行時間以前只計站與站直線距離，同站轉綫近乎當 0 分鐘，美孚、金鐘、九龍塘、北角呢啲長通道站嚴重低估；尖沙咀去尖東、旺角去旺角東更加因為距離太遠，以前根本唔會出現喺搭法入面。而家每個轉車站按實際通道估計分鐘（美孚約6分鐘、尖沙咀↔尖東約7分鐘、旺角↔旺角東約8分鐘；太子、油塘、調景嶺同月台轉車照約1分鐘），全程時間、排序同教學步驟都用返呢個數，標明係估計，長通道會提你預鬆少少。第二，綠色小巴加咗即時覆蓋標籤：查路線、附近同搭法每程都會寫明「有即時班次」「有班次時間（按班次表）」定「暫無即時班次資料」，查路線嗰陣會預先查埋先俾你睇，唔使㩒入去先知有冇即時。第三，設定加咗「🎉 節日交通」一頁，聖誕／新年已公布安排、農曆新年（2027年2月5日年三十、2月6日年初一）同復活節（2027年3月26日耶穌受難節至3月29日）一頁睇晒；未公布嘅通宵／加密班次會老實寫明未公布，唔會估，進行中嘅節日會自動標示；通知入面嘅節日安排㩒入都開到呢頁。',
     '转车时间校正＋小巴实时提示＋节日交通一页：米选了三样优化一起做。第一，港铁转车步行时间以前只计站与站直线距离，同站转线近乎当 0 分钟，美孚、金钟、九龙塘、北角这些长通道站严重低估；尖沙咀去尖东、旺角去旺角东更因为距离太远，以前根本不会出现在路线里面。现在每个转车站按实际通道估计分钟（美孚约6分钟、尖沙咀↔尖东约7分钟、旺角↔旺角东约8分钟；太子、油塘、调景岭同站台转车照约1分钟），全程时间、排序和教学步骤都用这个数，标明是估计，长通道会提醒你预留多一点。第二，绿色小巴加了实时覆盖标签：查路线、附近和路线每程都会写明「有实时班次」「有班次时间（按班次表）」还是「暂无实时班次资料」，查路线时会预先查好才给你看，不用点进去才知有没有实时。第三，设置加了「🎉 节日交通」一页，圣诞／新年已公布安排、农历新年（2027年2月5日年三十、2月6日年初一）和复活节（2027年3月26日耶稣受难节至3月29日）一页看完；未公布的通宵／加密班次会老实写明未公布，不会估，进行中的节日会自动标示；通知里面的节日安排点进去也开到这一页。',
     'Realistic interchange times, minibus live badges and a festival page — three of Mai’s picks in one update. First, MTR interchange walking used to be straight-line distance between station coordinates, so a same-station change cost almost 0 minutes and long-corridor stations such as Mei Foo, Admiralty, Kowloon Tong and North Point were badly understated; Tsim Sha Tsui ↔ East Tsim Sha Tsui and Mong Kok ↔ Mong Kok East never appeared in journeys at all because they sat beyond the transfer cap. Now every interchange uses realistic platform-to-platform minutes (Mei Foo about 6, Tsim Sha Tsui ↔ East Tsim Sha Tsui about 7, Mong Kok ↔ Mong Kok East about 8; cross-platform changes at Prince Edward, Yau Tong and Tiu Keng Leng stay about 1), feeding journey totals, ordering and the teaching steps, labelled as estimates, with a “allow a little extra” note on long walks. Second, green minibuses get a live-coverage badge in route search, Nearby and every journey leg — “Live times”, “Times from timetable” or “No live times right now” — and route search checks ahead so you know before opening the route. Third, Settings gains a “🎉 Festival transport” page: the announced Christmas/New Year arrangements, Lunar New Year (New Year’s Eve 5 Feb 2027, New Year’s Day 6 Feb) and Easter (Good Friday 26 Mar to Easter Monday 29 Mar 2027) on one page; unannounced overnight or extra services are said plainly, never guessed, the current festival is highlighted automatically, and tapping the festival notice opens the same page.'],
@@ -8029,7 +8343,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8098,6 +8412,11 @@ if (typeof module !== 'undefined' && module.exports) {
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
     severeAlertKey, severeAlertCollapsed,
     proactivePromptItems, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
+    LOC_SHARE_STRINGS, googleMapsPointUrl, journeyProgressAt,
+    locationShareText, TRIP_LOG_KEY, TRIP_MODE_NAMES, monthKeyOf,
+    shiftMonth, sanitizeTripEntry, sanitizeTripLog,
+    tripEntryFromOption, manualTripEntry, monthlyTripSummary,
+    tripMonths, TRIP_STRINGS, tripSummaryText,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -10265,7 +10584,12 @@ function inlineJourneyCardHtml(o, from, to, idx) {
     'ℹ️ 參考資料（唔係步驟）</div>' + fareLineHtml(o) +
     disruptionHtml(o) + '</div>' +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
-    idx + '">' + T('share') + '</button></div></div></div>';
+    idx + '">' + T('share') + '</button>' +
+    '<button class="btn small" data-inline-locshare="' + idx +
+    '">📍 分享我而家位置俾家人</button>' +
+    '<button class="btn small" data-inline-triplog="' + idx +
+    '">🧾 搭咗呢程，記低車費</button></div>' +
+    '<p class="hint" data-inline-note="' + idx + '"></p></div></div>';
 }
 /* v2.56: check first-leg live times for a candidate pool (deduped),
    stamp _liveFirst/_firstEtas, return true if anything changed. */
@@ -10477,6 +10801,22 @@ function renderInlineJourneyBox() {
   box.querySelectorAll('[data-inline-share]').forEach(b =>
     b.addEventListener('click', () => shareJourney(cached.from, to,
       options[Number(b.dataset.inlineShare)])));
+  const inlineNote = (i, t) => {
+    const el = box.querySelector('[data-inline-note="' + i + '"]');
+    if (el) el.textContent = t;
+  };
+  box.querySelectorAll('[data-inline-locshare]').forEach(b =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.inlineLocshare);
+      shareMyLocation(cached.from, to, options[i],
+        t => inlineNote(i, t));
+    }));
+  box.querySelectorAll('[data-inline-triplog]').forEach(b =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.inlineTriplog);
+      recordTrip(cached.from, to, options[i],
+        t => inlineNote(i, t));
+    }));
   const all = box.querySelector('#btn-inline-all');
   if (all) all.addEventListener('click', () => planJourneyToPlace(to));
   if (options.length) refreshInlineJourneyEtas(box, options);
@@ -11106,6 +11446,10 @@ function renderJourneyResults() {
     '<button class="btn small" data-opt-favjourney="' + idx + '">⭐ 收藏行程</button>' +
     '<button class="btn small" data-opt-share="' + idx + '">' + T('share') +
     '</button>' +
+    '<button class="btn small" data-opt-locshare="' + idx +
+    '">📍 分享我而家位置俾家人</button>' +
+    '<button class="btn small" data-opt-triplog="' + idx +
+    '">🧾 搭咗呢程，記低車費</button>' +
     '<a class="map-link" href="#" data-j-map="' + idx +
     '" style="align-self:center">喺 Google 地圖開呢程 ›</a></div>' +
     '<p class="hint">Google 地圖路線由 Google 決定，可能同上面搭法唔同。</p>' +
@@ -11129,6 +11473,16 @@ function renderJourneyResults() {
   box.querySelectorAll('[data-opt-share]').forEach(b =>
     b.addEventListener('click', () =>
       shareJourney(from, to, sorted[Number(b.dataset.optShare)])));
+  box.querySelectorAll('[data-opt-locshare]').forEach(b =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.optLocshare);
+      shareMyLocation(from, to, sorted[i], t => note(i, t));
+    }));
+  box.querySelectorAll('[data-opt-triplog]').forEach(b =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.optTriplog);
+      recordTrip(from, to, sorted[i], t => note(i, t));
+    }));
   box.querySelectorAll('[data-opt-map]').forEach(b =>
     b.addEventListener('click', () =>
       openJourneyMap(sorted[Number(b.dataset.optMap)], from, to)));
@@ -11184,6 +11538,7 @@ function renderJourneyResults() {
     b.addEventListener('click', async () => {
       const [idx, li] = b.dataset.optGetoff.split(':').map(Number);
       const leg = sorted[idx].legs[li];
+      state.getOffCtx = { from, to, option: sorted[idx], leg };
       const stops = routeStops(leg.route);
       const prevPos = leg.alightPos - 1;
       await ensureNotifPermission(); // best-effort on web
@@ -12921,7 +13276,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.14-web.1' +
+    foot.textContent = '米等車網站版 v3.15-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -13674,6 +14029,275 @@ async function shareJourney(from, to, option) {
     }
   }
 }
+/* v3.15 item 1: share a one-time location snapshot with family.
+   Fresh GPS fix on tap (requestLocation never uses a cached
+   fix); nothing is stored — state.lastGps is session-only and
+   the shared text says the snapshot does not auto-update.
+   Native bridge on Android, system share on web, clipboard
+   fallback; cancelling the share sheet never falls through to
+   copying. Site link rides in the url field; clipboard text
+   carries map link once + site link once. */
+async function shareMyLocation(from, to, option, noteFn) {
+  const say = noteFn || (t => toastMsg(t));
+  say('偵測緊你而家位置…（只會分享㩒嗰刻嘅位置，唔會自動更新，位置唔會儲存）');
+  const loc = await requestLocation();
+  if (!loc || loc.lat == null) {
+    say('偵測唔到位置，冇分享任何位置出去。' +
+      (LOC_ERRORS[loc && loc.error] || LOC_ERRORS.TIMEOUT));
+    return;
+  }
+  if (curLang() !== 'tc' && !window.NAMES) {
+    try {
+      await loadScriptOnce('names.js');
+      i18nPhraseIndex._m = null;
+    } catch (e) { /* names stay original, share still works */ }
+  }
+  const base = { lat: loc.lat, lng: loc.lng,
+    accuracy: loc.accuracy, toName: to && to.name, option,
+    lang: curLang(), nowMs: Date.now() };
+  const text = locationShareText(base);
+  try {
+    if (await systemShare(T('appName'), text, SHARE_SITE_URL)) {
+      say('');
+      return;
+    }
+    throw new Error('no share');
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      say('已取消分享，位置冇傳送出去。');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(
+        locationShareText(Object.assign({}, base,
+          { includeSite: true })));
+      say('已複製位置分享文字，可以貼去 WhatsApp 俾家人。');
+    } catch (e2) {
+      say(text);
+    }
+  }
+}
+/* v3.15 item 3: device-only trip log + monthly fare estimate.
+   Stored via the store abstraction (localStorage on web, app
+   storage on Android) — never uploaded. */
+function loadTripLog() {
+  return sanitizeTripLog(store.get(TRIP_LOG_KEY));
+}
+function saveTripLog(entries) {
+  store.set(TRIP_LOG_KEY,
+    JSON.stringify(sanitizeTripLog(entries)));
+}
+function recordTrip(from, to, option, noteFn) {
+  const say = noteFn || (t => toastMsg(t));
+  const now = Date.now();
+  if (option && option._tripLoggedAt &&
+      now - option._tripLoggedAt < 5000) {
+    say('啱啱已記低呢程，唔使重複㩒。');
+    return;
+  }
+  const fare = option._walkOnly ? null
+    : option._fare || optionFare(option, state.fareType);
+  const entry = tripEntryFromOption(from, to, option, fare, now);
+  const entries = loadTripLog();
+  entries.unshift(entry);
+  saveTripLog(entries);
+  if (option) option._tripLoggedAt = now;
+  say(entry.fare == null
+    ? '已記低呢程；呢程車費資料暫缺，月結會標明未計入。喺「收藏」頁「車費月結估算」睇到。'
+    : '已記低呢程（車費估計 $' + entry.fare.toFixed(1) +
+      '），喺「收藏」頁「車費月結估算」睇到。');
+  if (typeof renderTripLog === 'function') renderTripLog();
+}
+let tripConfirmClear = false;
+let tripConfirmDeleteId = null;
+function renderTripLog() {
+  const box = $('#trip-log');
+  if (!box) return;
+  const entries = loadTripLog();
+  const curYm = monthKeyOf(Date.now());
+  if (!state.tripMonth || state.tripMonth > curYm)
+    state.tripMonth = curYm;
+  const ym = state.tripMonth;
+  const sum = monthlyTripSummary(entries, ym);
+  const today = new Date();
+  const todayStr = today.getFullYear() + '-' +
+    String(today.getMonth() + 1).padStart(2, '0') + '-' +
+    String(today.getDate()).padStart(2, '0');
+  const modeRows = Object.keys(sum.byMode).map(Number).sort()
+    .map(m => '<div class="trip-mode-row"><span>' +
+      esc(MODE_NAMES[m]) + '</span><span class="nowrap">$' +
+      sum.byMode[m].total.toFixed(1) + ' · ' + sum.byMode[m].trips +
+      ' 程</span></div>').join('');
+  const entryRows = sum.entries.slice(0, 100).map(e => {
+    const d = new Date(e.at);
+    const dateText = (d.getMonth() + 1) + '/' + d.getDate();
+    const codes = e.legs.length
+      ? e.legs.map(l => l.code || MODE_NAMES[l.mode]).join(' 轉 ')
+      : '步行';
+    const where = (e.from || e.to)
+      ? esc(e.from) + (e.from && e.to ? ' → ' : '') + esc(e.to)
+      : '';
+    const confirming = tripConfirmDeleteId === e.id;
+    return '<div class="trip-entry"><div class="trip-entry-main">' +
+      '<span class="nowrap">' + dateText + '</span> ' +
+      '<b>' + esc(codes) + '</b>' +
+      (e.manual ? '（手動）' : '') +
+      (where ? '<br><span class="trip-where">' + where +
+        '</span>' : '') +
+      '</div><span class="nowrap trip-fare">' +
+      (e.fare == null ? '車費資料暫缺' : '$' + e.fare.toFixed(1)) +
+      '</span>' +
+      (confirming
+        ? '<span class="trip-confirm">確認刪除？' +
+          '<button type="button" class="btn small" data-trip-del-yes="' +
+          esc(e.id) + '">刪除</button>' +
+          '<button type="button" class="btn small" data-trip-del-no="1">取消</button></span>'
+        : '<button type="button" class="btn small" data-trip-del="' +
+          esc(e.id) + '">刪除</button>') +
+      '</div>';
+  }).join('');
+  box.innerHTML =
+    '<div class="card trip-card">' +
+    '<h2 class="set-h">🧾 車費月結估算</h2>' +
+    '<p class="hint">搭完車喺搭法詳情㩒「搭咗呢程，記低車費」，或者喺下面手動加一程；呢度會按月計估計總車費。記錄只存喺呢部裝置，冇上載，唔會俾任何人睇到。</p>' +
+    '<div class="trip-month-row">' +
+    '<button type="button" class="btn small" data-trip-month="1"' +
+    (ym <= shiftMonth(curYm, -24) ? ' disabled' : '') +
+    '>◀ 上個月</button>' +
+    '<b class="trip-month">' + ym +
+    (ym === monthKeyOf(Date.now()) ? '（本月）' : '') + '</b>' +
+    '<button type="button" class="btn small" data-trip-month="-1"' +
+    (ym >= curYm ? ' disabled' : '') + '>下個月 ▶</button></div>' +
+    '<p class="trip-total">本月估計總車費：$' +
+    sum.total.toFixed(1) + ' · 程數：' + sum.trips + ' 程</p>' +
+    (sum.unknown
+      ? '<p class="hint">另有 ' + sum.unknown +
+        ' 程車費資料暫缺，未計入總數。</p>' : '') +
+    (modeRows
+      ? '<p class="hint" style="margin-bottom:2px">按交通工具（估計）</p>' +
+        modeRows : '') +
+    '<p class="hint">⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。</p>' +
+    (sum.entries.length ? entryRows
+      : '<p class="hint">呢個月未有記錄。搭完車喺搭法詳情㩒「搭咗呢程，記低車費」就會記低。</p>') +
+    '<h3 class="about-sub">手動加一程</h3>' +
+    '<div class="trip-form">' +
+    '<label class="trip-field">日期' +
+    '<input type="date" id="tl-date" class="fb-input" value="' +
+    todayStr + '"></label>' +
+    '<label class="trip-field">交通工具' +
+    '<select id="tl-mode" class="fb-input">' +
+    MODE_NAMES.map((n, m) => '<option value="' + m + '">' +
+      esc(n) + '</option>').join('') + '</select></label>' +
+    '<label class="trip-field">路線（可留空）' +
+    '<input type="text" id="tl-route" class="fb-input" ' +
+    'placeholder="例：68X" autocomplete="off"></label>' +
+    '<label class="trip-field">車費 $（估計）' +
+    '<input type="number" id="tl-fare" class="fb-input" min="0" ' +
+    'step="0.1" inputmode="decimal" placeholder="0.0"></label>' +
+    '</div>' +
+    '<div class="btn-row">' +
+    '<button type="button" class="btn primary" id="tl-add">加呢程</button>' +
+    '<button type="button" class="btn" id="tl-share">📤 分享／匯出本月小結</button>' +
+    '</div>' +
+    '<p class="hint" id="tl-status"></p>' +
+    (entries.length
+      ? (tripConfirmClear
+          ? '<p class="hint">真係清除全部車費記錄？清除咗唔可以復原。</p>' +
+            '<div class="btn-row">' +
+            '<button type="button" class="btn" id="tl-clear-yes">確認清除</button>' +
+            '<button type="button" class="btn small" id="tl-clear-no">取消</button></div>'
+          : '<div class="btn-row"><button type="button" class="btn small" id="tl-clear">清除全部記錄</button></div>')
+      : '') +
+    '</div>';
+  const status = t => {
+    const el = $('#tl-status');
+    if (el) el.textContent = t;
+  };
+  box.querySelectorAll('[data-trip-month]').forEach(b =>
+    b.addEventListener('click', () => {
+      state.tripMonth = shiftMonth(ym, -Number(b.dataset.tripMonth));
+      tripConfirmDeleteId = null;
+      renderTripLog();
+    }));
+  box.querySelectorAll('[data-trip-del]').forEach(b =>
+    b.addEventListener('click', () => {
+      tripConfirmDeleteId = b.dataset.tripDel;
+      renderTripLog();
+    }));
+  box.querySelectorAll('[data-trip-del-no]').forEach(b =>
+    b.addEventListener('click', () => {
+      tripConfirmDeleteId = null;
+      renderTripLog();
+    }));
+  box.querySelectorAll('[data-trip-del-yes]').forEach(b =>
+    b.addEventListener('click', () => {
+      saveTripLog(loadTripLog()
+        .filter(e => e.id !== b.dataset.tripDelYes));
+      tripConfirmDeleteId = null;
+      renderTripLog();
+      const el = $('#tl-status');
+      if (el) el.textContent = '已刪除嗰程記錄。';
+    }));
+  const add = $('#tl-add');
+  if (add) add.addEventListener('click', () => {
+    const res = manualTripEntry({
+      dateStr: $('#tl-date').value,
+      mode: $('#tl-mode').value,
+      route: $('#tl-route').value,
+      fare: $('#tl-fare').value === ''
+        ? '' : Number($('#tl-fare').value)
+    });
+    if (res.error) {
+      status(res.error === 'fare'
+        ? '請入車費（$0 或以上）。' : '請揀日期。');
+      return;
+    }
+    const list = loadTripLog();
+    list.unshift(res.entry);
+    saveTripLog(list);
+    state.tripMonth = monthKeyOf(res.entry.at);
+    renderTripLog();
+    const el = $('#tl-status');
+    if (el) el.textContent = '已加一程，月結更新咗。';
+  });
+  const shareBtn = $('#tl-share');
+  if (shareBtn) shareBtn.addEventListener('click', async () => {
+    const lang = curLang();
+    const textNoSite = tripSummaryText(loadTripLog(), ym, lang,
+      false);
+    try {
+      if (await systemShare(T('appName'), textNoSite,
+          SHARE_SITE_URL)) return;
+      throw new Error('no share');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(
+          tripSummaryText(loadTripLog(), ym, lang, true));
+        status('已複製本月小結，可以貼去任何地方。');
+      } catch (e2) { status(textNoSite); }
+    }
+  });
+  const clearBtn = $('#tl-clear');
+  if (clearBtn) clearBtn.addEventListener('click', () => {
+    tripConfirmClear = true;
+    renderTripLog();
+  });
+  const clearNo = $('#tl-clear-no');
+  if (clearNo) clearNo.addEventListener('click', () => {
+    tripConfirmClear = false;
+    renderTripLog();
+  });
+  const clearYes = $('#tl-clear-yes');
+  if (clearYes) clearYes.addEventListener('click', () => {
+    saveTripLog([]);
+    tripConfirmClear = false;
+    tripConfirmDeleteId = null;
+    renderTripLog();
+    const el = $('#tl-status');
+    if (el) el.textContent = '已清除全部車費記錄。';
+  });
+}
 /* 2. one-tap home/work */
 async function goSavedPlace(kind) {
   const place = state.savedPlaces && state.savedPlaces[kind];
@@ -13727,7 +14351,15 @@ function showGetOffAlert(stopLabel) {
   ov.innerHTML = '<div class="getoff-big">🔔 ' + T('getOffNow') + '</div>' +
     '<div class="getoff-stop">' + esc(stopLabel) + '</div>' +
     '<button class="btn primary big" id="btn-getoff-ok">' +
-    T('getOffOk') + '</button>';
+    T('getOffOk') + '</button>' +
+    (state.getOffCtx
+      ? '<button class="btn big" id="btn-getoff-locshare">' +
+        '📍 分享我而家位置俾家人</button>' : '');
+  const locBtn = ov.querySelector('#btn-getoff-locshare');
+  if (locBtn) locBtn.addEventListener('click', () => {
+    const ctx = state.getOffCtx || {};
+    shareMyLocation(ctx.from, ctx.to, ctx.option, null);
+  });
   ov.classList.remove('hidden');
   getOffBuzz();
   // Keep buzzing every 4s until dismissed (phone in pocket).
@@ -14330,7 +14962,7 @@ function switchTab(tab) {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['nearby', 'journey', 'routes', 'favs', 'settings'].forEach(t =>
     $('#tab-' + t).classList.toggle('hidden', t !== tab));
-  if (tab === 'favs') { renderFavDestinations(); renderFavJourneys(); renderFavs(); }
+  if (tab === 'favs') { renderFavDestinations(); renderFavJourneys(); renderFavs(); renderTripLog(); }
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderDataStatus();
@@ -14892,7 +15524,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.14-web.1';
+    supportVer.textContent = '米等車網站版 v3.15-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

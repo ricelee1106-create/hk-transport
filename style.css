@@ -883,6 +883,23 @@ html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 .festival-more{text-decoration:underline;white-space:nowrap}
 .festival-strip{cursor:pointer}
 
+/* v3.15 monthly fare estimate (收藏 tab): wrap, never sideways */
+.trip-month-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.trip-month{flex:1 1 auto;text-align:center;min-width:0;overflow-wrap:anywhere}
+.trip-total{font-size:calc(18px*var(--fs,1));font-weight:800;margin:6px 0;overflow-wrap:anywhere}
+.trip-mode-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:3px 0}
+.trip-mode-row span{min-width:0;overflow-wrap:anywhere}
+.trip-entry{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.trip-entry-main{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.trip-where{color:var(--muted,#5b6b7a)}
+.trip-fare{font-weight:700}
+.trip-confirm{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trip-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.trip-field{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:4px;font-weight:600}
+.trip-field .fb-input{width:100%;min-width:0;box-sizing:border-box}
+
+#btn-getoff-locshare{margin-top:14px;max-width:100%;white-space:normal}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
