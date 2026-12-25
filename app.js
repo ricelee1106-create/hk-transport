@@ -805,6 +805,60 @@ const walkMinutes = distM => distM / 75; // ~4.5 km/h
    transferWalk stays as the sum for older display/sort code. */
 const transferWalkAt = (o, i) => Array.isArray(o.transferWalks)
   ? (o.transferWalks[i] || 0) : (o.transferWalk || 0);
+/* v3.14 (item 4): realistic MTR interchange walk minutes.
+   Audit: interchange time used to be straight-line distance
+   between station coordinates / 75 m-per-min, so a same-station
+   change cost ~0 min and long-corridor stations （美孚/金鐘/
+   九龍塘/北角…) were badly understated, while designated pairs
+   尖沙咀-尖東 (~540 m) and 旺角-旺角東 were beyond the 350 m
+   transfer cap and never generated at all. Estimates below are
+   platform-to-platform walking incl. escalators/concourse, by
+   station id; cross-platform changes （太子/油麻地/茘景/油塘/
+   調景嶺） stay ~1 min. 柯士甸-佐敦 is NOT a designated MTR
+   interchange, so it is deliberately not a pair here. */
+const MTR_INTERCHANGE_MIN = {
+  MEF: 6, ADM: 5, KOT: 5, NOP: 5, QUB: 4, HUH: 4, NAC: 4,
+  DIH: 4, HOM: 4, TAW: 3, TSY: 3, SUN: 2,
+  YAT: 1.5, TIK: 1, LAK: 1, PRE: 1, YMT: 1
+};
+const MTR_INTERCHANGE_PAIR_MIN = {
+  'CEN|HOK': 6, 'ETS|TST': 7, 'MKK|MOK': 8
+};
+const MTR_INTERCHANGE_DEFAULT_MIN = 3;
+function mtrInterchangeMinutes(legA, legB) {
+  if (!legA || !legB || routeMode(legA.route) !== 3 ||
+      routeMode(legB.route) !== 3) return null;
+  const a = stopId(legA.alightStop), b = stopId(legB.boardStop);
+  if (a === b)
+    return MTR_INTERCHANGE_MIN[a] != null
+      ? MTR_INTERCHANGE_MIN[a] : MTR_INTERCHANGE_DEFAULT_MIN;
+  const key = [a, b].sort().join('|');
+  return MTR_INTERCHANGE_PAIR_MIN[key] != null
+    ? MTR_INTERCHANGE_PAIR_MIN[key] : null;
+}
+function isMtrInterchangePair(stopA, stopB) {
+  if (stopMode(stopA) !== 3 || stopMode(stopB) !== 3) return false;
+  const key = [stopId(stopA), stopId(stopB)].sort().join('|');
+  return MTR_INTERCHANGE_PAIR_MIN[key] != null;
+}
+/* Minutes for the walk between leg i and i+1: station-table value
+   for MTR interchange, street distance otherwise. */
+function transferMinutesAt(o, i) {
+  const m = o && o.legs ? mtrInterchangeMinutes(o.legs[i], o.legs[i + 1])
+    : null;
+  return m != null ? m : walkMinutes(transferWalkAt(o, i));
+}
+function transferMinutesBetween(legA, legB, distM) {
+  const m = mtrInterchangeMinutes(legA, legB);
+  return m != null ? m : walkMinutes(distM || 0);
+}
+function transferMinutesSum(legs, transferWalks) {
+  let sum = 0;
+  for (let i = 0; i + 1 < legs.length; i++)
+    sum += transferMinutesBetween(legs[i], legs[i + 1],
+      (transferWalks && transferWalks[i]) || 0);
+  return sum;
+}
 const transferCountText = o => o._walkOnly ? '🚶 步行直達'
   : o.legs.length === 1 ? '直達'
   : o.legs.length === 2 ? '轉一次車' : '轉兩次車';
@@ -968,6 +1022,105 @@ function newYearGreeting(ms) {
   const d = new Date(ms == null ? Date.now() : ms);
   return d.getMonth() === 11 ? '🎆 除夕快樂，夜歸平安' : NY_GREETING;
 }
+/* v3.14 (item 8): festival transport page model. One page lists
+   the upcoming festivals with what is actually known:
+   - Christmas/New Year 2026-27: the verified MTR announcement
+     already modelled above (PR-26-086); after it expires the
+     entry rolls to next Christmas with check-announcement
+     wording, never invented overnight details.
+   - Lunar New Year: dates from LUNAR_NEW_YEAR; special service
+     is NOT announced yet, so the page says so plainly.
+   - Easter: computus (easterSunday); Good Friday and Easter
+     Monday are public holidays, so the planner's holiday
+     (Sunday) service estimate applies — labelled as such.
+   status 'now' auto-highlights the current festival period. */
+const FEST_CHECK_LINE =
+  '特別班次安排未公布：通宵／加密班次要等港鐵同巴士公司公布先知，唔好估；公布後米等車會更新。';
+const FEST_HOLIDAY_LINE =
+  '公眾假期日間，本 App 按假期（星期日）班次估計時間，實際以營辦商公布為準。';
+function festDateText(d) {
+  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' +
+    pad2(d.getDate()) + '（星期' + week + '）';
+}
+function festivalEntries(nowMs) {
+  const now = new Date(nowMs == null ? Date.now() : nowMs);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = (y, m, d) => new Date(y, m, d);
+  const entries = [];
+  // Christmas / New Year
+  if (today <= day(2027, 0, 3)) {
+    entries.push({
+      key: 'christmas', icon: '🎄', title: '聖誕／新年',
+      start: day(2026, 11, 22), end: day(2027, 0, 1),
+      dateText: '2026-12-22（冬至）至2027-01-01（元旦）',
+      lines: [
+        '冬至（12月22日）、平安夜（12月24日）、除夕（12月31日）下午3時起，8條港鐵本地綫逐步加密至晚上繁忙班次。',
+        '平安夜同除夕晚，港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。',
+        '除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出，落馬洲不延長。',
+        '機場快綫12月23至25日香港站頭班車提早05:35；12月27日同1月3日晚博覽館站尾班車延至凌晨1時。',
+        '通宵班次每8至15分鐘一班係估計（港鐵冇逐綫公布頻率），以港鐵公布為準。來源：港鐵12月19日公布。'
+      ]
+    });
+  } else {
+    const y = today.getMonth() === 0 && today.getDate() <= 3
+      ? today.getFullYear() - 1 : today.getFullYear();
+    entries.push({
+      key: 'christmas', icon: '🎄', title: '聖誕／新年',
+      start: day(y, 11, 24), end: day(y + 1, 0, 1),
+      dateText: festDateText(day(y, 11, 24)) + '（平安夜）至' +
+        festDateText(day(y + 1, 0, 1)) + '（元旦）',
+      lines: [FEST_CHECK_LINE, FEST_HOLIDAY_LINE]
+    });
+  }
+  // Lunar New Year (first whose 年初三 has not passed)
+  for (const y of Object.keys(LUNAR_NEW_YEAR).map(Number)
+      .sort((a, b) => a - b)) {
+    const [m, d] = LUNAR_NEW_YEAR[y];
+    const first = day(y, m, d);
+    const eve = day(y, m, d - 1), third = day(y, m, d + 2);
+    if (today > third) continue;
+    entries.push({
+      key: 'lunar', icon: '🧧', title: '農曆新年',
+      start: eve, end: third,
+      dateText: festDateText(eve) + '（年三十）至' +
+        festDateText(third) + '（年初三）',
+      lines: [
+        '年初一係' + festDateText(first) + '；年三十晚同年初一至年初三係公眾假期。',
+        FEST_CHECK_LINE, FEST_HOLIDAY_LINE
+      ]
+    });
+    break;
+  }
+  // Easter (computus; first whose Easter Monday has not passed)
+  for (let y = today.getFullYear() - 1; y <= today.getFullYear() + 2; y++) {
+    const e = easterSunday(y);
+    const sunday = day(e.y, e.m, e.d);
+    const friday = day(e.y, e.m, e.d - 2);
+    const monday = day(e.y, e.m, e.d + 1);
+    if (today > monday) continue;
+    entries.push({
+      key: 'easter', icon: '🐣', title: '復活節',
+      start: friday, end: monday,
+      dateText: festDateText(friday) + '（耶穌受難節）至' +
+        festDateText(monday) + '（復活節星期一）',
+      lines: [
+        '復活節主日係' + festDateText(sunday) +
+          '；耶穌受難節同復活節星期一係公眾假期。',
+        FEST_CHECK_LINE, FEST_HOLIDAY_LINE
+      ]
+    });
+    break;
+  }
+  entries.sort((a, b) => a.start - b.start);
+  let nextMarked = false;
+  for (const e of entries) {
+    e.status = today >= e.start && today <= e.end ? 'now'
+      : (!nextMarked && today < e.start ? 'next' : '');
+    if (e.status === 'next') nextMarked = true;
+  }
+  return entries;
+}
 /* Next estimated boarding at boardPos at/after readyMs, from terminus
    departure windows shifted by the ride time terminus -> boarding stop.
    Departures are modelled on the window grid (start + k*headway), which
@@ -1027,7 +1180,7 @@ function evaluateTimedOption(option, departMs) {
     });
     t = alightMs;
     if (i < option.legs.length - 1)
-      t += walkMinutes(transferWalkAt(option, i)) * 60000;
+      t += transferMinutesAt(option, i) * 60000;
   }
   const arrivalMs = t + walkMinutes(option.walk2) * 60000;
   return {
@@ -1081,7 +1234,7 @@ function optionServiceNow(option, nowMs) {
     if (nd.fallback) unknown = true;
     t = nd.boardMs + leg.rideMin * 60000;
     if (i < option.legs.length - 1)
-      t += walkMinutes(transferWalkAt(option, i)) * 60000;
+      t += transferMinutesAt(option, i) * 60000;
   }
   return unknown ? null : true;
 }
@@ -1206,7 +1359,7 @@ function planJourney(origin, dest, modes, opts) {
     if (!tGrid.has(key)) tGrid.set(key, []);
     tGrid.get(key).push(e);
   }
-  const nearDestBoarding = (lat, lng) => {
+  const nearDestBoarding = (lat, lng, fromStop) => {
     const out = [];
     const x0 = Math.floor((lat - 0.0035) / CELL_LAT), x1 = Math.floor((lat + 0.0035) / CELL_LAT);
     const y0 = Math.floor((lng - 0.0035) / CELL_LNG), y1 = Math.floor((lng + 0.0035) / CELL_LNG);
@@ -1215,7 +1368,12 @@ function planJourney(origin, dest, modes, opts) {
       if (!cell) continue;
       for (const e of cell) {
         const d = haversine(lat, lng, stopLat(e.stop), stopLng(e.stop));
-        if (d <= TRANSFER_WALK) out.push({ ...e, walk: d });
+        // v3.14: designated MTR pairs （尖沙咀-尖東/旺角-旺角東）
+        // sit beyond the street-transfer cap; allow them by name.
+        if (d <= TRANSFER_WALK ||
+            (d <= 750 && fromStop != null &&
+             isMtrInterchangePair(fromStop, e.stop)))
+          out.push({ ...e, walk: d });
       }
     }
     return out;
@@ -1233,7 +1391,7 @@ function planJourney(origin, dest, modes, opts) {
       // Prune backtracking: transfer point much further from dest than origin
       if (haversine(stopLat(sA), stopLng(sA), dest.lat, dest.lng) >
           haversine(origin.lat, origin.lng, dest.lat, dest.lng) + 1500) continue;
-      for (const cand of nearDestBoarding(stopLat(sA), stopLng(sA))) {
+      for (const cand of nearDestBoarding(stopLat(sA), stopLng(sA), sA)) {
         if (cand.route === rA) continue;
         const aB = alight.get(cand.route);
         if (!aB || aB.pos <= cand.pos) continue;
@@ -1241,8 +1399,8 @@ function planJourney(origin, dest, modes, opts) {
         const legB = makeLeg(cand.route,
           { stop: cand.stop, pos: cand.pos }, aB);
         const total = walkMinutes(bA.walk) + legA.waitMin + legA.rideMin +
-          walkMinutes(cand.walk) + legB.waitMin + legB.rideMin +
-          walkMinutes(aB.walk);
+          transferMinutesBetween(legA, legB, cand.walk) +
+          legB.waitMin + legB.rideMin + walkMinutes(aB.walk);
         const key = rA + '>' + cand.route;
         const cur = bestPair.get(key);
         if (!cur || total < cur.total) {
@@ -1340,7 +1498,7 @@ function planJourney(origin, dest, modes, opts) {
         if (sub.legs.length > 1) transferWalks.push(sub.transferWalk || 0);
         const legs = [f.leg, ...sub.legs.map(l => ({ ...l }))];
         const total = walkMinutes(f.walk1) + f.leg.waitMin + f.leg.rideMin +
-          transferWalks.reduce((sum, w) => sum + walkMinutes(w), 0) +
+          transferMinutesSum(legs, transferWalks) +
           sub.legs.reduce((sum, l) => sum + l.waitMin + l.rideMin, 0) +
           walkMinutes(sub.walk2);
         feederOptions.push({
@@ -1498,7 +1656,7 @@ function planJourney(origin, dest, modes, opts) {
       if (!nextDeparture(leg.route, leg.boardPos, t, i === 0 ? 150 : 90, leg.alightPos))
         return false;
       t += (leg.waitMin + leg.rideMin) * 60000 +
-        (i < o.legs.length - 1 ? walkMinutes(transferWalkAt(o, i)) * 60000 : 0);
+        (i < o.legs.length - 1 ? transferMinutesAt(o, i) * 60000 : 0);
     }
     return true;
   };
@@ -1663,6 +1821,7 @@ function parseEta(routeIdx, json, nowMs) {
         out.push({ mins, at: etaTargetMs(e.eta, mins, nowMs), rmk: (e.rmk_tc || '').trim(), dest: e.dest_tc || '' });
       }
     } else if (mode === 2) {
+      if (json && json.data && json.data.enabled === false) return out;
       const list = (json && json.data && json.data.eta) || [];
       for (const e of list) {
         const gmins = typeof e.diff === 'number' ? e.diff
@@ -2644,6 +2803,36 @@ function liveEtaState(etas) {
   if (!etas) return null;
   return etas.some(e => e && e.mins != null);
 }
+/* v3.14 (item 9): green-minibus live-ETA coverage badge.
+   Every GMB route in the bundled data carries a government
+   etagmb route_id/route_seq (1167 route-directions), i.e. it is
+   in the TD GMB arrival system; sampled live checks across
+   regions returned enabled:true. But an enabled route can still
+   report no times (outside service hours / operator not
+   supplying), and times marked 未開出 are timetable-based, not
+   GPS. So the badge has honest states, learned from real ETA
+   fetches this session and cached per route:
+   'live' 有即時 / 'sched' 班次表時間 / 'none' 暫無即時班次資料 /
+   'system' in-system, not checked yet this session. */
+function gmbInEtaSystem(routeIdx) {
+  return routeMode(routeIdx) === 2 &&
+    /^\d+\/\d+$/.test(String(routeEtaParam(routeIdx) || ''));
+}
+function gmbLiveStateFromEtas(etas) {
+  if (!etas) return null; // fetch failed: unknown, never 'none'
+  const usable = etas.filter(e => e && e.mins != null);
+  if (!usable.length) return 'none';
+  return usable.some(e => !/未開出/.test(e.rmk || '')) ? 'live' : 'sched';
+}
+const GMB_LIVE_BADGE = {
+  live: '✅ 有即時班次',
+  sched: '🕐 有班次時間（按班次表）',
+  none: '⚠️ 暫無即時班次資料',
+  system: '🕐 即時班次資料：㩒入睇'
+};
+function gmbLiveBadgeText(state) {
+  return GMB_LIVE_BADGE[state] || GMB_LIVE_BADGE.system;
+}
 function prioritizeLiveOptions(sorted, limit, opts) {
   const live = sorted.filter(o => o._liveFirst === true);
   const unknown = sorted.filter(o => o._liveFirst !== true &&
@@ -2823,6 +3012,21 @@ function walkMtrOptions(origin, dest, opts) {
   const goals = new Map(nearStations(dest)
     .map(g => [g.name, g]));
   if (!starts.length || !goals.size) return [];
+  // v3.14: designated interchange pairs as walk edges in the graph
+  // （中環-香港/尖沙咀-尖東/旺角-旺角東）, minutes from the table.
+  const pairOf = new Map();
+  const stopById = new Map();
+  DATA.stops.forEach((st, i) => { if (st[0] === 3) stopById.set(st[1], i); });
+  for (const key of Object.keys(MTR_INTERCHANGE_PAIR_MIN)) {
+    const [a, b] = key.split('|');
+    const ia = stopById.get(a), ib = stopById.get(b);
+    if (ia == null || ib == null) continue;
+    const d = haversine(stopLat(ia), stopLng(ia), stopLat(ib), stopLng(ib));
+    pairOf.set(stopName(ia), { name: stopName(ib), stop: ib, dist: d,
+      mins: MTR_INTERCHANGE_PAIR_MIN[key] });
+    pairOf.set(stopName(ib), { name: stopName(ia), stop: ia, dist: d,
+      mins: MTR_INTERCHANGE_PAIR_MIN[key] });
+  }
   const out = [];
   for (const start of starts) {
     // Dijkstra over station|route; cost in minutes from origin.
@@ -2830,32 +3034,51 @@ function walkMtrOptions(origin, dest, opts) {
     const startKey = start.name + '|-1';
     dist.set(startKey, walkMinutes(start.walk));
     const pq = [[dist.get(startKey), startKey, start.name, -1,
-      start.stop]];
+      start.stop, false]];
     let goalKey = null;
     while (pq.length) {
       let bi = 0;
       for (let i = 1; i < pq.length; i++)
         if (pq[i][0] < pq[bi][0]) bi = i;
-      const [cost, key, station, route, stopIdx] =
+      const [cost, key, station, route, stopIdx, walkedPair] =
         pq.splice(bi, 1)[0];
       if (cost > (dist.get(key) == null ? Infinity : dist.get(key)))
         continue;
-      if (route !== -1 && goals.has(station)) {
+      if (route !== -1 && !walkedPair && goals.has(station)) {
         goalKey = key; break;
+      }
+      // Walk to the designated paired station, then board there.
+      const pair = route !== -1 && !walkedPair ? pairOf.get(station) : null;
+      if (pair) {
+        const nc = cost + pair.mins;
+        const nKey = pair.name + '|' + route + '|w';
+        if (nc < (dist.get(nKey) == null ? Infinity : dist.get(nKey))) {
+          dist.set(nKey, nc);
+          prev.set(nKey, { key, tWalk: pair.dist, edge: {
+            walkPair: true, route, fromStop: stopIdx,
+            toStop: pair.stop } });
+          pq.push([nc, nKey, pair.name, route, pair.stop, true]);
+        }
       }
       for (const e of adj.get(station) || []) {
         const boarding = e.route !== route;
         const tWalk = boarding && route !== -1
           ? haversine(stopLat(stopIdx), stopLng(stopIdx),
               stopLat(e.fromStop), stopLng(e.fromStop)) : 0;
+        // v3.14: same-station change costs the station-table
+        // minutes; a pair walk was already charged above.
+        const tMins = boarding && route !== -1 && !walkedPair
+          ? (MTR_INTERCHANGE_MIN[stopId(stopIdx)] != null
+            ? MTR_INTERCHANGE_MIN[stopId(stopIdx)]
+            : MTR_INTERCHANGE_DEFAULT_MIN) : 0;
         const nc = cost + e.ride +
-          (boarding ? WAIT_EST[3] + walkMinutes(tWalk) : 0);
+          (boarding ? WAIT_EST[3] + tMins : 0);
         const nKey = e.to + '|' + e.route;
         if (nc < (dist.get(nKey) == null ? Infinity
             : dist.get(nKey))) {
           dist.set(nKey, nc);
           prev.set(nKey, { key, edge: e, tWalk });
-          pq.push([nc, nKey, e.to, e.route, e.toStop]);
+          pq.push([nc, nKey, e.to, e.route, e.toStop, false]);
         }
       }
     }
@@ -2865,7 +3088,9 @@ function walkMtrOptions(origin, dest, opts) {
       edges.unshift(prev.get(k));
     if (!edges.length) continue;
     const legs = [], transferWalks = [];
+    let pendingPairWalk = null;
     for (const { edge, tWalk } of edges) {
+      if (edge.walkPair) { pendingPairWalk = tWalk || 0; continue; }
       const last = legs[legs.length - 1];
       if (last && last.route === edge.route &&
           last.alightPos === edge.fromPos) {
@@ -2873,7 +3098,10 @@ function walkMtrOptions(origin, dest, opts) {
         last.alightPos = edge.toPos;
         last.rideMin += edge.ride;
       } else {
-        if (legs.length) transferWalks.push(tWalk || 0);
+        if (legs.length)
+          transferWalks.push(pendingPairWalk != null
+            ? pendingPairWalk : (tWalk || 0));
+        pendingPairWalk = null;
         legs.push({ route: edge.route, boardStop: edge.fromStop,
           boardPos: edge.fromPos, alightStop: edge.toStop,
           alightPos: edge.toPos, rideMin: edge.ride,
@@ -2885,8 +3113,7 @@ function walkMtrOptions(origin, dest, opts) {
     const walk2 = goal ? goal.walk : 0;
     const base = walkMinutes(start.walk) +
       legs.reduce((sum, l) => sum + l.waitMin + l.rideMin, 0) +
-      transferWalks.reduce((sum, w) => sum + walkMinutes(w), 0) +
-      walkMinutes(walk2);
+      transferMinutesSum(legs, transferWalks) + walkMinutes(walk2);
     const o = { legs, walk1: start.walk, walk2,
       transferWalk: transferWalks.reduce((a, b) => a + b, 0),
       transferWalks, total: base, _pureMtr: true,
@@ -5449,7 +5676,7 @@ function optionLastServiceWarnings(option, departMs) {
     t = (leg.alightMs != null ? leg.alightMs
       : board + (leg.rideMin || 0) * 60000);
     if (i < option.legs.length - 1)
-      t += walkMinutes(transferWalkAt(option, i)) * 60000;
+      t += transferMinutesAt(option, i) * 60000;
   }
   return out;
 }
@@ -6762,6 +6989,55 @@ const I18N_PHRASES_V308 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V308);
 
+/* v3.14 interchange minutes / GMB live badge / festival page */
+const I18N_PHRASES_V314 = [
+['站內轉車步行約','站内转车步行约','Walk inside the station about '],
+['步行去轉車約','步行去转车约','Walk to change about '],
+['分鐘（估計）','分钟（估计）',' min (estimate)'],
+['，喺 ','，在 ',', change at '],
+['，去 ','，去 ',', change at '],
+['（通道較長，預鬆少少時間）','（通道较长，预留多一点时间）',' (long interchange walk — allow a little extra time)'],
+['✅ 有即時班次','✅ 有实时班次','✅ Live times'],
+['🕐 有班次時間（按班次表）','🕐 有班次时间（按班次表）','🕐 Times from timetable'],
+['⚠️ 暫無即時班次資料','⚠️ 暂无实时班次资料','⚠️ No live times right now'],
+['🕐 即時班次資料：㩒入睇','🕐 实时班次资料：点击查看','🕐 Live times: tap to check'],
+['🎉 節日交通安排','🎉 节日交通安排','🎉 Festival transport'],
+['🎉 節日交通','🎉 节日交通','🎉 Festival transport'],
+['🎉 睇節日交通安排','🎉 看节日交通安排','🎉 See festival transport'],
+['聖誕／新年、農曆新年、復活節嘅交通安排一頁睇晒：邊啲係已公布、邊啲未公布會老實寫明，唔估通宵班次。','圣诞／新年、农历新年、复活节的交通安排一页看完：哪些已公布、哪些未公布会老实写明，不估通宵班次。','Christmas/New Year, Lunar New Year and Easter transport on one page: what is announced is labelled, what is not is said plainly — overnight services are never guessed.'],
+['聖誕／農曆新年／復活節','圣诞／农历新年／复活节','Christmas / Lunar New Year / Easter'],
+['嚟緊嘅節日交通安排一頁睇晒。已公布嘅會寫明來源；未公布嘅唔會估通宵或者加密班次，等港鐵同巴士公司公布後會更新。','即将到来的节日交通安排一页看完。已公布的会写明来源；未公布的不会估通宵或者加密班次，等港铁和巴士公司公布后会更新。','Upcoming festival transport on one page. Announced arrangements name their source; unannounced overnight or extra services are never guessed and will be added once MTR and bus operators announce them.'],
+['㩒入睇節日交通一頁 ›','点击看节日交通一页 ›','Tap for the festival transport page ›'],
+['進行中','进行中','On now'],
+['下一個節日','下一个节日','Next festival'],
+['聖誕／新年','圣诞／新年','Christmas / New Year'],
+['農曆新年','农历新年','Lunar New Year'],
+['復活節','复活节','Easter'],
+['（冬至）至','（冬至）至',' (Winter Solstice) to '],
+['（元旦）','（元旦）',' (New Year’s Day)'],
+['（平安夜）至','（平安夜）至',' (Christmas Eve) to '],
+['（年三十）至','（年三十）至',' (Lunar New Year’s Eve) to '],
+['（年初三）','（年初三）',' (3rd day of Lunar New Year)'],
+['（耶穌受難節）至','（耶稣受难节）至',' (Good Friday) to '],
+['（復活節星期一）','（复活节星期一）',' (Easter Monday)'],
+['冬至（12月22日）、平安夜（12月24日）、除夕（12月31日）下午3時起，8條港鐵本地綫逐步加密至晚上繁忙班次。','冬至（12月22日）、平安夜（12月24日）、除夕（12月31日）下午3时起，8条港铁本地线逐步加密至晚上繁忙班次。','Winter Solstice (22 Dec), Christmas Eve (24 Dec) and New Year’s Eve (31 Dec): from 3 pm, 8 MTR local lines step up to evening-peak frequency.'],
+['平安夜同除夕晚，港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。','平安夜和除夕晚，港铁本地线通宵行驶（机场快线、迪士尼线及东铁往罗湖／落马洲除外；轻铁7条线也通宵）。','Christmas Eve and New Year’s Eve nights: MTR local lines run overnight (except Airport Express, Disneyland Resort Line and East Rail to Lo Wu / Lok Ma Chau; 7 Light Rail routes also overnight).'],
+['除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出，落馬洲不延長。','除夕迪士尼线延长至凌晨2时；东铁往罗湖尾班车金钟凌晨1:56开出，落马洲不延长。','New Year’s Eve: Disneyland Resort Line extended to 2 am; last East Rail train to Lo Wu departs Admiralty at 1:56 am; Lok Ma Chau not extended.'],
+['機場快綫12月23至25日香港站頭班車提早05:35；12月27日同1月3日晚博覽館站尾班車延至凌晨1時。','机场快线12月23至25日香港站头班车提早05:35；12月27日和1月3日晚博览馆站尾班车延至凌晨1时。','Airport Express: first train from Hong Kong Station at 05:35 on 23–25 Dec; last train from AsiaWorld-Expo extended to 1 am on the nights of 27 Dec and 3 Jan.'],
+['通宵班次每8至15分鐘一班係估計（港鐵冇逐綫公布頻率），以港鐵公布為準。來源：港鐵12月19日公布。','通宵班次每8至15分钟一班是估计（港铁没有逐线公布频率），以港铁公布为准。来源：港铁12月19日公布。','Overnight trains every 8–15 minutes is an estimate (MTR does not publish per-line overnight frequency); MTR announcements prevail. Source: MTR announcement of 19 Dec.'],
+['年初一係','年初一是','Lunar New Year’s Day is '],
+['；年三十晚同年初一至年初三係公眾假期。','；年三十晚和年初一至年初三是公众假期。','; Lunar New Year’s Eve and the first three days are public holidays.'],
+['復活節主日係','复活节主日是','Easter Sunday is '],
+['；耶穌受難節同復活節星期一係公眾假期。','；耶稣受难节和复活节星期一是公众假期。','; Good Friday and Easter Monday are public holidays.'],
+['特別班次安排未公布：通宵／加密班次要等港鐵同巴士公司公布先知，唔好估；公布後米等車會更新。','特别班次安排未公布：通宵／加密班次要等港铁和巴士公司公布才知，不要估；公布后米等车会更新。','Special services not yet announced: overnight or extra services will only be known once MTR and bus operators announce them — do not guess; Mai Dang Che will update after the announcement.'],
+['公眾假期日間，本 App 按假期（星期日）班次估計時間，實際以營辦商公布為準。','公众假期日间，本 App 按假期（星期日）班次估计时间，实际以营办商公布为准。','On public-holiday daytime, this app estimates times from holiday (Sunday) frequencies; operators’ announcements prevail.'],
+['（星期日）','（星期日）',' (Sun)'],['（星期一）','（星期一）',' (Mon)'],
+['（星期二）','（星期二）',' (Tue)'],['（星期三）','（星期三）',' (Wed)'],
+['（星期四）','（星期四）',' (Thu)'],['（星期五）','（星期五）',' (Fri)'],
+['（星期六）','（星期六）',' (Sat)'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V314);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -7334,7 +7610,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.13';
+const APP_VERSION = '3.14';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -7537,6 +7813,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.14', '轉車時間校正＋小巴即時提示＋節日交通一頁：米揀咗三樣優化一齊做。第一，港鐵轉車步行時間以前只計站與站直線距離，同站轉綫近乎當 0 分鐘，美孚、金鐘、九龍塘、北角呢啲長通道站嚴重低估；尖沙咀去尖東、旺角去旺角東更加因為距離太遠，以前根本唔會出現喺搭法入面。而家每個轉車站按實際通道估計分鐘（美孚約6分鐘、尖沙咀↔尖東約7分鐘、旺角↔旺角東約8分鐘；太子、油塘、調景嶺同月台轉車照約1分鐘），全程時間、排序同教學步驟都用返呢個數，標明係估計，長通道會提你預鬆少少。第二，綠色小巴加咗即時覆蓋標籤：查路線、附近同搭法每程都會寫明「有即時班次」「有班次時間（按班次表）」定「暫無即時班次資料」，查路線嗰陣會預先查埋先俾你睇，唔使㩒入去先知有冇即時。第三，設定加咗「🎉 節日交通」一頁，聖誕／新年已公布安排、農曆新年（2027年2月5日年三十、2月6日年初一）同復活節（2027年3月26日耶穌受難節至3月29日）一頁睇晒；未公布嘅通宵／加密班次會老實寫明未公布，唔會估，進行中嘅節日會自動標示；通知入面嘅節日安排㩒入都開到呢頁。',
+    '转车时间校正＋小巴实时提示＋节日交通一页：米选了三样优化一起做。第一，港铁转车步行时间以前只计站与站直线距离，同站转线近乎当 0 分钟，美孚、金钟、九龙塘、北角这些长通道站严重低估；尖沙咀去尖东、旺角去旺角东更因为距离太远，以前根本不会出现在路线里面。现在每个转车站按实际通道估计分钟（美孚约6分钟、尖沙咀↔尖东约7分钟、旺角↔旺角东约8分钟；太子、油塘、调景岭同站台转车照约1分钟），全程时间、排序和教学步骤都用这个数，标明是估计，长通道会提醒你预留多一点。第二，绿色小巴加了实时覆盖标签：查路线、附近和路线每程都会写明「有实时班次」「有班次时间（按班次表）」还是「暂无实时班次资料」，查路线时会预先查好才给你看，不用点进去才知有没有实时。第三，设置加了「🎉 节日交通」一页，圣诞／新年已公布安排、农历新年（2027年2月5日年三十、2月6日年初一）和复活节（2027年3月26日耶稣受难节至3月29日）一页看完；未公布的通宵／加密班次会老实写明未公布，不会估，进行中的节日会自动标示；通知里面的节日安排点进去也开到这一页。',
+    'Realistic interchange times, minibus live badges and a festival page — three of Mai’s picks in one update. First, MTR interchange walking used to be straight-line distance between station coordinates, so a same-station change cost almost 0 minutes and long-corridor stations such as Mei Foo, Admiralty, Kowloon Tong and North Point were badly understated; Tsim Sha Tsui ↔ East Tsim Sha Tsui and Mong Kok ↔ Mong Kok East never appeared in journeys at all because they sat beyond the transfer cap. Now every interchange uses realistic platform-to-platform minutes (Mei Foo about 6, Tsim Sha Tsui ↔ East Tsim Sha Tsui about 7, Mong Kok ↔ Mong Kok East about 8; cross-platform changes at Prince Edward, Yau Tong and Tiu Keng Leng stay about 1), feeding journey totals, ordering and the teaching steps, labelled as estimates, with a “allow a little extra” note on long walks. Second, green minibuses get a live-coverage badge in route search, Nearby and every journey leg — “Live times”, “Times from timetable” or “No live times right now” — and route search checks ahead so you know before opening the route. Third, Settings gains a “🎉 Festival transport” page: the announced Christmas/New Year arrangements, Lunar New Year (New Year’s Eve 5 Feb 2027, New Year’s Day 6 Feb) and Easter (Good Friday 26 Mar to Easter Monday 29 Mar 2027) on one page; unannounced overnight or extra services are said plainly, never guessed, the current festival is highlighted automatically, and tapping the festival notice opens the same page.'],
   ['v3.13', '搭法一鍵分享俾家人＋新年版面：米揀咗兩樣優化（出門倒數唔要，就唔做）。而家揀好搭法㩒「分享行程」，會生成一張圖加一段文字，一齊經系統分享俾屋企人（WhatsApp 都得）：起點去目的地、每程點搭、出發同到達時間（標明估計）、分享嗰刻嘅即時下一班（標明幾點查，冇即時班次會老實寫明）、車費，網站連結只出現一次，唔會重複；繁／簡／英跟你嘅語言，圖入面係草帽米仔標誌。另一樣係新年版面：每年 12 月 31 日至 1 月 1 日自動出除夕／新年祝福、標題隔離煙花、背景彩紙（喺內容後面，唔遮字唔阻撳掣，減少動態設定會自動停），通知一行會顯示除夕通宵港鐵安排，1 月 2 日自動消失；設定場景主題色加咗金色「新年快樂」主題，鍾意先揀，唔會強制轉你嘅主題。聖誕 12 月 24 至 26 日版面照舊。',
     '路线一键分享给家人＋新年版面：米选了两样优化（出门倒数不要，就不做）。现在选好路线点「分享行程」，会生成一张图加一段文字，一起经系统分享给家人（WhatsApp 也可以）：起点去目的地、每程怎么搭、出发和到达时间（标明估计）、分享那刻的实时下一班（标明几点查，没有实时班次会老实写明）、车费，网站链接只出现一次，不会重复；繁／简／英跟你的语言，图里面是草帽米仔标志。另一项是新年版面：每年 12 月 31 日至 1 月 1 日自动出除夕／新年祝福、标题旁边烟花、背景彩纸（在内容后面，不遮字不阻点击，减少动态设置会自动停），通知一行会显示除夕通宵港铁安排，1 月 2 日自动消失；设置场景主题色加了金色「新年快乐」主题，喜欢才选，不会强制转你的主题。圣诞 12 月 24 至 26 日版面照旧。',
     'One-tap journey sharing for family, plus a New Year look: Mai picked two improvements (the leave-by countdown was declined, so it is not built). Tap Share journey on a chosen option and an image plus message go together through the system share sheet (WhatsApp included): origin to destination, every leg, departure and arrival labelled as estimates, the live next departure at the moment of sharing labelled with the time checked (or an honest no-live note), the fare, and the site link exactly once, never duplicated. Traditional, Simplified and English follow your language, and the image carries the straw-hat logo. Also new: every 31 December to 1 January the app shows a New Year greeting, fireworks beside the title and gentle confetti behind the cards (never over text or taps, off under reduced-motion), the one-line notice names the New Year’s Eve overnight MTR arrangements, and it switches itself off on 2 January. Settings gains an optional gold “Happy New Year” scene theme — never forced. The Christmas 24–26 December look is unchanged.'],
@@ -7750,7 +8029,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -7758,7 +8037,14 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
     nextDeparture, evaluateTimedOption, evaluateArriveBy, clockText,
-    festivalBanner, festivalWindows, isChristmasPeriod, XMAS_GREETING,
+    festivalBanner, festivalWindows, festivalEntries, festDateText,
+    FEST_CHECK_LINE, FEST_HOLIDAY_LINE,
+    MTR_INTERCHANGE_MIN, MTR_INTERCHANGE_PAIR_MIN,
+    mtrInterchangeMinutes, isMtrInterchangePair, transferMinutesAt,
+    transferMinutesBetween, transferMinutesSum,
+    gmbInEtaSystem, gmbLiveStateFromEtas, gmbLiveBadgeText,
+    GMB_LIVE_BADGE,
+    isChristmasPeriod, XMAS_GREETING,
     isNewYearPeriod, newYearGreeting, NY_GREETING, SHARE_STRINGS, SHARE_SITE_URL,
     etaUrl, parseEta, parseWeather, haversine, favKey, legDetailTarget,
     nearestStopPosOnRoute, distText,
@@ -8099,7 +8385,8 @@ const SET_SECTION_KEYS = [
   ['Android App', 'apk'], ['關於米等車', 'about'], ['支持小弟', 'support'],
   ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
   ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
-  ['分享俾朋友', 'share'], ['最近更新', 'changelog']
+  ['分享俾朋友', 'share'], ['最近更新', 'changelog'],
+  ['節日交通', 'festival']
 ];
 function settingsSummary(key) {
   try {
@@ -8136,6 +8423,7 @@ function settingsSummary(key) {
         : verseHiddenToday() ? '今日隱藏' : '顯示';
     if (key === 'share') return '一㩒轉發';
     if (key === 'changelog') return 'v' + APP_VERSION;
+    if (key === 'festival') return '聖誕／農曆新年／復活節';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -8461,10 +8749,46 @@ function etaChipsHtml(etas) {
       (e.rmk ? '<span class="eta-rmk">' + esc(e.rmk) + '</span>' : '');
   }).join('');
 }
+/* v3.14: per-route GMB live state learned from real fetches. */
+const gmbLiveCache = new Map();
+function gmbLiveBadgeHtml(routeIdx) {
+  if (!gmbInEtaSystem(routeIdx)) return '';
+  const st = gmbLiveCache.get(routeIdx) || 'system';
+  return ' <span class="gmb-live-badge ' + st +
+    '" data-gmb-live="' + routeIdx + '">' +
+    gmbLiveBadgeText(st) + '</span>';
+}
+function refreshGmbLiveBadges(routeIdx) {
+  const st = gmbLiveCache.get(routeIdx);
+  if (!st) return;
+  document.querySelectorAll('[data-gmb-live="' + routeIdx + '"]')
+    .forEach(el => {
+      el.className = 'gmb-live-badge ' + st;
+      el.textContent = gmbLiveBadgeText(st);
+    });
+}
 async function fetchEta(routeIdx, stopIdx, pos) {
   const json = await httpGetJson(etaUrl(routeIdx, stopIdx, pos));
   if (!json) return null;
-  return parseEta(routeIdx, json);
+  const etas = parseEta(routeIdx, json);
+  if (routeMode(routeIdx) === 2) {
+    const st = gmbLiveStateFromEtas(etas);
+    if (st && gmbLiveCache.get(routeIdx) !== st) {
+      gmbLiveCache.set(routeIdx, st);
+      refreshGmbLiveBadges(routeIdx);
+    }
+  }
+  return etas;
+}
+/* Route search: probe GMB results at their terminus (capped) so
+   the with/without-live badge is real before opening the route,
+   not just "in system". Badges update in place via fetchEta. */
+function probeGmbLive(routeIdxs) {
+  (routeIdxs || []).filter(r => gmbInEtaSystem(r) &&
+    !gmbLiveCache.has(r)).slice(0, 16).forEach(r => {
+    const stops = routeStops(r);
+    if (stops.length) fetchEta(r, stops[0], 0).catch(() => null);
+  });
 }
 function wheelchairBadgeHtml(routeIdx, boardStop, alightStop) {
   const info = wheelchairInfo(routeIdx, boardStop, alightStop);
@@ -9889,7 +10213,13 @@ function journeySummaryHtml(o, timed) {
     : '';
   const seq = [walkSeg(o.walk1)];
   o.legs.forEach((leg, i) => {
-    if (i) seq.push(walkSeg(transferWalkAt(o, i - 1)));
+    if (i) {
+      const tMins = transferMinutesAt(o, i - 1);
+      seq.push(tMins >= 0.75
+        ? '<span class="j-seq-walk">🚶 ' +
+          Math.max(1, Math.round(tMins)) + ' 分鐘</span>'
+        : walkSeg(transferWalkAt(o, i - 1)));
+    }
     seq.push(badgeHtml(leg.route, leg.boardStop, leg.alightStop));
   });
   seq.push(walkSeg(o.walk2));
@@ -10230,6 +10560,7 @@ async function renderNearby(fetchEtas) {
         '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+        gmbLiveBadgeHtml(r) +
         (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
         ' · <button type="button" class="stop-name-link" data-open-station="' +
         item.stop + '">' + esc(stopName(item.stop)) + '</button>上車 · 步行約 ' +
@@ -10316,6 +10647,7 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
     ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
     badgeHtml(r, leg.boardStop, leg.alightStop) + ' <b>往 ' + esc(routeDest(r)) + '</b> ' +
     '<span class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+    gmbLiveBadgeHtml(r) +
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') + '</span>' +
     '<span class="leg-route-hint">睇全線等車時間 ›</span></button><br>' +
     esc(stopName(leg.boardStop)) + ' 上車 → ' + esc(stopName(leg.alightStop)) +
@@ -10366,13 +10698,30 @@ function journeyStepsHtml(o, from, to, timed) {
       { from: '起點：' + (from.name || '你嘅位置'),
         to: '上車站：' + stopName(o.legs[0].boardStop) }) });
   o.legs.forEach((leg, li) => {
-    if (li > 0) steps.push({ label: '🔁 轉車', body:
-      nw('落車步行約 ' + Math.round(transferWalkAt(o, li - 1)) + ' 米') + '去 ' +
-      esc(stopName(leg.boardStop)) + ' 轉車' +
-      walkNavHtml(stopCoord(o.legs[li - 1].alightStop),
-        stopCoord(leg.boardStop), transferWalkAt(o, li - 1),
-        { from: '落車站：' + stopName(o.legs[li - 1].alightStop),
-          to: '轉車站：' + stopName(leg.boardStop) }) });
+    if (li > 0) {
+      // v3.14: MTR interchange shows realistic walk minutes
+      // (labelled estimate); street transfers keep metres.
+      const icMins = mtrInterchangeMinutes(o.legs[li - 1], leg);
+      const sameStation = o.legs[li - 1].alightStop === leg.boardStop;
+      const body = icMins != null
+        ? nw((sameStation ? '站內轉車步行約 ' : '步行去轉車約 ') +
+            Math.max(1, Math.round(icMins)) + ' 分鐘（估計）') +
+          (sameStation ? '，喺 ' : '，去 ') +
+          esc(stopName(leg.boardStop)) + ' 轉車' +
+          (icMins >= 5 ? '（通道較長，預鬆少少時間）' : '') +
+          (sameStation ? '' : walkNavHtml(
+            stopCoord(o.legs[li - 1].alightStop),
+            stopCoord(leg.boardStop), transferWalkAt(o, li - 1),
+            { from: '落車站：' + stopName(o.legs[li - 1].alightStop),
+              to: '轉車站：' + stopName(leg.boardStop) }))
+        : nw('落車步行約 ' + Math.round(transferWalkAt(o, li - 1)) +
+            ' 米') + '去 ' + esc(stopName(leg.boardStop)) + ' 轉車' +
+          walkNavHtml(stopCoord(o.legs[li - 1].alightStop),
+            stopCoord(leg.boardStop), transferWalkAt(o, li - 1),
+            { from: '落車站：' + stopName(o.legs[li - 1].alightStop),
+              to: '轉車站：' + stopName(leg.boardStop) });
+      steps.push({ label: '🔁 轉車', body });
+    }
     steps.push({
       label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
       body: legBodyHtml(leg, li === 0, timed,
@@ -10462,7 +10811,8 @@ function renderFestivalStrip(ms) {
   const text = festivalBanner(state.festivalMs == null ? Date.now() : state.festivalMs);
   state.festivalText = text || '';
   el.classList.toggle('hidden', !text);
-  el.innerHTML = text ? '<span class="banner-full">' + esc(text) + '</span>' : '';
+  el.innerHTML = text ? '<span class="banner-full">' + esc(text) +
+    ' <span class="festival-more">㩒入睇節日交通一頁 ›</span></span>' : '';
   renderNoticeSummary();
 }
 function journeyTimedOpts() {
@@ -11256,6 +11606,7 @@ function routeBigRowHtml(r, extraSub, boardPos) {
     '<div class="route-big-dest">往 ' + esc(routeDest(r)) + '</div></div>' +
     '<div class="route-big-sub">' + esc(routeOrig(r)) + ' → ' +
     esc(routeDest(r)) + ' · ' + MODE_NAMES[routeMode(r)] +
+    gmbLiveBadgeHtml(r) +
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
     ' · ' + routeStops(r).length + ' 個站' +
     (extraSub || '') + '</div></div>';
@@ -11351,6 +11702,7 @@ function renderRouteSearch() {
     box.innerHTML = results.length
       ? results.map(r => routeBigRowHtml(r)).join('')
       : '<div class="empty">搵唔到呢個編號嘅路線，㩒 ✕ 清除再試。</div>';
+    probeGmbLive(results);
     if (results.length) notifySearchSuccess();
     renderRouteNearby();
     return;
@@ -11377,6 +11729,7 @@ function renderRouteSearch() {
   // not stops whose address contains 40 — routes first then.
   box.innerHTML = exactCode ? routeHtml + stationHtml
     : stationHtml + routeHtml;
+  probeGmbLive(results);
   notifySearchSuccess();
   renderRouteNearby();
 }
@@ -11483,7 +11836,8 @@ function renderRouteNearby() {
           '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
           '</div></div>' +
           '<div class="route-big-sub">' + esc(stopName(item.stop)) +
-          '上車 · 步行約 ' + Math.round(item.dist) + ' 米</div>' +
+          '上車 · 步行約 ' + Math.round(item.dist) + ' 米' +
+          gmbLiveBadgeHtml(r) + '</div>' +
           '<div class="eta-row" data-route-nearby-eta="' + r + ':' +
           item.stop + '">' + etaChipsHtml(null) + '</div></div>';
       }).join('');
@@ -11974,7 +12328,9 @@ async function renderFavs() {
       badgeStyleFor(f.mode, f.code) + '>' +
       esc(f.code) + '</span><div class="rc-dest">往 ' + esc(f.dest) + '</div>' +
       '<button class="star on" data-unfav="' + i + '" aria-label="取消收藏">★</button></div>' +
-      '<div class="rc-sub">' + MODE_NAMES[f.mode] + ' · ' + esc(f.stopName) + '上車' +
+      '<div class="rc-sub">' + MODE_NAMES[f.mode] +
+      (resolved ? gmbLiveBadgeHtml(resolved[0]) : '') +
+      ' · ' + esc(f.stopName) + '上車' +
       ' <span class="open-hint">㩒入睇全線等車時間 ›</span></div>' +
       '<div class="eta-row" data-fav-eta="' + i + '">' + etaChipsHtml(null) +
       ' <span class="traffic-chip" data-fav-traffic="' + i + '"></span></div>' +
@@ -12565,7 +12921,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.13-web.1' +
+    foot.textContent = '米等車網站版 v3.14-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -13870,6 +14226,7 @@ function openStation(stopIdx) {
         '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
+        gmbLiveBadgeHtml(r) +
         (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') +
         ' · ' + esc(stopName(item.stop)) + '上車</div>' +
         '<div class="eta-row" data-station-eta="' + i + '">' +
@@ -13996,6 +14353,10 @@ window.__back = () => {
   }
   if (!$('#support-overlay').classList.contains('hidden')) {
     $('#support-overlay').classList.add('hidden'); return 'handled';
+  }
+  const festOv = $('#festival-overlay');
+  if (festOv && !festOv.classList.contains('hidden')) {
+    festOv.classList.add('hidden'); return 'handled';
   }
   if (!$('#map-overlay').classList.contains('hidden')) {
     closeMap(); return 'handled';
@@ -14531,7 +14892,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.13-web.1';
+    supportVer.textContent = '米等車網站版 v3.14-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
@@ -14540,6 +14901,42 @@ async function init() {
   });
   $('#btn-support-back').addEventListener('click', () =>
     $('#support-overlay').classList.add('hidden'));
+
+  // v3.14: festival transport page (Settings card + notice strip)
+  const openFestival = () => {
+    const body = $('#festival-body');
+    if (body) body.innerHTML =
+      '<p class="hint festival-intro">嚟緊嘅節日交通安排一頁睇晒。' +
+      '已公布嘅會寫明來源；未公布嘅唔會估通宵或者加密班次，' +
+      '等港鐵同巴士公司公布後會更新。</p>' +
+      festivalEntries().map(e =>
+        '<div class="card festival-card' +
+        (e.status === 'now' ? ' festival-now' : '') + '">' +
+        '<h2 class="set-h">' + e.icon + ' ' + esc(e.title) +
+        (e.status === 'now'
+          ? ' <span class="festival-tag now">進行中</span>'
+          : e.status === 'next'
+            ? ' <span class="festival-tag">下一個節日</span>' : '') +
+        '</h2><p class="festival-dates">' + esc(e.dateText) + '</p>' +
+        e.lines.map(l => '<p class="hint festival-line">' +
+          esc(l) + '</p>').join('') + '</div>').join('');
+    const ov = $('#festival-overlay');
+    if (ov) { ov.classList.remove('hidden'); ov.scrollTop = 0; }
+  };
+  const festBtn = $('#btn-festival');
+  if (festBtn) festBtn.addEventListener('click', openFestival);
+  const festBack = $('#btn-festival-back');
+  if (festBack) festBack.addEventListener('click', () =>
+    $('#festival-overlay').classList.add('hidden'));
+  const festStrip = $('#festival-strip');
+  if (festStrip) {
+    festStrip.setAttribute('role', 'button');
+    festStrip.setAttribute('tabindex', '0');
+    festStrip.addEventListener('click', openFestival);
+    festStrip.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') openFestival();
+    });
+  }
 
   // v2.7: 使用條款及免責聲明 (settings + support-page footer link)
   const openTerms = () => {

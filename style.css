@@ -868,6 +868,21 @@ html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 .leg-body{min-width:0}
 .stop-name{min-width:0}
 
+/* v3.14: GMB live-coverage badge + festival page */
+.gmb-live-badge{display:inline-block;padding:1px 8px;border-radius:999px;background:#eef1f3;color:var(--muted);font-size:calc(12.5px*var(--fs,1));font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.gmb-live-badge.live{background:var(--green-soft);color:var(--green-dark)}
+.gmb-live-badge.sched{background:#e0f2fe;color:#075985}
+.gmb-live-badge.none{background:#fdeeda;color:#9a5b00}
+.festival-intro{margin:12px 14px 4px;line-height:1.6;overflow-wrap:anywhere}
+.festival-card{margin:12px 14px;min-width:0;overflow-wrap:anywhere}
+.festival-card.festival-now{outline:3px solid var(--green,#047857);outline-offset:-3px}
+.festival-dates{font-weight:700;font-size:calc(16px*var(--fs,1));line-height:1.55;margin:6px 0;overflow-wrap:anywhere}
+.festival-line{line-height:1.65;margin:6px 0;overflow-wrap:anywhere}
+.festival-tag{display:inline-block;padding:1px 9px;border-radius:999px;background:#eef1f3;color:var(--muted);font-size:calc(12.5px*var(--fs,1));font-weight:700;vertical-align:middle;white-space:nowrap}
+.festival-tag.now{background:var(--green-soft);color:var(--green-dark)}
+.festival-more{text-decoration:underline;white-space:nowrap}
+.festival-strip{cursor:pointer}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
