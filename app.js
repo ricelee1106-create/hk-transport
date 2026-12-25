@@ -8863,7 +8863,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.27';
+const APP_VERSION = '3.28';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9850,6 +9850,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.28', '收藏路線加返輪椅標誌 ♿：米影相見到收藏入面 6、6C 冇 ♿，原來收藏同首頁常用車嗰兩處路線牌係另外寫，漏咗標誌。而家收藏路線（連分組）、首頁常用車、查路線、路線詳情標題同大字倒數，全部同其他位置一樣：九巴／龍運、城巴低地台巴士有 ♿，港鐵上車站確認無障礙出入口先標，綠色小巴冇可靠資料唔標；實際車輛同輪椅位以到站車輛同現場為準。多謝米影相指出 🙏',
+    '收藏路线加回轮椅标志 ♿：米拍照见到收藏里面 6、6C 没有 ♿，原来收藏和首页常用车那两处路线牌是另外写，漏了标志。现在收藏路线（连分组）、首页常用车、查路线、路线详情标题和大字倒数，全部和其他位置一样：九巴／龙运、城巴低地台巴士有 ♿，港铁上车站确认无障碍出入口才标，绿色小巴没有可靠资料不标；实际车辆和轮椅位以到站车辆和现场为准。多谢米拍照指出 🙏',
+    'Wheelchair badge ♿ on favourite routes too: Mai photographed Favourites and route 6 / 6C had no ♿ — the favourite and Home common-route badges were drawn separately and missed it. Favourite routes (including groups), Home common routes, route search, the route-detail title and the big countdown now match everywhere else: KMB/LWB and Citybus low-floor buses carry ♿, MTR is badged only when the boarding station is confirmed step-free, and green minibuses stay unbadged for lack of reliable data. Actual vehicle and wheelchair space depend on the bus that arrives and conditions on site. Thank you for the photo 🙏'],
   ['v3.27', '赤柱聖誕市集封路通知：12月26至27日去赤柱要留意，赤柱新街（赤柱村道至赤柱市場道一段）每日上午11時至晚上9時間歇性封閉，赤柱大街同赤柱市場道每日上午11時至晚上11時行人專用區；城巴6、6X、63、65、260同港島專線小巴40、40X、52會視乎需求加強服務。首頁通知一行會寫「赤柱市集封路」，㩒展開睇詳情；查搭法去赤柱嗰陣，結果上面亦會有警告，預鬆時間、盡量搭公共交通工具。通知只喺12月26至27日顯示，之後自動消失。資料來源：運輸署12月17日公布。',
     '赤柱圣诞市集封路通知：12月26至27日去赤柱要留意，赤柱新街（赤柱村道至赤柱市场道一段）每日上午11时至晚上9时间歇性封闭，赤柱大街和赤柱市场道每日上午11时至晚上11时行人专用区；城巴6、6X、63、65、260和港岛专线小巴40、40X、52会视乎需求加强服务。首页通知一行会写「赤柱市集封路」，点击展开看详情；查路线去赤柱时，结果上面也会有警告，预留多点时间、尽量乘搭公共交通工具。通知只在12月26至27日显示，之后自动消失。资料来源：运输署12月17日公布。',
     'Stanley Christmas market road closures: heading to Stanley on 26–27 December? Stanley New Street (between Stanley Village Road and Stanley Market Road) closes intermittently daily 11:00–21:00, and Stanley Main Street and Stanley Market Road are pedestrianised daily 11:00–23:00; Citybus 6, 6X, 63, 65 and 260 plus Hong Kong Island green minibuses 40, 40X and 52 are strengthened as demand requires. The one-line Home notice shows “Stanley market road closures” — tap Expand for details — and journey results to Stanley carry the same warning: allow extra time and use public transport. The notice shows on 26–27 December only, then disappears by itself. Source: Transport Department, 17 December.'],
@@ -10105,7 +10108,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11027,6 +11030,16 @@ function badgeHtml(routeIdx, boardStop, alightStop) {
     badgeStyleFor(routeMode(routeIdx), routeCode(routeIdx)) + '>' +
     esc(routeCode(routeIdx)) + '</span>' +
     wheelchairBadgeHtml(routeIdx, boardStop, alightStop);
+}
+/* v3.28: favourite/home rows stored only mode/code; resolve to
+   route+boarding stop so ♿ follows same honesty rules. */
+function favBadgeHtml(f, resolved) {
+  if (resolved) return badgeHtml(resolved[0],
+    routeStops(resolved[0])[resolved[1]]);
+  return '<span class="badge ' + MODE_KEYS[f.mode] + '"' +
+    badgeStyleFor(f.mode, f.code) + '>' + esc(f.code) + '</span>' +
+    ((f.mode === 0 || f.mode === 1)
+      ? '<span class="wc-badge" role="img" aria-label="低地台巴士，可供輪椅上落" title="低地台巴士，可供輪椅上落">♿</span>' : '');
 }
 function starHtml(routeIdx, stopIdx) {
   const on = favSet().has(favKey(routeIdx, stopIdx));
@@ -14453,7 +14466,7 @@ function routeBigRowHtml(r, extraSub, boardPos) {
   return '<div class="result-card route-big-row" data-open-route="' + r +
     '" data-detail-source="routes"' +
     (boardPos != null ? ' data-board-pos="' + boardPos + '"' : '') + '>' +
-    '<div class="rc-top">' + badgeHtml(r) +
+    '<div class="rc-top">' + badgeHtml(r, boardPos != null ? routeStops(r)[boardPos] : undefined) +
     '<div class="route-big-dest">往 ' + esc(routeDest(r)) + '</div></div>' +
     '<div class="route-big-sub">' + esc(routeOrig(r)) + ' → ' +
     esc(routeDest(r)) + ' · ' + MODE_NAMES[routeMode(r)] +
@@ -15009,7 +15022,7 @@ function openDetail(routeIdx, opts) {
   const bar = document.querySelector('.overlay-bar');
   if (bar) bar.style.borderBottom = routeMode(routeIdx) === 3
     ? '5px solid ' + mtrLineColour(routeCode(routeIdx)).bg : '';
-  $('#detail-title').innerHTML = badgeHtml(routeIdx) + ' ' +
+  $('#detail-title').innerHTML = badgeHtml(routeIdx, primaryPos != null ? stops[primaryPos] : undefined) + ' ' +
     esc(routeOrig(routeIdx)) + ' → ' + esc(routeDest(routeIdx));
   let headNote = '';
   if (isJourney) {
@@ -15178,9 +15191,8 @@ async function renderFavs() {
       (resolved ? ' data-open-route="' + resolved[0] +
         '" data-board-pos="' + resolved[1] +
         '" data-detail-source="favs"' : '') + '>' +
-      '<div class="rc-top"><span class="badge ' + MODE_KEYS[f.mode] + '"' +
-      badgeStyleFor(f.mode, f.code) + '>' +
-      esc(f.code) + '</span><div class="rc-dest">往 ' + esc(f.dest) + '</div>' +
+      '<div class="rc-top">' + favBadgeHtml(f, resolved) +
+      '<div class="rc-dest">往 ' + esc(f.dest) + '</div>' +
       '<button class="star on" data-unfav="' + i + '" aria-label="取消收藏">★</button></div>' +
       '<div class="rc-sub">' + MODE_NAMES[f.mode] +
       (resolved ? gmbLiveBadgeHtml(resolved[0]) : '') +
@@ -15790,7 +15802,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.27-web.1' +
+    foot.textContent = '米等車網站版 v3.28-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16336,7 +16348,7 @@ async function openCountdown(routeIdx, stopIdx, pos) {
     ov.innerHTML =
       '<button class="btn countdown-close" id="btn-countdown-close">' +
       '✕ ' + T('close') + '</button>' +
-      '<div class="countdown-route">' + badgeHtml(routeIdx) +
+      '<div class="countdown-route">' + badgeHtml(routeIdx, stopIdx) +
       ' 往 ' + esc(routeDest(routeIdx)) + '</div>' +
       '<div class="countdown-stop">' + esc(stopName(stopIdx)) + '上車</div>' +
       '<div class="countdown-label">' + T('nextBus') + '</div>' +
@@ -17466,8 +17478,7 @@ async function renderHomeCommon() {
             (resolved ? ' data-open-route="' + resolved[0] +
               '" data-board-pos="' + resolved[1] +
               '" data-detail-source="favs"' : '') + '>' +
-            '<span class="badge ' + MODE_KEYS[f.mode] + '"' +
-            badgeStyleFor(f.mode, f.code) + '>' + esc(f.code) + '</span>' +
+            favBadgeHtml(f, resolved) +
             '<span class="home-common-dest">往 ' + esc(f.dest) +
             '<span class="sub"> · ' + esc(f.stopName) + '上車</span></span>' +
             '<span class="eta-row" data-home-eta="' + i + '">' +
@@ -18899,7 +18910,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.27-web.1';
+    supportVer.textContent = '米等車網站版 v3.28-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
