@@ -6,9 +6,9 @@
   try { console.log('%c© 2026 米等車（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
-  const APK_PART_COUNT = 5;
-  const APK_SHA256 = 'b46d3188e9c567a710aed3b8e62b886e0371fba9c0c58a4556f79b36c4ed12af';
-  const APK_WEB_VERSION = '3.11-web.1';
+  const APK_PART_COUNT = 6;
+  const APK_SHA256 = 'e4ca16f79ebc416c864642509aeca1e1ab2da740f96b95faa0ccc81a438b8ed0';
+  const APK_WEB_VERSION = '3.12-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -80,7 +80,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '3.11-web.1';
+  const RUNNING_VERSION = '3.12-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
