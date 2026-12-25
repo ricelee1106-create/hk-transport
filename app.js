@@ -4905,7 +4905,10 @@ function normalizeDest(d) {
       lat: d.place.lat, lng: d.place.lng
     },
     uses: Math.max(0, Math.floor(Number(d.uses) || 0)),
-    seq: Math.floor(Number(d.seq) || 0)
+    seq: Math.floor(Number(d.seq) || 0),
+    group: typeof d.group === 'string' ? d.group : '',
+    ord: isFinite(Number(d.ord)) && d.ord != null
+      ? Number(d.ord) : Math.floor(Number(d.seq) || 0)
   };
 }
 function sortDestinations(list) {
@@ -4919,11 +4922,14 @@ function addDestination(list, entry) {
   const cur = sortDestinations(list);
   const e = normalizeDest(entry);
   if (!e) return { error: 'invalid' };
-  if (cur.some(d => d.id === e.id))
+    if (cur.some(d => d.id === e.id))
     return { list: cur.map(d => d.id === e.id
-      ? { ...e, uses: d.uses, seq: d.seq } : d) };
+      ? { ...e, uses: d.uses, seq: d.seq, ord: d.ord,
+          group: e.group || d.group } : d) };
   if (cur.length >= DEST_MAX) return { error: 'full' };
   e.seq = cur.reduce((m, d) => Math.max(m, d.seq), 0) + 1;
+  e.ord = cur.filter(d => d.group === e.group)
+    .reduce((m, d) => Math.max(m, d.ord), -1) + 1;
   return { list: [...cur, e] };
 }
 function updateDestination(list, id, patch) {
@@ -4932,7 +4938,9 @@ function updateDestination(list, id, patch) {
     const next = normalizeDest({ ...d, ...patch,
       place: patch.place || d.place });
     return next ? { ...next, uses: d.uses, seq: d.seq,
-                    kind: d.kind } : d;
+                    kind: d.kind,
+                    group: patch.group != null ? next.group : d.group,
+                    ord: patch.ord != null ? next.ord : d.ord } : d;
   });
 }
 function removeDestination(list, id) {
@@ -4965,10 +4973,168 @@ function syncSavedPlaceDest(list, kind, place) {
     label: old ? old.label : (kind === 'home' ? '屋企' : '公司'),
     icon: old ? old.icon : (kind === 'home' ? '🏠' : '💼'),
     place, uses: old ? old.uses : 0,
+    group: old ? old.group : '', ord: old ? old.ord : 0,
     seq: old ? old.seq
       : cur.reduce((m, d) => Math.max(m, d.seq), 0) + 1
   });
   return entry ? [...rest, entry] : rest;
+}
+
+
+/* ---------- v3.16 favourite groups + offline status (pure) ----------
+   Groups: built-in 返工/放假/屋企人 plus user-created groups.
+   Favourite routes and favourite destinations each carry
+   {group, ord}; '' group = 未分組 (migration target for every
+   pre-v3.16 favourite — nothing is lost or auto-sorted).
+   Device-only, like all favourites. Home quick buttons keep
+   using sortDestinations (most-used first), untouched. */
+const FAV_BUILTIN_GROUPS = [
+  { id: 'work', name: '返工' },
+  { id: 'holiday', name: '放假' },
+  { id: 'family', name: '屋企人' }
+];
+const FAV_GROUP_MAX = 12;
+function normalizeFavGroups(list) {
+  const seen = new Set(FAV_BUILTIN_GROUPS.map(g => g.id));
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((g, i) => {
+    if (!g || !g.id || seen.has(String(g.id))) return;
+    const name = String(g.name || '').trim().slice(0, 12);
+    if (!name) return;
+    seen.add(String(g.id));
+    out.push({ id: String(g.id), name,
+               seq: Math.floor(Number(g.seq) || i + 1) });
+  });
+  return out.sort((a, b) => a.seq - b.seq)
+    .slice(0, FAV_GROUP_MAX);
+}
+function allFavGroups(custom) {
+  return [...FAV_BUILTIN_GROUPS, ...normalizeFavGroups(custom)];
+}
+function favGroupName(id, custom) {
+  if (!id) return '未分組';
+  const g = allFavGroups(custom).find(x => x.id === id);
+  return g ? g.name : '未分組';
+}
+function createFavGroup(list, name, id) {
+  const cur = normalizeFavGroups(list);
+  const nm = String(name || '').trim().slice(0, 12);
+  if (!nm) return { error: 'empty' };
+  if (allFavGroups(cur).some(g => g.name === nm))
+    return { error: 'dup' };
+  if (cur.length >= FAV_GROUP_MAX) return { error: 'full' };
+  const group = { id: String(id || ('g' + Date.now().toString(36))),
+    name: nm,
+    seq: cur.reduce((m, g) => Math.max(m, g.seq), 0) + 1 };
+  return { list: [...cur, group], group };
+}
+function renameFavGroup(list, id, name) {
+  const cur = normalizeFavGroups(list);
+  const nm = String(name || '').trim().slice(0, 12);
+  if (!nm) return { error: 'empty' };
+  if (!cur.some(g => g.id === id)) return { error: 'builtin' };
+  if (allFavGroups(cur).some(g => g.id !== id && g.name === nm))
+    return { error: 'dup' };
+  return { list: cur.map(g => g.id === id ? { ...g, name: nm } : g) };
+}
+function deleteFavGroup(list, id) {
+  const cur = normalizeFavGroups(list);
+  if (!cur.some(g => g.id === id)) return { error: 'builtin' };
+  return { list: cur.filter(g => g.id !== id) };
+}
+/* Items (routes keyed by .key, destinations by .id) in one group,
+   manual order first. Unknown group ids fall back to 未分組. */
+function itemsInGroup(list, groupId, custom) {
+  const valid = new Set(allFavGroups(custom).map(g => g.id));
+  const want = valid.has(groupId) ? groupId : '';
+  return (Array.isArray(list) ? list : [])
+    .filter(x => x && (valid.has(x.group) ? x.group : '') === want)
+    .slice()
+    .sort((a, b) => ((Number(a.ord) || 0) - (Number(b.ord) || 0)) ||
+      ((Number(b.uses) || 0) - (Number(a.uses) || 0)));
+}
+function assignItemGroup(list, itemId, idOf, groupId, custom) {
+  const valid = new Set(allFavGroups(custom).map(g => g.id));
+  const gid = valid.has(groupId) ? groupId : '';
+  const cur = Array.isArray(list) ? list : [];
+  const nextOrd = itemsInGroup(cur, gid, custom)
+    .reduce((m, x) => Math.max(m, Number(x.ord) || 0), -1) + 1;
+  return cur.map(x => idOf(x) === itemId
+    ? { ...x, group: gid, ord: nextOrd } : x);
+}
+function unassignGroup(list, groupId) {
+  return (Array.isArray(list) ? list : []).map(x =>
+    x && x.group === groupId ? { ...x, group: '' } : x);
+}
+/* Swap ord with the neighbour inside the same group. dir -1/+1.
+   At the edge (or unknown item) the list is returned unchanged. */
+function moveItemWithinGroup(list, itemId, idOf, dir, custom) {
+  const cur = (Array.isArray(list) ? list : []).map(x => ({ ...x }));
+  const item = cur.find(x => idOf(x) === itemId);
+  if (!item) return cur;
+  const group = itemsInGroup(cur, item.group || '', custom);
+  const i = group.findIndex(x => idOf(x) === itemId);
+  const j = i + (dir < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= group.length) return cur;
+  // Renumber the whole group so legacy duplicate ords cannot stick.
+  group.forEach((x, k) => { x.ord = k; });
+  const a = group[i], b = group[j];
+  const tmp = a.ord; a.ord = b.ord; b.ord = tmp;
+  return cur;
+}
+/* Migration: pre-v3.16 favourites gain group:'' （未分組） and an
+   ord preserving their existing order. Idempotent. */
+function migrateFavRoutes(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(f => f && f.key)
+    .map((f, i) => ({
+      ...f,
+      group: typeof f.group === 'string' ? f.group : '',
+      ord: isFinite(Number(f.ord)) && f.ord != null
+        ? Number(f.ord) : i
+    }));
+}
+function favGroupSections(custom, favs, dests) {
+  const groups = [...allFavGroups(custom),
+                  { id: '', name: '未分組' }];
+  return groups.map(g => ({
+    id: g.id, name: g.name,
+    routes: itemsInGroup(favs, g.id, custom),
+    dests: itemsInGroup(dests, g.id, custom)
+  }));
+}
+
+/* v3.16 offline honesty: bundled/cached data keeps route, stop
+   and journey search working; live times are never faked. The
+   banner names the data date and when the shell was cached (or
+   the last successful live fetch), so stale is labelled stale. */
+function fmtDateTime(ms) {
+  if (!ms || !isFinite(ms)) return '';
+  const d = new Date(ms);
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' +
+    pad2(d.getDate()) + ' ' + clockText(ms);
+}
+function offlineBannerText(opts) {
+  const o = opts || {};
+  let text = '📴 而家離線（冇網絡）：路線／車站／行程搜尋照用' +
+    '裝置入面嘅資料（資料日期 ' + (o.dataDate || '內置版') + '）';
+  if (o.cacheAt) text += '，網站資料快取於 ' + fmtDateTime(o.cacheAt);
+  else if (o.bundled) text += '，App 內置資料';
+  text += '；即時班次、天氣同路面交通暫時攞唔到，' +
+    '顯示嘅時間係估計，唔好當即時資料。';
+  if (o.lastLiveAt)
+    text += '上次成功攞到即時資料：' + fmtDateTime(o.lastLiveAt) + '。';
+  return text;
+}
+function etaStaleLabel(opts) {
+  const o = opts || {};
+  let text = o.offline
+    ? '📴 離線 · 暫無即時班次'
+    : '⚠️ 暫無即時班次（攞唔到即時資料）';
+  if (o.lastLiveAt)
+    text += ' · 上次即時資料 ' + clockText(o.lastLiveAt) +
+      '，唔好當而家班次';
+  return text;
 }
 
 /* ---------- v2.91 route keypad + auto nearby (pure) ----------
@@ -7184,6 +7350,48 @@ const I18N_PHRASES_V315 = [
 ['步行','步行','Walk'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V315);
+/* v3.16 offline mode + favourite groups */
+const I18N_PHRASES_V316 = [
+['🗂 收藏分組','🗂 收藏分组','🗂 Favourite groups'],
+['將收藏路線同目的地分組：返工、放假、屋企人，或者自己加組。㩒上面嘅組可以篩選；每項下面可以揀組同用 ↑↓ 調次序。分組只存喺呢部裝置，唔會上載。','将收藏路线和目的地分组：返工、放假、屋企人，或者自己加组。点上面的组可以筛选；每项下面可以选组和用 ↑↓ 调次序。分组只存在这部装置，不会上载。','Group favourite routes and destinations: Work, Days off, Family, or your own groups. Tap a group above to filter; under each item pick its group and reorder with ↑↓. Groups stay on this device only — never uploaded.'],
+['全部','全部','All'],
+['返工','返工','Work'],
+['放假','放假','Days off'],
+['屋企人','屋企人','Family'],
+['未分組','未分组','Ungrouped'],
+['➕ 加自訂組','➕ 加自订组','➕ Add custom group'],
+['新組名（例：去醫院、星期六）','新组名（例：去医院、星期六）','New group name (e.g. Hospital, Saturdays)'],
+['加組','加组','Add group'],
+['請入組名。','请入组名。','Please enter a group name.'],
+['已經有同名嘅組。','已经有同名的组。','A group with that name already exists.'],
+['自訂組最多 12 個，刪走一個先再加啦。','自订组最多 12 个，删走一个先再加啦。','Up to 12 custom groups — delete one before adding another.'],
+['已加組「','已加组「','Group added: “'],
+['已改組名做「','已改组名做「','Group renamed to “'],
+['改名','改名','Rename'],
+['刪除呢組','删除这组','Delete group'],
+['真係刪除「','真系删除「','Really delete “'],
+['」？入面嘅收藏會變返未分組，唔會唔見。','」？里面的收藏会变返未分组，不会不见。','”? Its favourites become Ungrouped — nothing is deleted.'],
+['確認刪除組','确认删除组','Yes, delete group'],
+['已刪除組，入面嘅收藏變返未分組。','已删除组，里面的收藏变返未分组。','Group deleted; its favourites are now Ungrouped.'],
+['分組：','分组：','Group: '],
+['上移','上移','Move up'],
+['下移','下移','Move down'],
+['呢組未有收藏。喺每項下面嘅「分組」揀返呢組就得。','这组未有收藏。在每项下面的「分组」选返这组就得。','Nothing in this group yet. Pick this group under any item below.'],
+['條路線','条路线',' route(s)'],
+['個目的地','个目的地',' destination(s)'],
+['📴 而家離線（冇網絡）：路線／車站／行程搜尋照用裝置入面嘅資料（資料日期 ','📴 现在离线（没有网络）：路线／车站／行程搜索照用装置里面的资料（资料日期 ','📴 Offline (no network): route, stop and journey search still work from data on this device (data date '],
+['），網站資料快取於 ','），网站资料快取于 ','), website data cached at '],
+['），App 內置資料','），App 内置资料','), built into the app'],
+['；即時班次、天氣同路面交通暫時攞唔到，顯示嘅時間係估計，唔好當即時資料。','；实时班次、天气和路面交通暂时取不到，显示的时间是估计，不要当实时资料。','; live times, weather and traffic are unavailable — times shown are estimates, not live.'],
+['上次成功攞到即時資料：','上次成功取到实时资料：','Last live data fetched: '],
+['📴 離線 · 暫無即時班次','📴 离线 · 暂无实时班次','📴 Offline · no live times'],
+['⚠️ 暫無即時班次（攞唔到即時資料）','⚠️ 暂无实时班次（取不到实时资料）','⚠️ No live times (live data unavailable)'],
+[' · 上次即時資料 ',' · 上次实时资料 ',' · last live data '],
+['，唔好當而家班次','，不要当现在班次',' — not current departures'],
+['暫時冇即時班次','暂时没有实时班次','No live times right now'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V316);
+
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
 const I18N_PHRASES_V289 = [
@@ -7921,7 +8129,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.15';
+const APP_VERSION = '3.16';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8124,6 +8332,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.16', '離線模式加強＋收藏分組：米揀咗嘅優化最後一批。第一，冇網絡都照查到車：網站版會預先快取成個介面同路線／車站／車費／班次／無障礙資料，App 版資料本身喺裝置入面；離線嗰陣頁頂會出橫額，寫明資料日期同快取時間，路線、車站同行程搜尋照用裝置資料。攞唔到即時班次會老實標明「📴 離線 · 暫無即時班次」同上次成功攞到即時資料嘅時間，唔會扮即時、唔會扮冇車；顯示嘅時間係班次估計。連返網會自動回復即時。第二，收藏可以分組：內置「返工／放假／屋企人」三組，仲可以自己加組、改名、刪除組（刪組唔會刪收藏，入面嘅會變返未分組）；收藏路線同收藏目的地都可以揀組，收藏頁上面㩒組篩選，每項可以用 ↑↓ 調次序。舊收藏自動變「未分組」，一樣都唔會唔見；首頁目的地快掣照舊用得最多排前。分組只存喺你部裝置。',
+    '离线模式加强＋收藏分组：米选的优化最后一批。第一，没有网络都照样查到车：网站版会预先快取整个介面和路线／车站／车费／班次／无障碍资料，App 版资料本身在装置里面；离线时页顶会出横额，写明资料日期和快取时间，路线、车站和行程搜索照用装置资料。取不到实时班次会老实标明「📴 离线 · 暂无实时班次」和上次成功取到实时资料的时间，不会扮实时、不会扮没有车；显示的时间是班次估计。连返网会自动回复实时。第二，收藏可以分组：内置「返工／放假／屋企人」三组，还可以自己加组、改名、删除组（删组不会删收藏，里面的会变返未分组）；收藏路线和收藏目的地都可以选组，收藏页上面点组筛选，每项可以用 ↑↓ 调次序。旧收藏自动变「未分组」，一样都不会不见；首页目的地快按钮照旧用得最多排前。分组只存在你部装置。',
+    'Stronger offline mode + favourite groups: the final batch of Mai’s chosen optimisations. First, no network still finds your bus: the website pre-caches the whole interface plus route, stop, fare, frequency and accessibility data, and the app carries its data on-device. Offline, a banner at the top names the data date and when it was cached, and route, stop and journey search keep working from on-device data. When live times cannot be fetched they are honestly labelled “📴 Offline · no live times” with the time live data last succeeded — never dressed up as live, never as no service; times shown are timetable estimates. Reconnecting restores live times automatically. Second, favourites can be grouped: built-in Work / Days off / Family groups, plus your own groups you can create, rename and delete (deleting a group never deletes favourites — they become Ungrouped). Favourite routes and destinations can each be assigned a group, the Favourites tab filters by group, and ↑↓ reorders within a group. Existing favourites migrate to Ungrouped, none lost; home destination quick buttons still show most-used first. Groups stay on your device only.'],
   ['v3.15', '分享位置俾家人＋車費月結估算：米揀咗嘅優化第二批。第一，搭緊車嗰陣，喺搭法詳情㩒「📍 分享我而家位置俾家人」，會即刻重新偵測你而家位置，經系統分享俾屋企人：位置時間、去緊邊度、搭緊邊條線、仲有約幾多個站同預計幾耐到（估計，位置唔喺搭法附近就唔會亂估），加一條 Google 地圖連結，一㩒就睇到你喺邊。老實講明：呢個係㩒嗰刻嘅一次性位置，唔會自動更新，唔係即時追蹤，想更新要再㩒多次；位置只係因為你㩒咗分享先俾對方睇，米等車唔會儲存。偵測唔到位置會老實話你知，唔會分享錯位置；落車提醒全屏提示嗰陣都有呢個掣。第二，車費月結估算：搭完喺搭法詳情㩒「🧾 搭咗呢程，記低車費」，就會記低日期、交通工具、路線同車費估計；「收藏」頁新加「🧾 車費月結估算」，按月睇估計總車費、程數同每種交通工具幾多，可以睇返上個月、手動加一程、刪除一程或者清除全部（要確認），仲可以分享／匯出本月小結。車費係估算，巴士轉巴士優惠（BBI）冇公開資料未能計入，實際可能俾少啲；車費資料暫缺嘅程會標明未計入，唔會當 $0。記錄只存喺你部裝置，冇上載。',
     '分享位置给家人＋车费月结估算：米选的优化第二批。第一，乘车时在路线详情点「📍 分享我现在位置给家人」，会即刻重新侦测你现在位置，经系统分享给家人：位置时间、正在去哪里、正在乘哪条线、还有约多少个站和预计多久到（估计，位置不在路线附近就不会乱估），加一条 Google 地图链接，一点就看到你在哪里。老实讲明：这个是点击那刻的一次性位置，不会自动更新，不是实时追踪，想更新要再点多次；位置只是因为你点了分享才给对方看，米等车不会储存。侦测不到位置会老实告诉你，不会分享错位置；下车提醒全屏提示时也有这个按钮。第二，车费月结估算：乘完在路线详情点「🧾 乘了这程，记下车费」，就会记下日期、交通工具、路线和车费估计；「收藏」页新加「🧾 车费月结估算」，按月看估计总车费、程数和每种交通工具多少，可以看回上个月、手动加一程、删除一程或者清除全部（要确认），还可以分享／导出本月小结。车费是估算，巴士转巴士优惠（BBI）没有公开资料未能计入，实际可能付少些；车费资料暂缺的程会标明未计入，不会当 $0。记录只存在你部装置，没有上载。',
     'Share your location with family, plus a monthly fare estimate — the second batch of Mai’s picks. First, while riding, tap “📍 Share my location with family” in the journey details: it takes a fresh GPS fix at that moment and sends it through the system share sheet — the location time, where you are heading, which route you are on, about how many stops remain and the estimated arrival (labelled an estimate, and omitted rather than guessed when your position is not near the journey), plus one Google Maps link so family can see where you are in one tap. Said plainly: this is a one-time snapshot of the moment you tapped, it does not update automatically and is not live tracking — tap again for a newer position. Your location is shared only because you tapped share, and Mai Dang Che never stores it. If no fix is available it says so honestly instead of sharing a wrong place, and the same button sits on the full-screen get-off alert. Second, monthly fare estimate: after riding, tap “🧾 I rode this — log the fare” to record the date, mode, route and fare estimate. Favourites gains “🧾 Monthly fare estimate” with the month’s estimated total, trip count and a by-mode breakdown; browse previous months, add a trip manually, delete one trip or clear all (with confirmation), and share/export the monthly summary. Fares are estimates — bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less; trips with fare data unavailable are labelled and excluded, never counted as $0. Records stay on your device only, never uploaded.'],
@@ -8343,7 +8554,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8412,6 +8623,11 @@ if (typeof module !== 'undefined' && module.exports) {
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
     severeAlertKey, severeAlertCollapsed,
     proactivePromptItems, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
+    FAV_BUILTIN_GROUPS, FAV_GROUP_MAX, normalizeFavGroups,
+    allFavGroups, favGroupName, createFavGroup, renameFavGroup,
+    deleteFavGroup, itemsInGroup, assignItemGroup, unassignGroup,
+    moveItemWithinGroup, migrateFavRoutes, favGroupSections,
+    fmtDateTime, offlineBannerText, etaStaleLabel,
     LOC_SHARE_STRINGS, googleMapsPointUrl, journeyProgressAt,
     locationShareText, TRIP_LOG_KEY, TRIP_MODE_NAMES, monthKeyOf,
     shiftMonth, sanitizeTripEntry, sanitizeTripLog,
@@ -8908,6 +9124,10 @@ const state = {
   detailReturnScroll: 0,
   traffic: null, trafficAt: 0, trafficTimer: null, jTrafficCtx: null,
   favs: storeJson('favourites', []),
+  favGroups: storeJson('favGroups', []), // v3.16 custom groups
+  favGroupFilter: store.get('favGroupFilter') || 'all',
+  lastLiveAt: Number(store.get('lastLiveAt')) || 0,
+  offlineCacheAt: Number(store.get('offlineCacheAt')) || 0,
   weather: null,
   // v2.0
   sortMode: store.get('sortMode') || 'fast',
@@ -8990,6 +9210,17 @@ if (!Array.isArray(state.favDests)) {
   state.favDests = sortDestinations(state.favDests);
 }
 state.favDests.forEach(d => registerPlaceNames(d.place));
+/* v3.16 migration: existing favourites/destinations become
+   未分組 with order preserved; nothing lost, nothing auto-sorted. */
+state.favGroups = normalizeFavGroups(state.favGroups);
+state.favs = migrateFavRoutes(state.favs);
+store.set('favourites', JSON.stringify(state.favs));
+store.set('favDestinations', JSON.stringify(state.favDests));
+if (state.favGroupFilter !== 'all' &&
+    !allFavGroups(state.favGroups)
+      .some(g => g.id === state.favGroupFilter) &&
+    state.favGroupFilter !== '')
+  state.favGroupFilter = 'all';
 function saveFavDests() {
   state.favDests = sortDestinations(state.favDests);
   store.set('favDestinations', JSON.stringify(state.favDests));
@@ -9008,7 +9239,12 @@ function toggleFav(routeIdx, stopIdx) {
   else state.favs.push({
     key, mode: routeMode(routeIdx), code: routeCode(routeIdx),
     dest: routeDest(routeIdx), stopName: stopName(stopIdx),
-    pos: routeStops(routeIdx).indexOf(stopIdx), stopId: stopId(stopIdx)
+    pos: routeStops(routeIdx).indexOf(stopIdx), stopId: stopId(stopIdx),
+    group: state.favGroupFilter !== 'all' ? state.favGroupFilter : '',
+    ord: itemsInGroup(state.favs,
+      state.favGroupFilter !== 'all' ? state.favGroupFilter : '',
+      state.favGroups)
+      .reduce((m, x) => Math.max(m, Number(x.ord) || 0), -1) + 1
   });
   saveFavs();
   return i < 0;
@@ -9055,6 +9291,57 @@ function startEtaTicker() {
     });
   }, 1000);
 }
+/* v3.16: is the device offline right now? Native bridge network
+   type wins in the app; navigator.onLine on the web. A failed
+   live fetch while "online" still labels stale, never fake. */
+function isOfflineNow() {
+  try {
+    if (bridge && bridge.networkType)
+      return bridge.networkType() === 'none';
+  } catch (e) {}
+  return typeof navigator !== 'undefined' &&
+    navigator.onLine === false;
+}
+function etaFailedHtml() {
+  return '<span class="eta-chip none">' + esc(etaStaleLabel({
+    offline: isOfflineNow(), lastLiveAt: state.lastLiveAt })) +
+    '</span>';
+}
+async function refreshOfflineBanner() {
+  const bar = $('#offline-banner');
+  if (!bar) return;
+  if (!isOfflineNow()) { bar.classList.add('hidden'); return; }
+  let cacheAt = state.offlineCacheAt || 0;
+  if (!bridge && window.caches) {
+    try {
+      const hit = await caches.match('__cache_meta__');
+      if (hit) cacheAt = Number(await hit.text()) || cacheAt;
+    } catch (e) {}
+  }
+  bar.textContent = offlineBannerText({
+    dataDate: (typeof DATA !== 'undefined' && DATA && DATA.date) || '',
+    cacheAt: bridge ? 0 : cacheAt,
+    bundled: !!bridge,
+    lastLiveAt: state.lastLiveAt
+  });
+  bar.classList.remove('hidden');
+}
+function initOfflineStatus() {
+  refreshOfflineBanner();
+  window.addEventListener('online', () => {
+    store.set('offlineCacheAt', String(Date.now()));
+    state.offlineCacheAt = Date.now();
+    refreshOfflineBanner();
+  });
+  window.addEventListener('offline', refreshOfflineBanner);
+  if (!isOfflineNow() && !bridge) {
+    // Shell+data are precached by the SW; remember when this
+    // device last had a full online copy for the offline banner.
+    store.set('offlineCacheAt', String(Date.now()));
+    state.offlineCacheAt = Date.now();
+  }
+  setInterval(refreshOfflineBanner, 30000);
+}
 function etaChipsHtml(etas) {
   if (etas == null) return '<span class="eta-chip none">載入中…</span>';
   if (!etas.length || etas.every(e => e.mins == null)) {
@@ -9089,6 +9376,8 @@ function refreshGmbLiveBadges(routeIdx) {
 async function fetchEta(routeIdx, stopIdx, pos) {
   const json = await httpGetJson(etaUrl(routeIdx, stopIdx, pos));
   if (!json) return null;
+  state.lastLiveAt = Date.now();
+  store.set('lastLiveAt', String(state.lastLiveAt));
   const etas = parseEta(routeIdx, json);
   if (routeMode(routeIdx) === 2) {
     const st = gmbLiveStateFromEtas(etas);
@@ -9790,6 +10079,200 @@ async function goToDestination(dest) {
   scrollJourneyStatus();
   $('#j-from').focus();
 }
+
+/* ---------- v3.16 favourite groups UI ---------- */
+let favGroupDeleteArm = null;
+function saveFavGroups() {
+  state.favGroups = normalizeFavGroups(state.favGroups);
+  store.set('favGroups', JSON.stringify(state.favGroups));
+}
+function favGroupFilterValid() {
+  const f = state.favGroupFilter;
+  return f === 'all' || f === '' ||
+    allFavGroups(state.favGroups).some(g => g.id === f);
+}
+function groupOptionsHtml(current) {
+  const opts = [...allFavGroups(state.favGroups),
+                { id: '', name: '未分組' }];
+  return opts.map(g => '<option value="' + esc(g.id) + '"' +
+    (g.id === (current || '') ? ' selected' : '') + '>' +
+    esc(g.name) + '</option>').join('');
+}
+/* Per-item controls: group picker + phone-friendly up/down.
+   kind: 'route' (id = fav key) or 'dest' (id = destination id). */
+function groupControlsHtml(kind, id, current) {
+  return '<div class="fav-group-row">' +
+    '<label class="fav-group-label">分組：' +
+    '<select class="fav-group-select" data-group-kind="' + kind +
+    '" data-group-item="' + esc(id) + '" aria-label="分組">' +
+    groupOptionsHtml(current) + '</select></label>' +
+    '<button type="button" class="btn small fav-move" ' +
+    'data-move-kind="' + kind + '" data-move-item="' + esc(id) +
+    '" data-move-dir="-1" aria-label="上移">↑</button>' +
+    '<button type="button" class="btn small fav-move" ' +
+    'data-move-kind="' + kind + '" data-move-item="' + esc(id) +
+    '" data-move-dir="1" aria-label="下移">↓</button></div>';
+}
+function bindGroupControls(root) {
+  root.querySelectorAll('.fav-group-select[data-group-item]').forEach(sel =>
+    sel.addEventListener('change', e => {
+      e.stopPropagation();
+      if (sel.dataset.groupKind === 'route') {
+        state.favs = assignItemGroup(state.favs,
+          sel.dataset.groupItem, f => f.key, sel.value,
+          state.favGroups);
+        saveFavs();
+      } else {
+        state.favDests = assignItemGroup(state.favDests,
+          sel.dataset.groupItem, d => d.id, sel.value,
+          state.favGroups);
+        saveFavDests();
+      }
+      renderFavGroups(); renderFavDestinations(); renderFavs();
+    }));
+  root.querySelectorAll('.fav-group-select[data-group-item]').forEach(sel =>
+    sel.addEventListener('click', e => e.stopPropagation()));
+  root.querySelectorAll('[data-move-item]').forEach(btn =>
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const dir = Number(btn.dataset.moveDir);
+      if (btn.dataset.moveKind === 'route') {
+        state.favs = moveItemWithinGroup(state.favs,
+          btn.dataset.moveItem, f => f.key, dir, state.favGroups);
+        saveFavs(); renderFavs();
+      } else {
+        state.favDests = moveItemWithinGroup(state.favDests,
+          btn.dataset.moveItem, d => d.id, dir, state.favGroups);
+        saveFavDests(); renderFavDestinations();
+      }
+    }));
+}
+function renderFavGroups() {
+  const box = $('#fav-groups');
+  if (!box) return;
+  if (!favGroupFilterValid()) state.favGroupFilter = 'all';
+  const sections = favGroupSections(state.favGroups,
+    state.favs, state.favDests);
+  const countOf = id => {
+    const sec = sections.find(x => x.id === id);
+    return sec ? sec.routes.length + sec.dests.length : 0;
+  };
+  const chip = (id, name) =>
+    '<button type="button" class="chip fav-group-chip' +
+    (state.favGroupFilter === id ? ' on' : '') +
+    '" data-fav-group-filter="' + esc(id) + '">' + esc(name) +
+    (id !== 'all' ? '（' + countOf(id) + '）' : '') + '</button>';
+  let h = '<div class="card"><h2 class="set-h">🗂 收藏分組</h2>' +
+    '<p class="hint">將收藏路線同目的地分組：返工、放假、' +
+    '屋企人，或者自己加組。㩒上面嘅組可以篩選；每項下面可以' +
+    '揀組同用 ↑↓ 調次序。分組只存喺呢部裝置，唔會上載。</p>' +
+    '<div class="fav-group-chips">' + chip('all', '全部') +
+    sections.map(sec => chip(sec.id, sec.name)).join('') +
+    '</div>';
+  state.favGroups.forEach(g => {
+    h += '<div class="fav-group-manage">' +
+      '<input type="text" maxlength="12" value="' + esc(g.name) +
+      '" data-group-rename-input="' + esc(g.id) +
+      '" aria-label="改名">' +
+      '<button type="button" class="btn small" ' +
+      'data-group-rename="' + esc(g.id) + '">改名</button>' +
+      (favGroupDeleteArm === g.id
+        ? '<span class="hint">真係刪除「' + esc(g.name) +
+          '」？入面嘅收藏會變返未分組，唔會唔見。</span>' +
+          '<button type="button" class="btn small" ' +
+          'data-group-delete-confirm="' + esc(g.id) +
+          '">確認刪除組</button>' +
+          '<button type="button" class="btn small" ' +
+          'data-group-delete-cancel="1">取消</button>'
+        : '<button type="button" class="btn small" ' +
+          'data-group-delete="' + esc(g.id) + '">刪除呢組</button>') +
+      '</div>';
+  });
+  h += '<div class="fav-group-manage">' +
+    '<input type="text" id="fav-group-new" maxlength="12" ' +
+    'placeholder="新組名（例：去醫院、星期六）" autocomplete="off">' +
+    '<button type="button" class="btn small primary" ' +
+    'id="btn-fav-group-add">➕ 加自訂組</button></div>' +
+    '<p class="hint" id="fav-group-status"></p></div>';
+  box.innerHTML = h;
+  const status = box.querySelector('#fav-group-status');
+  const errText = e => e === 'dup' ? '已經有同名嘅組。'
+    : e === 'full' ? '自訂組最多 12 個，刪走一個先再加啦。'
+    : '請入組名。';
+  box.querySelectorAll('[data-fav-group-filter]').forEach(b =>
+    b.addEventListener('click', () => {
+      state.favGroupFilter = b.dataset.favGroupFilter;
+      store.set('favGroupFilter', state.favGroupFilter);
+      favGroupDeleteArm = null;
+      renderFavGroups(); renderFavDestinations(); renderFavs();
+    }));
+  const addBtn = box.querySelector('#btn-fav-group-add');
+  if (addBtn) addBtn.addEventListener('click', () => {
+    const input = box.querySelector('#fav-group-new');
+    const res = createFavGroup(state.favGroups, input.value);
+    if (res.error) { status.textContent = errText(res.error); return; }
+    state.favGroups = res.list;
+    saveFavGroups();
+    renderFavGroups(); renderFavDestinations(); renderFavs();
+    toastMsg('已加組「' + res.group.name + '」。');
+  });
+  box.querySelectorAll('[data-group-rename]').forEach(b =>
+    b.addEventListener('click', () => {
+      const input = box.querySelector(
+        '[data-group-rename-input="' + b.dataset.groupRename + '"]');
+      const res = renameFavGroup(state.favGroups,
+        b.dataset.groupRename, input && input.value);
+      if (res.error) { status.textContent = errText(res.error); return; }
+      state.favGroups = res.list;
+      saveFavGroups();
+      renderFavGroups(); renderFavDestinations(); renderFavs();
+      toastMsg('已改組名做「' + input.value.trim() + '」。');
+    }));
+  box.querySelectorAll('[data-group-delete]').forEach(b =>
+    b.addEventListener('click', () => {
+      favGroupDeleteArm = b.dataset.groupDelete;
+      renderFavGroups();
+    }));
+  box.querySelectorAll('[data-group-delete-cancel]').forEach(b =>
+    b.addEventListener('click', () => {
+      favGroupDeleteArm = null;
+      renderFavGroups();
+    }));
+  box.querySelectorAll('[data-group-delete-confirm]').forEach(b =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.groupDeleteConfirm;
+      const res = deleteFavGroup(state.favGroups, id);
+      if (res.error) return;
+      state.favGroups = res.list;
+      state.favs = unassignGroup(state.favs, id);
+      state.favDests = unassignGroup(state.favDests, id);
+      if (state.favGroupFilter === id) {
+        state.favGroupFilter = 'all';
+        store.set('favGroupFilter', 'all');
+      }
+      favGroupDeleteArm = null;
+      saveFavGroups(); saveFavs(); saveFavDests();
+      renderFavGroups(); renderFavDestinations(); renderFavs();
+      toastMsg('已刪除組，入面嘅收藏變返未分組。');
+    }));
+}
+/* Sections to show under the current filter (all = every
+   non-empty group; a specific group shows even when empty). */
+function visibleFavSections() {
+  const sections = favGroupSections(state.favGroups,
+    state.favs, state.favDests);
+  if (state.favGroupFilter === 'all')
+    return sections.filter(sec =>
+      sec.routes.length || sec.dests.length);
+  return sections.filter(sec => sec.id === state.favGroupFilter);
+}
+function favSectionHeadHtml(sec, kind) {
+  const n = kind === 'route' ? sec.routes.length : sec.dests.length;
+  return '<h3 class="fav-group-head">🗂 ' + esc(sec.name) +
+    '（' + n + (kind === 'route' ? '條路線' : '個目的地') +
+    '）</h3>';
+}
+
 function renderFavDestinations() {
   const box = $('#fav-destinations');
   if (!box) return;
@@ -9799,7 +10282,7 @@ function renderFavDestinations() {
     '<p class="hint">㩒一下就自動偵測你而家位置，即刻查點去。' +
     '目的地只存喺你部裝置，定位唔會儲存。</p>';
   if (dests.length) {
-    h += dests.map(d =>
+    const destRow = d =>
       '<div class="dest-row">' +
       '<button type="button" class="btn primary dest-go" ' +
       'data-dest-go="' + esc(d.id) + '">' +
@@ -9811,7 +10294,17 @@ function renderFavDestinations() {
       '<button type="button" class="btn small dest-edit" data-dest-edit="' +
       esc(d.id) + '">改</button>' +
       '<button type="button" class="btn small dest-del" data-dest-del="' +
-      esc(d.id) + '">刪除</button></div>').join('');
+      esc(d.id) + '">刪除</button></div>' +
+      groupControlsHtml('dest', d.id, d.group);
+    const secs = visibleFavSections();
+    if (secs.length) {
+      h += secs.map(sec => favSectionHeadHtml(sec, 'dest') +
+        (sec.dests.length ? sec.dests.map(destRow).join('')
+          : '<p class="hint">呢組未有收藏。喺每項下面嘅' +
+            '「分組」揀返呢組就得。</p>')).join('');
+    } else {
+      h += dests.map(destRow).join('');
+    }
   } else {
     h += '<p class="hint">未有收藏目的地。加屋企、公司、' +
       '阿媽屋企等等，之後一㩒就查到點去。</p>';
@@ -9828,6 +10321,12 @@ function renderFavDestinations() {
       (ic === destFormIcon ? ' on' : '') +
       '" data-dest-icon="' + ic + '">' + ic + '</button>').join('') +
     '</div>' +
+    '<label class="field-label">分組：' +
+    '<select id="dest-group" class="fav-group-select">' +
+    groupOptionsHtml(editing ? editing.group
+      : state.favGroupFilter !== 'all'
+        ? state.favGroupFilter : '') +
+    '</select></label>' +
     '<div class="suggest-wrap">' +
     '<input id="dest-place" type="text" ' +
     'placeholder="入目的地地點／大廈／屋邨／站名" autocomplete="off" ' +
@@ -9870,6 +10369,7 @@ function renderFavDestinations() {
       }
       if (destEditingId === b.dataset.destDel) destEditingId = null;
       saveFavDests();
+      renderFavGroups();
       renderFavDestinations();
       if (typeof renderHomeCommon === 'function') renderHomeCommon();
       toastMsg('已刪除目的地。');
@@ -9924,15 +10424,17 @@ function renderFavDestinations() {
       subEn: res.place.subEn || '',
       lat: res.place.lat, lng: res.place.lng
     };
+    const groupSel = box.querySelector('#dest-group');
+    const destGroup = groupSel ? groupSel.value : '';
     if (editing) {
       state.favDests = updateDestination(state.favDests, editing.id,
-        { label, icon: destFormIcon, place });
+        { label, icon: destFormIcon, place, group: destGroup });
       const updated = state.favDests.find(d => d.id === editing.id);
       syncDestToSavedPlace(updated);
     } else {
       const added = addDestination(state.favDests, {
         id: 'd' + Date.now().toString(36),
-        label, icon: destFormIcon, place
+        label, icon: destFormIcon, place, group: destGroup
       });
       if (added.error === 'full') {
         status.textContent =
@@ -9956,6 +10458,7 @@ function renderFavDestinations() {
     if (typeof renderHomeCommon === 'function') renderHomeCommon();
     toastMsg('已儲存目的地，首頁同收藏頁一㩒就查到點去。');
   });
+  bindGroupControls(box);
 }
 function renderFavJourneys() {
   const box = $('#fav-journeys');
@@ -10933,7 +11436,7 @@ async function renderNearby(fetchEtas) {
     if (gen !== nearbyRenderGen) return; // centre/list changed meanwhile
     state.nearbyEta.set(item.route + ':' + item.stop, etas || []);
     const el = box.querySelector('[data-eta-for="' + item.route + ':' + item.stop + '"]');
-    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
     if (--pending === 0 && state.nearbySort === 'eta' && state.tab === 'nearby')
       renderNearby(false);
   });
@@ -11881,7 +12384,8 @@ function stopMarker(stopIdx, opts) {
           etaSpanHtml(etas[0], '下一班：') +
           (etas[1] && etas[1].mins != null
             ? '；' + etaSpanHtml(etas[1], '再下一班 ') : '')
-        : '暫時冇即時班次';
+        : etaStaleLabel({ offline: isOfflineNow(),
+            lastLiveAt: state.lastLiveAt });
     });
   }
   return marker;
@@ -12142,7 +12646,7 @@ async function loadRouteNearbyEtas() {
     if (gen !== state.routeNearbyGen) return;
     const el = document.querySelector(
       '[data-route-nearby-eta="' + item.route + ':' + item.stop + '"]');
-    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
   }));
 }
 function renderRouteNearby() {
@@ -12235,7 +12739,7 @@ async function loadDetailEtas(routeIdx) {
     const etas = await fetchEta(routeIdx, stopIdx, pos);
     if (state.detailRoute !== routeIdx) return;
     const el = document.querySelector('[data-detail-eta="' + pos + '"]');
-    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
   });
 }
 function detailFareHtml(routeIdx, boardPos) {
@@ -12673,7 +13177,7 @@ async function renderFavs() {
     box.innerHTML = '<div class="empty">未有收藏。<br>喺「附近」或者路線詳情㩒 ☆，<br>就可以收藏常用路線同車站。</div>';
     return;
   }
-  box.innerHTML = state.favs.map((f, i) => {
+  const favCard = (f, i) => {
     const resolved = favKeyIndex.get(f.key);
     return '<div class="result-card"' +
       (resolved ? ' data-open-route="' + resolved[0] +
@@ -12699,8 +13203,19 @@ async function renderFavs() {
           T('countdown') + '</button>' +
           '</div><p class="hint" data-fav-note="' + i + '"></p>'
         : '') +
+      groupControlsHtml('route', f.key, f.group) +
       '</div>';
-  }).join('');
+  };
+  const secs = visibleFavSections();
+  box.innerHTML = secs.length
+    ? secs.map(sec => favSectionHeadHtml(sec, 'route') +
+        (sec.routes.length
+          ? sec.routes.map(f =>
+              favCard(f, state.favs.indexOf(f))).join('')
+          : '<p class="hint">呢組未有收藏。喺每項下面嘅' +
+            '「分組」揀返呢組就得。</p>')).join('')
+    : state.favs.map(favCard).join('');
+  bindGroupControls(box);
   box.querySelectorAll('[data-fav-countdown]').forEach(btn =>
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -12714,7 +13229,7 @@ async function renderFavs() {
     btn.addEventListener('click', e => {
       e.stopPropagation();
       state.favs.splice(Number(btn.dataset.unfav), 1);
-      saveFavs(); renderFavs();
+      saveFavs(); renderFavGroups(); renderFavs();
     }));
   const favNote = (i, text) => {
     const el = box.querySelector('[data-fav-note="' + i + '"]');
@@ -12784,7 +13299,7 @@ async function renderFavs() {
     }
     const [r, pos] = resolved;
     const etas = await fetchEta(r, routeStops(r)[pos], pos);
-    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
   });
 }
 
@@ -13276,7 +13791,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.15-web.1' +
+    foot.textContent = '米等車網站版 v3.16-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -14734,7 +15249,7 @@ async function renderHomeCommon() {
       }
       const [r, pos] = resolved;
       const etas = await fetchEta(r, routeStops(r)[pos], pos);
-      if (el.isConnected) el.innerHTML = etaChipsHtml(etas || []);
+      if (el.isConnected) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
     });
   }
   clearInterval(state.homeCommonTimer);
@@ -14839,7 +15354,7 @@ async function loadStationEtas(stopIdx) {
     const etas = await fetchEta(item.route, item.stop, item.pos);
     if (state.stationStop !== stopIdx) return;
     const el = document.querySelector('[data-station-eta="' + i + '"]');
-    if (el) el.innerHTML = etaChipsHtml(etas || []);
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
   });
 }
 function openStation(stopIdx) {
@@ -14962,7 +15477,7 @@ function switchTab(tab) {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['nearby', 'journey', 'routes', 'favs', 'settings'].forEach(t =>
     $('#tab-' + t).classList.toggle('hidden', t !== tab));
-  if (tab === 'favs') { renderFavDestinations(); renderFavJourneys(); renderFavs(); renderTripLog(); }
+  if (tab === 'favs') { renderFavGroups(); renderFavDestinations(); renderFavJourneys(); renderFavs(); renderTripLog(); }
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderDataStatus();
@@ -15104,6 +15619,7 @@ async function init() {
   initSettingsCollapse();
   initV217();
   renderDataStatus();
+  initOfflineStatus();
   renderModeChips();
   renderSavedBox();
   initV244();
@@ -15524,7 +16040,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.15-web.1';
+    supportVer.textContent = '米等車網站版 v3.16-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

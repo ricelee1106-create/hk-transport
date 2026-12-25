@@ -10,12 +10,14 @@
      fallback, so fresh code is never masked by an old cache;
      data/images stale-while-revalidate; version.txt/sw.js/APK
      chunks network-only. */
-const VERSION = '3.15-web.1';
+const VERSION = '3.16-web.1';
 const CACHE = 'hk-transport-' + VERSION;
-const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "names.js", "fares.js", "access.js", "exits.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png"];
+const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "names.js", "fares.js", "access.js", "exits.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon-32.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(
-    PRECACHE.map(u => c.add(new Request(u, { cache: 'reload' })))))
+    PRECACHE.map(u => c.add(new Request(u, { cache: 'reload' }))))
+    .then(() => c.put('__cache_meta__',
+      new Response(String(Date.now())))))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {

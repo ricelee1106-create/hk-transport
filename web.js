@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 6;
-  const APK_SHA256 = 'cfa6906fa471f68c7f1b0df19f6a34095398ab507ba538f288f61e46d6bf77ed';
-  const APK_WEB_VERSION = '3.15-web.1';
+  const APK_SHA256 = 'e44d2a7c6a4c49021e63f2a1659136eca83584f594731dde2b65a1288865c3cf';
+  const APK_WEB_VERSION = '3.16-web.1';
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -62,12 +62,8 @@
   const apkBtn = document.getElementById('apk-link');
   if (apkBtn) apkBtn.addEventListener('click', () =>
     downloadApk(document.getElementById('apk-dl-status'), apkBtn));
-  // offline banner
-  const off = document.getElementById('offline-banner');
-  const syncOff = () => { if (off) off.classList.toggle('hidden', navigator.onLine); };
-  window.addEventListener('online', syncOff);
-  window.addEventListener('offline', syncOff);
-  syncOff();
+  // offline banner: owned by app.js (same status on web + app,
+  // with data date + cache time); web.js must not fight it.
 
   // service worker + AUTOMATIC update (v2.16 reliable version).
   // Root causes fixed vs v2.7-v2.15: (1) register() default
@@ -80,7 +76,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '3.15-web.1';
+  const RUNNING_VERSION = '3.16-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
