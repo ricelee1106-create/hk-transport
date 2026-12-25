@@ -4073,7 +4073,7 @@ function routeNearbyFresh(atMs, nowMs) {
 /* Last estimated boarding at boardPos on the service day containing
    dayMs (for last-bus warnings). Returns ms or null; fallback routes
    (no frequency data) return null — never warn on a guess. */
-function lastDeparture(routeIdx, boardPos, dayMs) {
+function lastDeparture(routeIdx, boardPos, dayMs, alightPos) {
   const { wins, fallback } = freqWindows(routeIdx);
   if (fallback) return null;
   const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
@@ -4089,7 +4089,8 @@ function lastDeparture(routeIdx, boardPos, dayMs) {
     const line = mtrLineCode(routeIdx);
     const stops = routeStops(routeIdx);
     const boardId = stopId(stops[boardPos]);
-    const destId = stopId(stops[stops.length - 1]);
+    const destId = alightPos != null ? stopId(stops[alightPos])
+      : stopId(stops[stops.length - 1]);
     if (line && FEST_OVERNIGHT_DAYS.includes(dateKey(base)) &&
         boardId !== 'LOW' && boardId !== 'LMC') {
       if (MTR_LOCAL_LINES.includes(line) &&
@@ -4614,6 +4615,78 @@ function lastBusWarning(routeIdx, boardPos, nowMs) {
   if (minsLeft < -180) return null; // long gone; not tonight's story
   return { lastMs: last, minsLeft, passed: minsLeft < 0 };
 }
+/* v3.11 尾班車提醒 (米 approved optimisation 1): is the next
+   departure from this stop the final service of the day, has it
+   already gone (no more tonight), or is service still running?
+   All from the frequency snapshot + festival windows, so times
+   are estimates unless the window is an exact scheduled one.
+   Fallback routes (no data) -> null, never guess. */
+function lastServiceInfo(routeIdx, boardPos, alightPos, readyMs) {
+  const cand = lastDeparture(routeIdx, boardPos, readyMs, alightPos);
+  if (cand == null) return null;
+  // After midnight, tonight's last departure belongs to yesterday's
+  // service day; lastDeparture(readyMs) returns tomorrow night's.
+  const prevLast = lastDeparture(routeIdx, boardPos,
+    readyMs - 12 * 3600000, alightPos);
+  const last = prevLast != null && prevLast >= readyMs - 30 * 60000 &&
+    prevLast < cand ? prevLast : cand;
+  if (prevLast != null && readyMs > prevLast &&
+      readyMs - prevLast < 6 * 3600000) {
+    const nd0 = nextDeparture(routeIdx, boardPos, readyMs, 720,
+      alightPos);
+    if (!nd0 || nd0.boardMs - readyMs > 90 * 60000)
+      return { state: 'passed', lastMs: prevLast,
+               nextMs: nd0 ? nd0.boardMs : null };
+  }
+  const nd = nextDeparture(routeIdx, boardPos, readyMs, 720, alightPos);
+  if (nd && nd.boardMs <= last + 30 * 60000) {
+    const following = nextDeparture(routeIdx, boardPos,
+      nd.boardMs + 90000, 240, alightPos);
+    if (!following || following.boardMs > last + 60 * 60000)
+      return { state: 'last', lastMs: last, boardMs: nd.boardMs,
+               exact: !!nd.exact, festival: nd.festival || null };
+    return { state: 'running', lastMs: last, boardMs: nd.boardMs };
+  }
+  if (readyMs > last && readyMs - last < 6 * 3600000)
+    return { state: 'passed', lastMs: last,
+             nextMs: nd ? nd.boardMs : null };
+  return { state: 'running', lastMs: last,
+           boardMs: nd ? nd.boardMs : null };
+}
+/* Sequential per-leg last-service warnings for one option.
+   departMs = leaving origin; timed legs carry boardMs/alightMs.
+   A later leg whose ready time is after its last departure is a
+   missed connection; a first leg already past last is no service
+   tonight. Returns [{legIndex, state, lastMs, nextMs}]. */
+function optionLastServiceWarnings(option, departMs) {
+  if (!option || !option.legs || !option.legs.length) return [];
+  const out = [];
+  let t = departMs + walkMinutes(option.walk1) * 60000;
+  for (let i = 0; i < option.legs.length; i++) {
+    const leg = option.legs[i];
+    const ready = leg.boardMs != null
+      ? Math.min(t, leg.boardMs) : t;
+    let info = null;
+    try {
+      info = lastServiceInfo(leg.route, leg.boardPos, leg.alightPos,
+        ready);
+    } catch (e) { info = null; }
+    if (info && info.state === 'last')
+      out.push({ legIndex: i, state: 'last', lastMs: info.lastMs,
+                 boardMs: info.boardMs, exact: info.exact });
+    else if (info && info.state === 'passed')
+      out.push({ legIndex: i,
+                 state: i === 0 ? 'no-service' : 'missed-connection',
+                 lastMs: info.lastMs, nextMs: info.nextMs });
+    const board = leg.boardMs != null ? leg.boardMs
+      : t + (leg.waitMin || 5) * 60000;
+    t = (leg.alightMs != null ? leg.alightMs
+      : board + (leg.rideMin || 0) * 60000);
+    if (i < option.legs.length - 1)
+      t += walkMinutes(transferWalkAt(option, i)) * 60000;
+  }
+  return out;
+}
 /* 6. 落雨: HKO rain warning active or measurable rain past hour. */
 function rainActive(weather) {
   if (!weather) return false;
@@ -4757,6 +4830,18 @@ const I18N = {
     '🌧 Rain pick: less walking'],
   commute: ['每日通勤小結', '每日通勤小结', 'Daily commute'],
   getOffNow: ['下一站落車！', '下一站下车！', 'Get off at the next stop!'],
+  getOffOk: ['知道喇', '知道了', 'Got it'],
+  getOffAt: ['落車', '下车', 'Get off here'],
+  lastServiceEst: ['尾班車（按班次頻率估計）', '末班车（按班次频率估计）',
+    'Last service (estimated from frequency)'],
+  lastServiceGone: ['尾班車已開出，今晚冇車（估計）',
+    '末班车已开出，今晚没车（估计）',
+    'Last service has gone — no more tonight (estimate)'],
+  lastServiceNext: ['下一班約', '下一班约', 'Next service about'],
+  missedConnection: ['趕唔切尾班車接駁（估計）', '赶不上末班车接驳（估计）',
+    'Misses the last connecting service (estimate)'],
+  thisIsLast: ['呢班係尾班車，唔好錯過', '这班是末班车，不要错过',
+    'This is the last service — do not miss it'],
   appName: ['米等車', '米等车', 'Mai Dang Che']
 };
 function t(key, lang) {
@@ -5804,6 +5889,8 @@ const I18N_PHRASES_V301 = [
 ['🕊 每日經文','🕊 每日经文','🕊 Daily verse'],
 ['每日經文','每日经文','Daily verse'],
 ['顯示每日經文（首頁）','显示每日经文（首页）','Show the daily verse (Home)'],
+['落車提醒震機（全屏大字提示）','下车提醒震机（全屏大字提示）','Vibrate on get-off alert (full-screen)'],
+['落車提醒會喺搭車期間用 GPS（前景服務，通知欄會顯示進行中，可隨時停止）；位置唔會儲存或者傳送。提醒會用少少電，唔用嗰陣唔會追蹤位置。就到落車站會全屏大字顯示「下一站落車」加震機，㩒「知道喇」先停；網站版要保持頁面開住先會響。','下车提醒会在乘车期间用 GPS（前景服务，通知栏会显示进行中，可随时停止）；位置不会储存或传送。提醒会用少少电，不用时不会追踪位置。就到下车站会全屏大字显示「下一站下车」加震机，点「知道了」才停；网站版要保持页面开着才会响。','Get-off reminders use GPS while you ride (foreground service, shown in notifications, stop anytime); location is never stored or sent. It uses a little battery and never tracks when off. Near your stop it shows a full-screen “Get off at the next stop” alert and vibrates until you tap Got it; on the website the page must stay open.'],
 ['首頁最頂會用一行顯示一句聖經經文，每日一句，節日有節日經文；㩒「展開」睇全文同下一句。唔想睇可以喺度關咗佢，或者展開後揀「今日唔再顯示」／「關閉經文」。','首页最顶会用一行显示一句圣经经文，每日一句，节日有节日经文；点「展开」看全文和下一句。不想看可以在这里关掉，或者展开后选「今天不再显示」／「关闭经文」。','The top of Home shows one Bible verse a day on a single line, with festival verses at Christmas, Easter and New Year; tap Expand for the full verse and the next one. Turn it off here, or after expanding choose “Hide for today” / “Turn off verse”, if you would rather not see it.'],
 ['顯示','显示','On'],
 ['已關閉','已关闭','Off'],
@@ -6392,7 +6479,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.10';
+const APP_VERSION = '3.11';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6595,6 +6682,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.11', '尾班車提醒加落車震機加強：夜晚查搭法，而家每程都會標明係咪尾班車——下一班就係尾班會寫「呢班係尾班車，唔好錯過」，尾班已開出會老實寫「今晚冇車」同下一班約幾點，轉車趕唔切尾班接駁都會喺卡面警告，唔使去到站先知；平安夜同除夕港鐵通宵照樣計，唔會誤報尾班已過。時間按班次頻率估計，會標明估計。落車提醒就加強咗：就到落車站全屏大字「下一站落車」加站名，震機每 4 秒震一次，㩒「知道喇」先停，電話放袋都感覺到；設定「提醒」可以關震機。網站版要保持頁面開住先會響，App 版照舊背景都得。',
+    '末班车提醒加下车震机加强：晚上查路线，现在每程都会标明是不是末班车——下一班就是末班会写「这班是末班车，不要错过」，末班已开出会老实写「今晚没车」和下一班约几点，转车赶不上末班接驳也会在卡面警告，不用去到站才知；平安夜和除夕港铁通宵照样计，不会误报末班已过。时间按班次频率估计，会标明估计。下车提醒加强了：就到下车站全屏大字「下一站下车」加站名，震机每 4 秒震一次，点「知道了」才停，电话放袋都感觉到；设置「提醒」可以关震机。网站版要保持页面开着才会响，App 版照旧背景都得。',
+    'Last-service warnings and a stronger get-off alert: at night every leg now says whether it is the last service — “This is the last service, do not miss it”, an honest “no more tonight” with the next service time after the last one has gone, and a warning on the card if a connection misses the last onward service, so you know before reaching the stop. Christmas Eve and New Year’s Eve overnight MTR services are respected and never reported as finished early. Times are estimated from published frequency and labelled as estimates. The get-off alert now shows a full-screen “Get off at the next stop” with the stop name and vibrates every 4 seconds until you tap Got it, so a phone in your pocket still gets noticed; vibration can be turned off in Settings → Reminders. On the website the page must stay open; the app works in the background as before.'],
   ['v3.10', '法律聲明補齊：米嘅律師朋友提醒要留意私隱、免責、同營辦商冇關嘅聲明同商標全名，我哋逐項對照原有條款，補齊缺少嘅部分。設定「使用條款及免責聲明」而家有完整私隱及個人資料政策（位置唔儲存、收藏只存裝置、匿名統計唔用 cookie 唔存 IP、意見自願提交、付款經第三方服務、冇帳戶唔使密碼）；免責條款寫明資料延誤或者唔準確引致錯過班車等損失、車費同無障礙只供參考、外部連結由第三方負責；聲明寫明米等車係獨立個人項目，同各營辦商同政府冇從屬、合作、授權或者背書關係；資料來源同聲明入面用返營辦商全名——香港鐵路有限公司、九龍巴士（一九三三）有限公司、龍運巴士有限公司、城巴有限公司，介面簡稱照舊方便閱讀。多謝米同律師朋友提醒🙏',
     '法律声明补齐：米的律师朋友提醒要留意私隐、免责、与营办商无关的声明和商标全名，我们逐项对照原有条款，补齐缺少的部分。设置「使用条款及免责声明」现在有完整私隐及个人资料政策（位置不储存、收藏只存装置、匿名统计不用 cookie 不存 IP、意见自愿提交、付款经第三方服务、没有账户不用密码）；免责条款写明资料延误或不准确引致错过班车等损失、车费和无障碍只供参考、外部链接由第三方负责；声明写明米等车是独立个人项目，与各营办商和政府没有从属、合作、授权或背书关系；资料来源和声明里面用回营办商全名——香港铁路有限公司、九龙巴士（一九三三）有限公司、龙运巴士有限公司、城巴有限公司，界面简称照旧方便阅读。谢谢米和律师朋友提醒🙏',
     'Legal notices completed: Mai’s lawyer friend flagged privacy, disclaimer, non-affiliation and trademark full names, so we audited the existing terms item by item and filled the gaps. Terms & disclaimer in Settings now has a full privacy & personal data policy (location never stored, favourites on-device only, anonymous statistics with no cookies and no stored IPs, voluntary feedback, third-party payment services, no accounts or passwords); the disclaimer covers losses from delayed or inaccurate data such as missed services, fares/accessibility for reference only, and third-party external links; the statement makes clear Mai Dang Che is an independent personal project with no affiliation, partnership, authorisation or endorsement from operators or government; and data sources/statements now use operators’ full names — MTR Corporation Limited, The Kowloon Motor Bus Co. (1933) Ltd, Long Win Bus Company Limited and Citybus Limited — while short names stay in the interface for readability. Thank you to Mai and the lawyer friend 🙏'],
@@ -6799,7 +6889,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6846,7 +6936,8 @@ if (typeof module !== 'undefined' && module.exports) {
     legDisruptions, optionDisruption, validateDataset, validateFreq,
     parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
-    lastBusWarning, rainActive, rainBoostSort, shareJourneyText,
+    lastBusWarning, lastServiceInfo, optionLastServiceWarnings,
+    rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, etaTargetMs, etaMinsLeft,
     etaCountdownText, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
@@ -8960,6 +9051,7 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
     '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) +
+    optionLastServiceHtml(o, timed) +
     '<span>' + transferCountText(o) +
     (o._absurdWalk ? ' · ⚠️ 步行仲多過直接行過去' : '') +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
@@ -9377,7 +9469,8 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
         (fareObj.mtrThrough ? '（港鐵轉綫一程計）' : '') +
         (fareObj.estimated ? '（估計）' : '') + '</span>'
       : ' <span class="fare-unknown">車費資料暫缺</span>') +
-    clock + etaRow + lastBusHtml(r, leg.boardPos) +
+    clock + etaRow + lastBusHtml(r, leg.boardPos, leg.alightPos,
+      leg.boardMs != null ? leg.boardMs : Date.now()) +
     mtrHintHtml(leg, state.jToPlace ||
       (state.inlineJourney && state.inlineJourney.to) || null);
 }
@@ -11604,7 +11697,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.10-web.1' +
+    foot.textContent = '米等車網站版 v3.11-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -12030,15 +12123,43 @@ function applyLanguage(lang) {
   }
 }
 /* 3. last-bus banner html (empty when not relevant) */
-function lastBusHtml(routeIdx, boardPos) {
+function lastBusHtml(routeIdx, boardPos, alightPos, readyMs) {
   try {
-    const w = lastBusWarning(routeIdx, boardPos, Date.now());
-    if (!w) return '';
+    const ready = readyMs == null ? Date.now() : readyMs;
+    const info = lastServiceInfo(routeIdx, boardPos,
+      alightPos == null ? null : alightPos, ready);
+    if (info && info.state === 'last')
+      return '<div class="last-bus-banner">🌙 ' + T('thisIsLast') +
+        ' · ' + clockText(info.boardMs) + '（' +
+        T('lastServiceEst') + '）</div>';
+    if (info && info.state === 'passed')
+      return '<div class="last-bus-banner">🌙 ' +
+        T('lastServiceGone') + ' · ' + clockText(info.lastMs) +
+        (info.nextMs ? ' · ' + T('lastServiceNext') + ' ' +
+          clockText(info.nextMs) : '') + '</div>';
+    const w = lastBusWarning(routeIdx, boardPos, ready);
+    if (!w || w.passed) return '';
     return '<div class="last-bus-banner">🌙 ' + T('lastBus') + ' ' +
-      clockText(w.lastMs) + (w.passed
-        ? '，尾班車已開出（按班次頻率估計）'
-        : '，仲有約 ' + w.minsLeft + ' 分鐘（按班次頻率估計）') +
-      '</div>';
+      clockText(w.lastMs) + '（' + T('lastServiceEst') + '）</div>';
+  } catch (e) { return ''; }
+}
+/* Option-level last-service warnings shown on the summary card,
+   so a missed last connection is visible before expanding. */
+function optionLastServiceHtml(o, timed) {
+  try {
+    const departMs = timed && o.departMs ? o.departMs : Date.now();
+    const warns = optionLastServiceWarnings(o, departMs);
+    if (!warns.length) return '';
+    return warns.map(w => {
+      const leg = o.legs[w.legIndex];
+      const label = w.state === 'missed-connection'
+        ? T('missedConnection')
+        : w.state === 'no-service' ? T('lastServiceGone')
+        : T('thisIsLast');
+      return '<span class="last-bus-banner option-last">🌙 ' +
+        esc(routeCode(leg.route)) + ' ' + label + ' · ' +
+        clockText(w.lastMs) + '</span>';
+    }).join('');
   } catch (e) { return ''; }
 }
 /* 9. MTR exit/facility hint for a leg's alighting station */
@@ -12288,6 +12409,18 @@ async function goSavedPlace(kind) {
 }
 /* 5. get-off full-screen alert (web page-open watch + Android) */
 let getOffWatchId = null;
+let getOffVibrateTimer = null;
+function getOffVibrateEnabled() {
+  return store.get('getOffVibrate') !== '0';
+}
+function getOffBuzz() {
+  if (!getOffVibrateEnabled()) return;
+  try {
+    if (bridge && bridge.vibrate) bridge.vibrate();
+    else if (navigator.vibrate)
+      navigator.vibrate([400, 200, 400, 200, 600]);
+  } catch (e) { /* vibration is best-effort */ }
+}
 function showGetOffAlert(stopLabel) {
   let ov = $('#getoff-overlay');
   if (!ov) {
@@ -12298,11 +12431,18 @@ function showGetOffAlert(stopLabel) {
   }
   ov.innerHTML = '<div class="getoff-big">🔔 ' + T('getOffNow') + '</div>' +
     '<div class="getoff-stop">' + esc(stopLabel) + '</div>' +
-    '<button class="btn primary big" id="btn-getoff-ok">知道喇</button>';
+    '<button class="btn primary big" id="btn-getoff-ok">' +
+    T('getOffOk') + '</button>';
   ov.classList.remove('hidden');
-  if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 600]);
+  getOffBuzz();
+  // Keep buzzing every 4s until dismissed (phone in pocket).
+  if (getOffVibrateTimer) clearInterval(getOffVibrateTimer);
+  getOffVibrateTimer = setInterval(getOffBuzz, 4000);
   ov.querySelector('#btn-getoff-ok').addEventListener('click', () => {
     ov.classList.add('hidden');
+    if (getOffVibrateTimer) clearInterval(getOffVibrateTimer);
+    getOffVibrateTimer = null;
+    try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
     if (getOffWatchId != null && navigator.geolocation)
       navigator.geolocation.clearWatch(getOffWatchId);
     getOffWatchId = null;
@@ -12329,7 +12469,7 @@ function startGetOffWatch(leg) {
       ? haversine(here.lat, here.lng, prev.lat, prev.lng) : Infinity;
     if (dAlight < 500 || dPrev < 250) {
       fired = true;
-      showGetOffAlert(stopName(leg.alightStop) + '落車');
+      showGetOffAlert(stopName(leg.alightStop) + ' · ' + T('getOffAt'));
     }
   }, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
   return true;
@@ -13377,6 +13517,12 @@ async function init() {
     state.leadMin = Number(v);
     if (state.tab === 'favs') renderFavs();
   });
+  const gvToggle = $('#getoff-vibrate-toggle');
+  if (gvToggle) {
+    gvToggle.checked = getOffVibrateEnabled();
+    gvToggle.addEventListener('change', () =>
+      store.set('getOffVibrate', gvToggle.checked ? '1' : '0'));
+  }
   $('#btn-nearby-map').addEventListener('click', openNearbyMap);
   $('#btn-map-back').addEventListener('click', closeMap);
   $('#btn-notif-perm').addEventListener('click', async () => {
@@ -13409,7 +13555,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.10-web.1';
+    supportVer.textContent = '米等車網站版 v3.11-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
