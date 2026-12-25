@@ -3260,6 +3260,307 @@ function destEtaEstimate(origin, place) {
   } catch (e) { return null; }
 }
 
+/* ---------- v3.18 item 4: 一鍵返屋企/返工加強 (pure) ----------
+   Home/work are the favDests entries with kind 'home'/'work'
+   (seeded/migrated from savedPlaces in v2.90, kept in sync).
+   destFastestSummary is destEtaEstimate plus the first leg's
+   mode/route and its next-departure wait, so the big home
+   buttons can show 「邊條線 · 下一班幾耐 · 全程幾耐」 at a
+   glance. Wait/total are frequency estimates (live:false);
+   the UI may replace the wait with a live ETA for the first
+   leg and must then label it 即時. Null = no honest estimate. */
+function homeWorkDests(list) {
+  const dests = sortDestinations(list);
+  return {
+    home: dests.find(d => d.kind === 'home' || d.id === 'home') || null,
+    work: dests.find(d => d.kind === 'work' || d.id === 'work') || null
+  };
+}
+function destFastestSummary(origin, place, nowMs) {
+  if (!origin || !place || origin.lat == null || place.lat == null)
+    return null;
+  try {
+    const opts = planJourneyDiverse(
+      { name: origin.name || '', lat: origin.lat, lng: origin.lng },
+      { name: place.name || '', lat: place.lat, lng: place.lng },
+      new Set([0, 1, 2, 3]),
+      { maxResults: 12, nowMs: nowMs == null ? Date.now() : nowMs })
+      .filter(o => !o._absurdWalk && isFinite(o.total));
+    if (!opts.length) return null;
+    const best = opts.reduce((a, b) => (b.total < a.total ? b : a));
+    const mins = Math.max(1, Math.round(best.total));
+    if (best._walkOnly || !best.legs.length)
+      return { mins, walk: true, mode: null, code: '',
+               waitMin: null, live: false,
+               route: null, boardStop: null, boardPos: null };
+    const leg = best.legs[0];
+    const wait = best._firstWaitMin != null ? best._firstWaitMin
+      : leg.waitMin;
+    return { mins, walk: false, mode: routeMode(leg.route),
+             code: routeCode(leg.route),
+             waitMin: wait == null ? null
+               : Math.max(0, Math.round(wait)),
+             live: false, route: leg.route,
+             boardStop: leg.boardStop, boardPos: leg.boardPos };
+  } catch (e) { return null; }
+}
+/* One-line summary text for a home/work button. liveWaitMin
+   (from a fresh first-leg ETA) replaces the estimated wait and
+   shifts the total by the difference; without it everything is
+   labelled 估計. Returns '' when there is nothing honest to say
+   (caller keeps 「㩒入查時間」). */
+const FASTEST_STRINGS = {
+  tc: { walk: '🚶 步行約 ', mins: ' 分鐘', next: '下一班約 ',
+        liveNext: '即時下一班 ', total: ' · 全程約 ',
+        est: '（估計）', live: '（即時等車）' },
+  sc: { walk: '🚶 步行约 ', mins: ' 分钟', next: '下一班约 ',
+        liveNext: '实时下一班 ', total: ' · 全程约 ',
+        est: '（估计）', live: '（实时等车）' },
+  en: { walk: '🚶 Walk about ', mins: ' min', next: 'next in about ',
+        liveNext: 'live next in ', total: ' · about ',
+        est: ' (estimate)', live: ' (live wait)' }
+};
+function fastestSummaryText(sum, lang, liveWaitMin) {
+  if (!sum) return '';
+  const L = FASTEST_STRINGS[lang] || FASTEST_STRINGS.tc;
+  if (sum.walk) return L.walk + sum.mins + L.mins;
+  const live = liveWaitMin != null && isFinite(liveWaitMin);
+  const wait = live ? Math.max(0, Math.round(liveWaitMin))
+    : sum.waitMin;
+  const total = live && sum.waitMin != null
+    ? Math.max(1, sum.mins - sum.waitMin + wait) : sum.mins;
+  const modeName = sum.mode != null ? MODE_NAMES[sum.mode] : '';
+  return (modeName ? modeName + ' ' : '') + sum.code +
+    (wait != null
+      ? ' · ' + (live ? L.liveNext : L.next) + wait + L.mins : '') +
+    L.total + total + L.mins + (live ? L.live : L.est);
+}
+
+/* ---------- v3.18 item 9: 搜尋歷史智能建議 (pure, on-device) ----------
+   Suggestions come only from this device's recent searches and
+   favourite destinations (usage counts + the home/work time-of-
+   day pattern). Nothing is uploaded and no location is stored
+   beyond the existing session/manual position: history entries
+   carry the destination the user searched and when, never GPS.
+   Ranked, deduped by place, capped at 3. `now` may be ms or a
+   Date (tests pin it). Reason keys: 'time' (you usually go
+   around this hour), 'often' (frequent), 'recent', 'home',
+   'work'. */
+function smartHourBucket(hour) {
+  if (hour >= 5 && hour < 11) return 'morning';
+  if (hour >= 11 && hour < 16) return 'midday';
+  if (hour >= 16 && hour < 22) return 'evening';
+  return 'night';
+}
+function smartSuggestions(history, dests, now) {
+  const nowMs = now instanceof Date ? now.getTime()
+    : (now == null ? Date.now() : now);
+  const nowDate = new Date(nowMs);
+  const hour = nowDate.getHours();
+  const bucket = smartHourBucket(hour);
+  const weekday = nowDate.getDay() >= 1 && nowDate.getDay() <= 5;
+  const byKey = new Map();
+  const keyOf = place => place.name + '|' +
+    Math.round(place.lat / 0.001) + ',' +
+    Math.round(place.lng / 0.001);
+  const add = (place, score, reason, extra) => {
+    if (!place || !place.name || !isFinite(place.lat) ||
+        !isFinite(place.lng)) return;
+    const key = keyOf(place);
+    const cur = byKey.get(key);
+    if (cur) {
+      cur.score += score;
+      if (score > cur._top) { cur._top = score; cur.reason = reason; }
+      if (extra && extra.destId && !cur.destId) {
+        cur.destId = extra.destId; cur.icon = extra.icon;
+        cur.label = extra.label;
+      }
+      return;
+    }
+    byKey.set(key, {
+      name: place.name, nameEn: place.nameEn || '',
+      lat: place.lat, lng: place.lng,
+      label: (extra && extra.label) || place.name,
+      icon: (extra && extra.icon) || '🕘',
+      destId: (extra && extra.destId) || '',
+      kind: (extra && extra.kind) || '',
+      score, reason, _top: score
+    });
+  };
+  // Recent searches: frequency + recency + same time of day.
+  const histSeen = new Map();
+  (Array.isArray(history) ? history : []).forEach((h, i) => {
+    const place = h && (h.to || h.place || h);
+    if (!place || place.name === '我嘅位置') return;
+    let score = 10 - Math.min(i, 8);        // most recent first
+    let reason = 'recent';
+    const at = h && (h.at != null ? h.at : h.ts);
+    if (at != null && isFinite(at)) {
+      const ageDays = Math.max(0, (nowMs - at) / 86400000);
+      score += Math.max(0, 6 - ageDays);    // fades over ~a week
+      const hHour = new Date(at).getHours();
+      const diff = Math.min(Math.abs(hHour - hour),
+                            24 - Math.abs(hHour - hour));
+      if (diff <= 2) { score += 14; reason = 'time'; }
+      else if (smartHourBucket(hHour) === bucket) score += 5;
+    }
+    const hk = keyOf(place);
+    const seenCount = histSeen.get(hk) || 0;
+    histSeen.set(hk, seenCount + 1);
+    if (seenCount) score *= Math.pow(0.5, seenCount);
+    add(place, score, reason);
+  });
+  // Favourite destinations: usage, plus home-in-the-evening /
+  // work-on-a-weekday-morning pattern.
+  sortDestinations(dests).forEach(d => {
+    let score = Math.min(d.uses, 20) * 1.2;
+    let reason = d.uses >= 3 ? 'often' : 'recent';
+    if (d.kind === 'work' && weekday && bucket === 'morning') {
+      score += 40; reason = 'work';
+    } else if (d.kind === 'home' &&
+               (bucket === 'evening' || bucket === 'night')) {
+      score += 40; reason = 'home';
+    } else if (d.kind === 'home' && bucket === 'morning') {
+      score -= 4; // heading out, home is unlikely first choice
+    } else if (d.kind === 'work' && bucket === 'evening') {
+      score -= 4;
+    }
+    if (score <= 0 && d.uses === 0 && !d.kind) return;
+    add(d.place, Math.max(score, 1), reason,
+        { destId: d.id, icon: d.icon, label: d.label, kind: d.kind });
+  });
+  return [...byKey.values()]
+    .sort((a, b) => b.score - a.score ||
+                    a.label.localeCompare(b.label))
+    .slice(0, 3)
+    .map(({ _top, ...rest }) => rest);
+}
+const SMART_REASON_STRINGS = {
+  tc: { time: '你通常呢個鐘數去', often: '你成日去',
+        recent: '最近搜尋過', home: '夜晚通常返屋企',
+        work: '朝早通常返工' },
+  sc: { time: '你通常这个钟数去', often: '你经常去',
+        recent: '最近搜寻过', home: '晚上通常回家',
+        work: '早上通常上班' },
+  en: { time: 'You usually go around this time',
+        often: 'You go here often', recent: 'Recently searched',
+        home: 'Usually heading home now',
+        work: 'Usually heading to work now' }
+};
+
+/* ---------- v3.18 item 8: 節日倒數分享卡 (pure data) ----------
+   Greeting + countdown + overnight-arrangement summary for the
+   current (or next) festival, from the same verified festival
+   data as the v3.14 festival page: Christmas/New Year 2026-27
+   lines are the MTR announcement already modelled in
+   festivalEntries; Lunar New Year / Easter special service is
+   NOT announced, so the card says so instead of inventing
+   overnight details. No payment QR, no version number. */
+const FEST_SHARE_STRINGS = {
+  christmas: {
+    tc: { greeting: '🎄 聖誕快樂，夜歸平安', title: '聖誕／新年交通安排',
+      lines: ['平安夜（12月24日）同除夕（12月31日）港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。',
+              '冬至、平安夜、除夕下午3時起，8條港鐵本地綫加密至繁忙班次。',
+              '除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出。',
+              '通宵班次約每8至15分鐘一班（估計，以港鐵公布為準）。'] },
+    sc: { greeting: '🎄 圣诞快乐，夜归平安', title: '圣诞／新年交通安排',
+      lines: ['平安夜（12月24日）和除夕（12月31日）港铁本地线通宵行驶（机场快线、迪士尼线及东铁往罗湖／落马洲除外；轻铁7条线亦通宵）。',
+              '冬至、平安夜、除夕下午3时起，8条港铁本地线加密至繁忙班次。',
+              '除夕迪士尼线延长至凌晨2时；东铁往罗湖尾班车金钟凌晨1:56开出。',
+              '通宵班次约每8至15分钟一班（估计，以港铁公布为准）。'] },
+    en: { greeting: '🎄 Merry Christmas — get home safe',
+      title: 'Christmas / New Year transport',
+      lines: ['MTR local lines run overnight on Christmas Eve (24 Dec) and New Year’s Eve (31 Dec), except Airport Express, Disneyland Resort Line and East Rail to Lo Wu / Lok Ma Chau; 7 Light Rail routes also run overnight.',
+              'From 3pm on Winter Solstice, Christmas Eve and New Year’s Eve, 8 local lines step up to peak frequency.',
+              'Disneyland Resort Line runs to 2am on New Year’s Eve; last East Rail train to Lo Wu leaves Admiralty at 1:56am.',
+              'Overnight trains about every 8–15 min (estimate; MTR announcements prevail).'] }
+  },
+  lunar: {
+    tc: { greeting: '🧧 農曆新年快樂，恭喜發財', title: '農曆新年交通安排',
+      lines: ['年三十晚同年初一至年初三係公眾假期，日間按假期（星期日）班次估計。',
+              '通宵／加密班次安排未公布，等港鐵同巴士公司公布後米等車會更新，唔好估。'] },
+    sc: { greeting: '🧧 农历新年快乐，恭喜发财', title: '农历新年交通安排',
+      lines: ['年三十晚和年初一至年初三是公众假期，日间按假期（星期日）班次估计。',
+              '通宵／加密班次安排未公布，等港铁和巴士公司公布后米等车会更新，不要估。'] },
+    en: { greeting: '🧧 Happy Lunar New Year', title: 'Lunar New Year transport',
+      lines: ['Lunar New Year’s Eve and the first three days are public holidays; daytime services follow the holiday (Sunday) pattern as an estimate.',
+              'Overnight / strengthened services are not announced yet — Mai Dang Che will update once MTR and bus operators publish them. No guessing.'] }
+  },
+  easter: {
+    tc: { greeting: '🐣 復活節快樂', title: '復活節交通安排',
+      lines: ['耶穌受難節同復活節星期一係公眾假期，日間按假期（星期日）班次估計。',
+              '特別班次安排未公布，等港鐵同巴士公司公布後米等車會更新，唔好估。'] },
+    sc: { greeting: '🐣 复活节快乐', title: '复活节交通安排',
+      lines: ['耶稣受难节和复活节星期一是公众假期，日间按假期（星期日）班次估计。',
+              '特别班次安排未公布，等港铁和巴士公司公布后米等车会更新，不要估。'] },
+    en: { greeting: '🐣 Happy Easter', title: 'Easter transport',
+      lines: ['Good Friday and Easter Monday are public holidays; daytime services follow the holiday (Sunday) pattern as an estimate.',
+              'Special services are not announced yet — Mai Dang Che will update once MTR and bus operators publish them. No guessing.'] }
+  }
+};
+const FEST_UNANNOUNCED_LINES = {
+  tc: '通宵／加密班次安排未公布，等港鐵同巴士公司公布後米等車會更新，唔好估。',
+  sc: '通宵／加密班次安排未公布，等港铁和巴士公司公布后米等车会更新，不要估。',
+  en: 'Overnight / strengthened services are not announced yet — Mai Dang Che will update once MTR and bus operators publish them. No guessing.'
+};
+const FEST_COUNTDOWN_STRINGS = {
+  tc: { now: '節日進行中', today: '就係今日', days: n => '仲有 ' + n + ' 日',
+        check: '查即時班次同搭法：', identity: '♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP' },
+  sc: { now: '节日进行中', today: '就是今日', days: n => '还有 ' + n + ' 日',
+        check: '查实时班次和路线：', identity: '♥ 由一个普通香港人自己研发，方便大众的交通 APP' },
+  en: { now: 'Festival in progress', today: 'Starts today',
+        days: n => n + (n === 1 ? ' day to go' : ' days to go'),
+        check: 'Live times and journeys: ',
+        identity: '♥ A transport app made by an ordinary Hong Kong person, for everyone' }
+};
+/* Pick the festival to share: the one in progress, else the
+   next upcoming; `key` forces a specific festival (festival
+   page per-card button). Countdown counts whole local days to
+   the festival start (0 = today / in progress). */
+function festivalShareData(nowMs, lang, key) {
+  const L = ['tc', 'sc', 'en'].includes(lang) ? lang : 'tc';
+  const entries = festivalEntries(nowMs);
+  const entry = (key && entries.find(e => e.key === key)) ||
+    entries.find(e => e.status === 'now') ||
+    entries.find(e => e.status === 'next') || entries[0];
+  if (!entry) return null;
+  const now = new Date(nowMs == null ? Date.now() : nowMs);
+  const today = new Date(now.getFullYear(), now.getMonth(),
+                         now.getDate());
+  const days = Math.max(0,
+    Math.round((entry.start - today) / 86400000));
+  const S = (FEST_SHARE_STRINGS[entry.key] || {})[L] ||
+    FEST_SHARE_STRINGS.christmas[L];
+  /* Rolled-over Christmas (next year) has no announced special
+     service yet: never reuse this year's verified overnight
+     lines for it. */
+  const unannounced = entry.lines &&
+    entry.lines.includes(FEST_CHECK_LINE) &&
+    entry.key === 'christmas';
+  const lines = unannounced ? [FEST_UNANNOUNCED_LINES[L]] : S.lines;
+  const C = FEST_COUNTDOWN_STRINGS[L];
+  return {
+    key: entry.key, icon: entry.icon, lang: L,
+    greeting: S.greeting, title: S.title, lines: lines.slice(),
+    dateText: entry.dateText, status: entry.status,
+    countdownDays: days,
+    countdownText: entry.status === 'now' ? C.now
+      : days === 0 ? C.today : C.days(days)
+  };
+}
+/* Share text: site link exactly once (native image share and
+   clipboard have no url field; text-only share passes url:''). */
+function festivalShareText(data) {
+  if (!data) return '';
+  const C = FEST_COUNTDOWN_STRINGS[data.lang] ||
+    FEST_COUNTDOWN_STRINGS.tc;
+  return [data.greeting + '（' + data.countdownText + '）',
+          data.title + '：' + data.dateText,
+          ...data.lines,
+          C.check + SHARE_SITE_URL,
+          C.identity].join('\n');
+}
+
 /* ---------- v3.01 daily / festival Bible verses (pure) ----------
    米 asked for a little of his faith in his own app: a small
    verse card on Home, one verse a day, festival verses at
@@ -7612,6 +7913,24 @@ const I18N_PHRASES_V317 = [
 ['♿ 無障礙／低地台','♿ 无障碍／低地台','♿ Step-free / low-floor'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V317);
+/* v3.18 home/work big buttons + smart suggestions + festival card */
+const I18N_PHRASES_V318 = [
+['一㩒返屋企／返工','一键回家／上班','One-tap home / work'],
+['返屋企','回家','Home'],
+['返工','上班','Work'],
+['💡 你可能想去','💡 你可能想去','💡 You may want to go to'],
+['🔒 只喺你部機計算，唔會上傳','🔒 只在你部机计算，不会上传','🔒 Calculated on your device only — never uploaded'],
+['💡 智能建議','💡 智能建议','💡 Smart suggestions'],
+['首頁顯示「你可能想去」智能建議','首页显示「你可能想去」智能建议','Show “You may want to go to” smart suggestions on Home'],
+['按你最近搜尋過嘅目的地、收藏目的地用得幾多，同埋通常邊個鐘數去邊度，喺首頁建議最多三個目的地，一㩒就由你而家位置查點去。🔒 只喺你部機計算，唔會上傳；唔會儲存你嘅位置。唔想用可以喺度關咗佢。','按你最近搜寻过的目的地、收藏目的地用得多少，和通常哪个钟数去哪里，在首页建议最多三个目的地，一点就由你现在位置查怎么去。🔒 只在你部机计算，不会上传；不会储存你的位置。不想用可以在这里关掉。','Suggests up to three destinations on Home from your recent searches, how often you use saved destinations, and the time of day you usually go — one tap plans the journey from where you are now. 🔒 Calculated on your device only, never uploaded; your location is not stored. Turn it off here any time.'],
+['清除搜尋歷史','清除搜寻历史','Clear search history'],
+['已清除搜尋歷史，智能建議會重新學習。','已清除搜寻历史，智能建议会重新学习。','Search history cleared — suggestions will learn again.'],
+['已清除搜尋歷史。','已清除搜寻历史。','Search history cleared.'],
+['🎉 分享節日倒數卡','🎉 分享节日倒数卡','🎉 Share festival countdown card'],
+['🎉 分享節日卡','🎉 分享节日卡','🎉 Share festival card'],
+['已生成節日分享卡，可以分享俾朋友。','已生成节日分享卡，可以分享给朋友。','Festival card created — share it with friends.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V318);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8350,7 +8669,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.17';
+const APP_VERSION = '3.18';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8553,6 +8872,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.18', '一鍵返屋企／返工加強＋智能建議＋節日倒數分享卡：米揀咗三樣優化。第一，首頁「我嘅常用」最頂有「🏠 返屋企」「💼 返工」大掣（用返收藏目的地入面嘅屋企／公司，唔使入兩次），掣下面直接寫最快搭法：邊種交通邊條線、下一班約等幾耐、全程約幾耐；攞到即時班次會標明「即時等車」，攞唔到就老實寫估計，未偵測到位置就寫「㩒入查時間」唔亂估，一㩒照舊自動偵測位置查搭法。第二，首頁加咗「💡 你可能想去」智能建議：按你最近搜尋過嘅目的地、收藏目的地用得幾多，同埋你通常邊個鐘數去邊度（例如朝早返工、夜晚返屋企），建議最多三個，一㩒就由你而家位置查點去；🔒 只喺你部機計算，唔會上傳，唔會儲存你嘅位置。設定新加「💡 智能建議」卡，可以關咗佢，或者清除搜尋歷史重新學習。第三，節日倒數分享卡：設定「🎉 節日交通」每張節日卡同首頁節日提示都有分享掣，生成一張圖加文字俾家人朋友——節日祝福、仲有幾多日、通宵班次安排（已公布嘅寫明，未公布嘅老實寫未公布，唔估），加網站連結，繁／簡／英跟你嘅語言；冇收款碼，純粹分享節日安排。',
+    '一键回家／上班加强＋智能建议＋节日倒数分享卡：米选了三样优化。第一，首页「我的常用」最顶有「🏠 回家」「💼 上班」大按钮（用回收藏目的地里面的家里／公司，不用入两次），按钮下面直接写最快路线：哪种交通哪条线、下一班约等多久、全程约多久；取到实时班次会标明「实时等车」，取不到就老实写估计，未侦测到位置就写「点入查时间」不乱估，一点照旧自动侦测位置查路线。第二，首页加了「💡 你可能想去」智能建议：按你最近搜寻过的目的地、收藏目的地用得多少，和你通常哪个钟数去哪里（例如早上上班、晚上回家），建议最多三个，一点就由你现在位置查怎么去；🔒 只在你部机计算，不会上传，不会储存你的位置。设定新加「💡 智能建议」卡，可以关掉它，或者清除搜寻历史重新学习。第三，节日倒数分享卡：设定「🎉 节日交通」每张节日卡和首页节日提示都有分享按钮，生成一张图加文字给家人朋友——节日祝福、还有多少日、通宵班次安排（已公布的写明，未公布的老实写未公布，不估），加网站连结，繁／简／英跟你的语言；没有收款码，纯粹分享节日安排。',
+    'One-tap Home/Work upgrade + smart suggestions + festival countdown card: three improvements Mai picked. First, Home now starts with big “🏠 Home” and “💼 Work” buttons (using the home/work already in your saved destinations — no entering twice), each showing the fastest journey underneath: which mode and route, how long to the next departure, and the total time. A live wait is labelled live, otherwise it honestly says estimate, and with no position yet it says “Tap to check time” rather than guessing; one tap still detects where you are and plans the journey. Second, Home gains “💡 You may want to go to” smart suggestions: up to three places from your recent searches, how often you use saved destinations, and the time of day you usually go (work in the morning, home in the evening) — one tap plans from where you are now. 🔒 Calculated on your device only, never uploaded, and your location is not stored. A new Settings card can turn suggestions off or clear the search history to relearn. Third, a festival countdown share card: every festival card in Settings and the Home festival notice now has a share button that makes an image plus text for family and friends — greeting, days to go, and the overnight arrangements (announced ones stated, unannounced ones honestly marked as not announced), with the site link, in your language. No payment QR — just the festival arrangements.'],
   ['v3.17', '首班車提示＋班次疏咗提示＋無障礙模式：米揀咗三樣優化。第一，清晨查搭法，每程會標明首班車：未開車會老實寫「尚未開車 · 首班約幾點（按班次頻率估計）」，搭正首班會寫「呢班係首班車」；平安夜同除夕港鐵通宵行駛中唔會誤報未開車，冇班次資料嘅路線唔會亂估。第二，班次異常提示：即時班次同公布班次頻率比較，下一班等候明顯耐過平時班距（超過一點五倍班距兼至少十分鐘），卡面會寫「⚠️ 班次疏咗，預多X分鐘」；只用你部機啱啱攞到嘅即時班次計，唔會作歷史數據，未開車或者班次本身疏嘅時段唔會亂報。第三，設定加咗「♿ 無障礙模式」（輪椅／嬰兒車）：開咗搭法優先排無障礙出入口嘅港鐵站同低地台巴士，綠色小巴無障礙資料不詳、未確認無障礙通道嘅站會排後啲但唔會收埋，卡面同教學會標明 ♿ 或者資料不詳；資料不詳唔等於上唔到，實際以現場為準。唔開就同以前一樣，選擇會記喺呢部機。',
     '首班车提示＋班次疏了提示＋无障碍模式：米选了三样优化。第一，清晨查路线，每程会标明首班车：未开车会老实写「尚未开车 · 首班约几点（按班次频率估计）」，搭正首班会写「这班是首班车」；平安夜和除夕港铁通宵行驶中不会误报未开车，没有班次资料的路线不会乱估。第二，班次异常提示：实时班次和公布班次频率比较，下一班等候明显耐过平时间距（超过一点五倍班距兼至少十分钟），卡面会写「⚠️ 班次疏了，预多X分钟」；只用你部机刚刚取到的实时班次计，不会作历史数据，未开车或者班次本身疏的时段不会乱报。第三，设置加了「♿ 无障碍模式」（轮椅／婴儿车）：开了路线优先排无障碍出入口的港铁站和低地台巴士，绿色小巴无障碍资料不详、未确认无障碍通道的站会排后些但不会收起，卡面和教学会标明 ♿ 或者资料不详；资料不详不等于上不到，实际以现场为准。不开就和以前一样，选择会记在这部机。',
     'First-service notes, sparse-service warning and Accessible mode — three of Mai’s picks. First, early-morning journeys now label the first service on every leg: before service starts the card and teaching steps honestly say “Service not started yet · First service about HH:MM (estimated from frequency)”, and boarding the first departure is labelled “This is the first service”. Christmas Eve and New Year’s Eve overnight MTR services are respected and never reported as not started, and routes without frequency data are never guessed. Second, a sparse-service warning compares live times with the published frequency: when the next live departure is clearly later than the usual headway (over 1.5× the headway and at least 10 minutes), the card says “⚠️ Service is sparse — allow about X min extra”. It uses only the live gap your device just observed — no fabricated history — and stays quiet before the first service or in genuinely sparse periods. Third, Settings gains “♿ Accessible mode” (wheelchair / stroller): journeys then prefer MTR stations with step-free entrances and low-floor buses, while green minibuses (accessibility unknown) and stations not confirmed step-free rank lower but are never hidden, with ♿ / unknown labels on cards and in the teaching steps. Unknown does not mean boarding is impossible; conditions on the day prevail. Off means exactly as before, and your choice is remembered on this device.'],
@@ -8778,7 +9100,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8801,6 +9123,10 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizePlaceQuery, optionHasMtr, applyModePref, ensureMtrOption,
     planJourneyDiverse, walkOnlyOption, applyWalkOnly, isAbsurdTransit,
     FONT_SIZES, fontSizeOf, destEtaEstimate,
+    homeWorkDests, destFastestSummary, fastestSummaryText,
+    FASTEST_STRINGS, smartSuggestions, smartHourBucket,
+    SMART_REASON_STRINGS, festivalShareData, festivalShareText,
+    FEST_SHARE_STRINGS, FEST_COUNTDOWN_STRINGS,
     DAILY_VERSES, FESTIVAL_VERSES, easterSunday, festivalVerseKey,
     verseForDate, verseSequenceForDate, dailyVersesForDate,
     DAILY_VERSE_COUNT, LUNAR_NEW_YEAR,
@@ -11905,7 +12231,9 @@ function renderFestivalStrip(ms) {
   state.festivalText = text || '';
   el.classList.toggle('hidden', !text);
   el.innerHTML = text ? '<span class="banner-full">' + esc(text) +
-    ' <span class="festival-more">㩒入睇節日交通一頁 ›</span></span>' : '';
+    ' <span class="festival-more">㩒入睇節日交通一頁 ›</span></span>' +
+    '<button type="button" class="btn small festival-share-btn" ' +
+    'data-fest-share="">🎉 分享節日卡</button>' : '';
   renderNoticeSummary();
 }
 function journeyTimedOpts() {
@@ -12047,7 +12375,8 @@ async function renderJourney(opts) {
   state.jFromPlace = from; state.jToPlace = to; state.jTimed = timed;
   state.jMapSel = 0;
   state.recents = addRecent(state.recents,
-    { from: { name: from.name, nameEn: from.nameEn || '',
+    { at: Date.now(),
+      from: { name: from.name, nameEn: from.nameEn || '',
               subEn: from.subEn || '', lat: from.lat, lng: from.lng },
       to: { name: to.name, nameEn: to.nameEn || '',
             subEn: to.subEn || '', lat: to.lat, lng: to.lng } });
@@ -14048,7 +14377,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.17-web.1' +
+    foot.textContent = '米等車網站版 v3.18-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -14850,6 +15179,117 @@ async function shareJourney(from, to, option) {
     }
   }
 }
+/* v3.18 item 8: 節日倒數分享卡 — canvas greeting card like the
+   journey share image: straw-hat logo, greeting, countdown,
+   overnight-arrangement summary from the verified festival
+   data, site link as text (no QR drawn, no payment QR, no
+   version number). Native bridge first, web share with file,
+   download/clipboard fallbacks; cancelling never falls through
+   to copying. Link appears exactly once in the text. */
+async function makeFestivalShareImage(data) {
+  const W = 1080, H = 1350;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#0a7a4a'); g.addColorStop(1, '#0b5fa5');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const logo = await loadShareLogo();
+  ctx.fillStyle = '#ffffff';
+  let titleX = 64;
+  if (logo) { ctx.drawImage(logo, 56, 28, 150, 150); titleX = 232; }
+  const brand = data.lang === 'en' ? 'Mai Dang Che'
+    : data.lang === 'sc' ? '米等车' : '米等車';
+  ctx.font = '800 72px sans-serif'; ctx.fillText(brand, titleX, 110);
+  ctx.font = '400 36px sans-serif';
+  ctx.fillText(data.lang === 'en'
+    ? 'No ads between you and your bus'
+    : data.lang === 'sc' ? '米仔陪你等车，不用被广告阻住'
+    : '米仔陪你等車，唔使俾廣告阻住', titleX, 168);
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(48, 210, W - 96, 900, 36);
+  else ctx.rect(48, 210, W - 96, 900);
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.fillStyle = '#123524'; ctx.font = '800 64px sans-serif';
+  let y = wrapCanvasText(ctx, data.greeting, 88, 320, W - 176, 76, 2);
+  ctx.fillStyle = '#b45309'; ctx.font = '800 56px sans-serif';
+  y = wrapCanvasText(ctx, '⏳ ' + data.countdownText, 88, y + 16,
+                     W - 176, 66, 1);
+  ctx.fillStyle = '#0a7a4a'; ctx.font = '800 48px sans-serif';
+  y = wrapCanvasText(ctx, data.title, 88, y + 20, W - 176, 58, 2);
+  ctx.fillStyle = '#33566b'; ctx.font = '400 40px sans-serif';
+  y = wrapCanvasText(ctx, data.dateText, 88, y, W - 176, 52, 2);
+  y += 14;
+  ctx.fillStyle = '#123524'; ctx.font = '400 42px sans-serif';
+  for (const line of data.lines) {
+    if (y > 1010) break;
+    y = wrapCanvasText(ctx, '• ' + line, 88, y, W - 176, 56, 4);
+    y += 16;
+  }
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
+  const open = data.lang === 'en'
+    ? 'Open: ricelee1106-create.github.io/hk-transport'
+    : data.lang === 'sc'
+      ? '点开即用：ricelee1106-create.github.io/hk-transport'
+      : '㩒開即用：ricelee1106-create.github.io/hk-transport';
+  ctx.fillText(open, 64, 1200);
+  ctx.font = '400 36px sans-serif';
+  wrapCanvasText(ctx,
+    (FEST_COUNTDOWN_STRINGS[data.lang] ||
+     FEST_COUNTDOWN_STRINGS.tc).identity, 64, 1264, W - 128, 44, 1);
+  return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
+}
+async function shareFestivalCard(key) {
+  if (curLang() !== 'tc' && !window.NAMES) {
+    try {
+      await loadScriptOnce('names.js');
+      i18nPhraseIndex._m = null;
+    } catch (e) { /* share still works */ }
+  }
+  const data = festivalShareData(Date.now(), curLang(), key);
+  if (!data) return;
+  const text = festivalShareText(data);
+  try {
+    const blob = await makeFestivalShareImage(data);
+    if (blob && window.NativeBridge && NativeBridge.shareImage) {
+      const b64 = await new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).split(',')[1] || '');
+        r.onerror = () => res('');
+        r.readAsDataURL(blob);
+      });
+      if (b64) { NativeBridge.shareImage(T('appName'), text, b64); return; }
+    }
+    if (blob && navigator.share && navigator.canShare) {
+      const file = new File([blob], 'mai-dang-che-festival.png',
+        { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: T('appName'), text, files: [file] });
+        return;
+      }
+    }
+    if (blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mai-dang-che-festival.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toastMsg('已生成節日分享卡，可以分享俾朋友。');
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  try {
+    if (await systemShare(T('appName'), text, '')) return;
+    throw new Error('no share');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toastMsg(T('copied'));
+    } catch (e2) { toastMsg(text); }
+  }
+}
 /* v3.15 item 1: share a one-time location snapshot with family.
    Fresh GPS fix on tap (requestLocation never uses a cached
    fix); nothing is stored — state.lastGps is session-only and
@@ -15366,6 +15806,26 @@ function initV217() {
       renderInlineJourneyBox();
     });
   }
+  /* v3.18 item 9: smart-suggestion toggle + clear history. */
+  const smartToggle = $('#smart-suggest-toggle');
+  if (smartToggle) {
+    smartToggle.checked = store.get('smartSuggestOff') !== '1';
+    smartToggle.addEventListener('change', () => {
+      store.set('smartSuggestOff', smartToggle.checked ? '0' : '1');
+      if (typeof renderHomeCommon === 'function') renderHomeCommon();
+    });
+  }
+  const clearHistBtn = $('#btn-clear-search-history');
+  if (clearHistBtn) clearHistBtn.addEventListener('click', () => {
+    state.recents = [];
+    store.set('recentJourneys', '[]');
+    clearPlaceHistory();
+    renderSavedBox();
+    if (typeof renderHomeCommon === 'function') renderHomeCommon();
+    const st = $('#clear-history-status');
+    if (st) st.textContent = '已清除搜尋歷史，智能建議會重新學習。';
+    toastMsg('已清除搜尋歷史。');
+  });
   applyLanguage(curLang());
   startEtaTicker();
   renderCommuteCard();
@@ -15465,22 +15925,42 @@ function fillHomeDestEtas(box, dests) {
     const key = d.id + '|' + origin.lat.toFixed(3) + ',' +
       origin.lng.toFixed(3);
     const hit = homeDestEtaCache.get(key);
+    const big = d.kind === 'home' || d.kind === 'work';
     const show = est => {
       if (!el.isConnected || !est) return;
-      el.textContent = est.walk
-        ? '🚶 步行約 ' + est.mins + ' 分鐘'
-        : '約 ' + est.mins + ' 分鐘到';
+      el.textContent = big
+        ? fastestSummaryText(est, curLang())
+        : est.walk
+          ? '🚶 步行約 ' + est.mins + ' 分鐘'
+          : '約 ' + est.mins + ' 分鐘到';
+      /* v3.18 item 4: home/work buttons then try a live ETA for
+         the fastest first leg; success relabels the wait 即時,
+         failure keeps the honest estimate. */
+      if (big && est && !est.walk && est.route != null &&
+          typeof fetchEta === 'function') {
+        fetchEta(est.route, est.boardStop, est.boardPos)
+          .then(etas => {
+            const first = (etas || []).find(e => e &&
+              (e.mins != null || e.at != null));
+            if (!first || !el.isConnected) return;
+            const liveWait = first.at != null
+              ? (first.at - Date.now()) / 60000 : first.mins;
+            el.textContent = fastestSummaryText(est, curLang(),
+                                                liveWait);
+          }).catch(() => {});
+      }
     };
     if (hit && Date.now() - hit.at < 300000) { show(hit.est); return; }
     // Yield between destinations so home render never blocks;
     // start after any tap-search + auto-scroll has settled.
     setTimeout(() => {
-      const est = destEtaEstimate(origin, d.place);
+      const est = destFastestSummary(origin, d.place);
       homeDestEtaCache.set(key, { at: Date.now(), est });
       show(est);
     }, 700 + i * 50);
   });
 }
+let homeSmartSuggestions = [];
 async function renderHomeCommon() {
   const box = $('#home-common');
   if (!box) return;
@@ -15492,26 +15972,68 @@ async function renderHomeCommon() {
   if (!collapsed) {
     // v2.90: one-tap destinations (max 4, most-used first) replace
     // the old home/work pair — home/work migrated into the list.
-    const dests = sortDestinations(state.favDests).slice(0, 4);
+    // v3.18 item 4: saved home/work get their own big buttons
+    // first (返屋企/返工 + fastest summary line), other saved
+    // destinations fill the remaining slots up to the same 4.
+    const allDests = sortDestinations(state.favDests);
+    const hw = homeWorkDests(state.favDests);
+    const bigDests = [hw.home, hw.work].filter(Boolean);
+    const otherDests = allDests
+      .filter(d => !bigDests.some(b => b.id === d.id))
+      .slice(0, Math.max(0, 4 - bigDests.length));
+    const dests = [...bigDests, ...otherDests];
     homeDests = dests;
-    if (dests.length) {
+    const destBtn = (d, big) =>
+      '<button type="button" class="btn primary home-common-go' +
+      (big ? ' home-work-go' : '') + '" data-home-dest="' +
+      esc(d.id) + '">' +
+      (big
+        ? '<span class="home-work-title">' + d.icon + ' ' +
+          (d.kind === 'work' ? '返工' : '返屋企') + '</span>'
+        : d.icon + ' ' + esc(d.label)) +
+      '<span class="home-dest-sub">' + esc(d.place.name) +
+      '</span><span class="home-dest-eta" data-home-dest-eta="' +
+      esc(d.id) + '">㩒入查時間</span></button>';
+    if (bigDests.length) {
+      body += '<p class="hint home-common-sub">一㩒返屋企／返工</p>' +
+        '<div class="home-common-actions home-work-actions">' +
+        bigDests.map(d => destBtn(d, true)).join('') + '</div>';
+    }
+    if (otherDests.length) {
       body += '<p class="hint home-common-sub">一㩒查點去嘅目的地</p>' +
         '<div class="home-common-actions">' +
-        dests.map(d =>
-          '<button type="button" class="btn primary home-common-go" ' +
-          'data-home-dest="' + esc(d.id) + '">' + d.icon + ' ' +
-          esc(d.label) + '<span class="home-dest-sub">' +
-          esc(d.place.name) + '</span>' +
-          '<span class="home-dest-eta" data-home-dest-eta="' +
-          esc(d.id) + '">㩒入查時間</span></button>').join('') +
-        '</div>';
-    } else {
+        otherDests.map(d => destBtn(d, false)).join('') + '</div>';
+    }
+    if (!dests.length) {
       body += '<p class="hint">未有收藏目的地：加屋企、公司等等，' +
         '之後一㩒就自動偵測位置查點去。</p>' +
         '<div class="btn-row"><button type="button" ' +
         'class="btn small primary" data-home-add-dest>' +
         '去收藏目的地</button></div>';
     }
+    /* v3.18 item 9: on-device smart suggestions (recent searches
+       + favourite usage / time-of-day). Settings can turn this
+       off and clear the history; nothing leaves the device. */
+    if (store.get('smartSuggestOff') !== '1') {
+      const suggestions = smartSuggestions(state.recents,
+                                           state.favDests,
+                                           Date.now());
+      if (suggestions.length) {
+        const reasons = SMART_REASON_STRINGS[curLang()] ||
+          SMART_REASON_STRINGS.tc;
+        body += '<p class="hint home-common-sub">💡 你可能想去</p>' +
+          '<div class="home-smart-actions">' +
+          suggestions.map((sg, i) =>
+            '<button type="button" class="btn home-smart-go" ' +
+            'data-home-smart="' + i + '">' + sg.icon + ' ' +
+            esc(sg.label) + '<span class="home-dest-sub">' +
+            esc(reasons[sg.reason] || '') + '</span></button>')
+            .join('') + '</div>' +
+          '<p class="hint home-smart-privacy">' +
+          '🔒 只喺你部機計算，唔會上傳</p>';
+        homeSmartSuggestions = suggestions;
+      } else homeSmartSuggestions = [];
+    } else homeSmartSuggestions = [];
     if (favs.length) {
       body += '<p class="hint home-common-sub">常用路線下一班</p>' +
         favs.map((f, i) => {
@@ -15546,6 +16068,17 @@ async function renderHomeCommon() {
       const d = sortDestinations(state.favDests)
         .find(x => x.id === b.dataset.homeDest);
       if (d) goToDestination(d);
+    }));
+  box.querySelectorAll('[data-home-smart]').forEach(b =>
+    b.addEventListener('click', () => {
+      const sg = homeSmartSuggestions[Number(b.dataset.homeSmart)];
+      if (!sg) return;
+      const dest = (sg.destId && sortDestinations(state.favDests)
+        .find(x => x.id === sg.destId)) || {
+        id: 'smart-' + sg.name, label: sg.label, icon: sg.icon,
+        place: { name: sg.name, nameEn: sg.nameEn || '',
+                 lat: sg.lat, lng: sg.lng } };
+      goToDestination(dest);
     }));
   const addDestBtn = box.querySelector('[data-home-add-dest]');
   if (addDestBtn) addDestBtn.addEventListener('click', () =>
@@ -16355,7 +16888,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.17-web.1';
+    supportVer.textContent = '米等車網站版 v3.18-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
@@ -16382,10 +16915,19 @@ async function init() {
             ? ' <span class="festival-tag">下一個節日</span>' : '') +
         '</h2><p class="festival-dates">' + esc(e.dateText) + '</p>' +
         e.lines.map(l => '<p class="hint festival-line">' +
-          esc(l) + '</p>').join('') + '</div>').join('');
+          esc(l) + '</p>').join('') +
+        '<div class="btn-row"><button type="button" ' +
+        'class="btn small primary" data-fest-share="' + e.key +
+        '">🎉 分享節日倒數卡</button></div></div>').join('');
     const ov = $('#festival-overlay');
     if (ov) { ov.classList.remove('hidden'); ov.scrollTop = 0; }
   };
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-fest-share]');
+    if (!b) return;
+    e.stopPropagation();
+    shareFestivalCard(b.dataset.festShare || undefined);
+  }, true);
   const festBtn = $('#btn-festival');
   if (festBtn) festBtn.addEventListener('click', openFestival);
   const festBack = $('#btn-festival-back');
