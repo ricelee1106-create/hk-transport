@@ -5807,6 +5807,15 @@ const I18N_PHRASES_V301 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V301);
 
+/* v3.08 severe alert collapse */
+const I18N_PHRASES_V308 = [
+['生效中（資料來源：香港天文台）','生效中（资料来源：香港天文台）',' in force (source: Hong Kong Observatory)'],
+['生效中','生效中',' in force'],
+['服務可能暫停或者改道，出門前請再核對官方公布。','服务可能暂停或者改道，出门前请再核对官方公布。','Services may be suspended or diverted — check official announcements before you leave.'],
+['項嚴重提示','项严重提示',' major alerts'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V308);
+
 const STREET_NAMES = {
 '青山道':['青山道','Castle Peak Road'],
 '青山公路':['青山公路','Castle Peak Road'],
@@ -6379,7 +6388,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.07';
+const APP_VERSION = '3.08';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6507,6 +6516,20 @@ function severeWeatherItems(weather) {
     /八號|九號|十號|黑色暴雨|紅色暴雨|山泥傾瀉|海嘯|強烈季候風/.test(n) &&
     !/一號|三號/.test(n));
 }
+/* v3.08: severe alert collapse. Identity = the set of active
+   severe items; collapsed state is remembered for that exact
+   set on that day only, so a new or escalated alert (different
+   set) always re-expands for safety. */
+function severeAlertKey(wx, severe) {
+  const a = (wx || []).slice().sort().map(n => 'wx:' + n);
+  const b = (severe || []).map(d =>
+    'd:' + (d.id || '') + '|' + (d.title || '')).sort();
+  return a.concat(b).join('\n');
+}
+function severeAlertCollapsed(key, stored, today) {
+  return !!(key && stored && stored.key === key &&
+    stored.day === today);
+}
 /* v2.73 proactive home prompt: rain / congestion only, silent
    otherwise. Severe weather/incidents already have the red alert,
    so they are not repeated here. Planned TD notices excluded. */
@@ -6568,6 +6591,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.08', '嚴重提示可以收起：米影相話我知，聖誕日首頁「嚴重服務／天氣提示」紅色大卡（強烈季候風信號）佔咗半個畫面，提示完想有收起選項。而家展開嗰陣右上角有「收起 ▴」，㩒完收成一行紅色摘要（例「⚠️ 強烈季候風信號生效中」），唔阻查車；「展開 ▸」同「收起 ▴」係右邊同一個位，㩒完唔會跳。收起咗會記喺呢部機，重新開 App 都係一行；但如果有新嘅嚴重提示或者升級（例如多咗八號風球），會自動重新展開提醒你，唔會收埋唔知。展開嗰陣「🧭 搵替代搭法」照舊喺度。多謝米影相俾意見🙏',
+    '严重提示可以收起：米拍照告诉我，圣诞日首页「严重服务／天气提示」红色大卡（强烈季候风信号）占了半个画面，提示完想有收起选项。现在展开时右上角有「收起 ▴」，点完收成一行红色摘要（例「⚠️ 强烈季候风信号生效中」），不阻查车；「展开 ▸」和「收起 ▴」是右边同一个位，点完不会跳。收起了会记在这部机，重新开 App 都是一行；但如果有新的严重提示或者升级（例如多了八号风球），会自动重新展开提醒你，不会收埋不知。展开时「🧭 找替代路线」照旧在那里。谢谢米拍照给意见🙏',
+    'Major alert can be collapsed: Mai photographed Home on Christmas Day — the big red “Major service / weather alert” card (Strong Monsoon Signal) took half the screen, and he asked for a collapse option once read. Expanded, it now has “Collapse ▴” at the top right; tapping tucks it into one red summary line (e.g. “⚠️ Strong Monsoon Signal in force”) so search is unblocked, and Expand ▸ / Collapse ▴ share the same spot on the right so the control never jumps. Collapsing is remembered on this device across reloads — but a new or escalated alert (say a No. 8 signal joining) re-expands automatically, so nothing serious stays hidden. “🧭 Find an alternative journey” remains in the expanded card. Thank you for the photo 🙏'],
   ['v3.07', '搭法按時間由短至長排：米影相話全程港鐵 53 分鐘明明最快，卻排喺 57、59 分鐘後面第三位，時間應該由最短開始顯示。原因係上一版為咗唔好俾全程港鐵沉底，固定咗佢入頭三位，冇跟返時間排；而家保證顯示嘅搭法（全程港鐵、直達、接駁港鐵、小巴接駁）照樣保留，但全部按總時間由短至長入列，最快嗰個排第一。揀「最平／最少步行／最少轉車／無障礙」就按嗰個準則排；「直達優先／港鐵優先／巴士小巴優先」嗰類先排，類入面照時間短至長。即時班次更新令時間變咗會重新排，展開緊嘅教學同睇緊嘅位置會保留，唔會跳走。多謝米影相指正🙏',
     '搭法按时间由短至长排：米拍照说全程港铁 53 分钟明明最快，却排在 57、59 分钟后面第三位，时间应该由最短开始显示。原因是上一版为了不让全程港铁沉底，固定了它进头三位，没有跟回时间排；现在保证显示的搭法（全程港铁、直达、接驳港铁、小巴接驳）照样保留，但全部按总时间由短至长入列，最快那个排第一。选「最平／最少步行／最少转车／无障碍」就按那个准则排；「直达优先／港铁优先／巴士小巴优先」那类先排，类里面照时间短至长。实时班次更新令时间变了会重新排，展开中的教学和看着的位置会保留，不会跳走。谢谢米拍照指正🙏',
     'Journeys sorted shortest first: Mai’s screenshot showed the all-MTR option at 53 minutes — the fastest — sitting third behind 57 and 59 minutes, and said times should start from the shortest. The previous release had pinned all-MTR into the top three so it could not sink out of sight, without regard to its time. Guaranteed options (all-MTR, direct, feeder-to-MTR, minibus feeders) are still always shown, but now every card sits at its own total-duration position, fastest first. Cheapest / least walking / fewest changes / step-free sort by that criterion instead; Direct first / MTR first / Bus-minibus first put that category first, shortest first inside it. When live departures change a total, the list re-sorts while keeping your expanded directions and scroll position. Thank you for the screenshot 🙏'],
@@ -6763,7 +6789,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6821,6 +6847,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
+    severeAlertKey, severeAlertCollapsed,
     proactivePromptItems, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
@@ -11567,7 +11594,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.07-web.1' +
+    foot.textContent = '米等車網站版 v3.08-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -12666,15 +12693,38 @@ function renderSevereAlert() {
   if (!wx.length && !severe.length) {
     box.classList.add('hidden'); box.innerHTML = ''; return;
   }
-  const lines = [];
-  wx.forEach(n => lines.push('🌪 <b>' + esc(n) + '</b>生效中（資料來源：香港天文台）'));
-  severe.forEach(d => lines.push('⛔ <b>' + esc(d.title) + '</b>' +
-    (d.detail ? '：' + esc(d.detail) : '') +
-    '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）'));
-  box.innerHTML = '<div class="severe-alert-title">⚠️ 嚴重服務／天氣提示</div>' +
-    lines.map(l => '<div>' + l + '</div>').join('') +
-    '<div class="hint">服務可能暫停或者改道，出門前請再核對官方公布。</div>' +
-    '<button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>';
+  const key = severeAlertKey(wx, severe);
+  const today = new Date().toDateString();
+  let stored = null;
+  try { stored = JSON.parse(store.get('severeAlertCollapsed') || 'null'); }
+  catch (e) { stored = null; }
+  const collapsed = severeAlertCollapsed(key, stored, today);
+  const count = wx.length + severe.length;
+  const first = wx.length ? wx[0] + '生效中' : severe[0].title;
+  const summary = '⚠️ ' + first +
+    (count > 1 ? ' 等 ' + count + ' 項嚴重提示' : '');
+  const toggle = '<button type="button" class="severe-alert-toggle" ' +
+    'data-severe-toggle aria-expanded="' + (!collapsed) + '">' +
+    (collapsed ? '展開 ▸' : '收起 ▴') + '</button>';
+  if (collapsed) {
+    box.innerHTML = '<div class="severe-alert-line">' +
+      '<span class="severe-alert-summary">' + esc(summary) + '</span>' +
+      toggle + '</div>';
+  } else {
+    const lines = [];
+    wx.forEach(n => lines.push('🌪 <b>' + esc(n) + '</b>生效中（資料來源：香港天文台）'));
+    severe.forEach(d => lines.push('⛔ <b>' + esc(d.title) + '</b>' +
+      (d.detail ? '：' + esc(d.detail) : '') +
+      '（資料來源：' + esc(d.source) + (d.at ? ' ' + esc(d.at) : '') + '）'));
+    box.innerHTML = '<div class="severe-alert-line">' +
+      '<span class="severe-alert-title">⚠️ 嚴重服務／天氣提示</span>' +
+      toggle + '</div>' +
+      lines.map(l => '<div>' + l + '</div>').join('') +
+      '<div class="hint">服務可能暫停或者改道，出門前請再核對官方公布。</div>' +
+      '<button type="button" class="btn small alert-plan-btn" data-alert-plan>🧭 搵替代搭法</button>';
+  }
+  box.dataset.severeKey = key;
+  box.classList.toggle('collapsed', collapsed);
   box.classList.remove('hidden');
 }
 function renderProactivePrompt() {
@@ -12792,6 +12842,18 @@ function initV244() {
       d[dismissBtn.dataset.proactiveDismiss] = new Date().toDateString();
       store.set('proactiveDismissed', JSON.stringify(d));
       renderProactivePrompt(); return;
+    }
+    const severeToggle = e.target.closest('[data-severe-toggle]');
+    if (severeToggle) {
+      const box = $('#severe-alert');
+      const key = box && box.dataset.severeKey;
+      if (box && box.classList.contains('collapsed')) {
+        store.remove('severeAlertCollapsed');
+      } else if (key) {
+        store.set('severeAlertCollapsed', JSON.stringify(
+          { key, day: new Date().toDateString() }));
+      }
+      renderSevereAlert(); return;
     }
     const alertBtn = e.target.closest('[data-alert-plan]');
     if (alertBtn) {
@@ -13337,7 +13399,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.07-web.1';
+    supportVer.textContent = '米等車網站版 v3.08-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
