@@ -306,6 +306,9 @@ html[data-theme="fox"] .empty{background-image:url("data:image/svg+xml,%3Csvg%20
 .commute-body div{margin:6px 0}
 .last-bus-banner{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:10px;padding:8px 10px;margin:8px 0;font-weight:700}
 .last-bus-banner.option-last{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;font-size:.85em;max-width:100%;overflow-wrap:anywhere}
+.last-bus-banner.first-bus-banner{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.last-bus-banner.gap-banner{background:#ffedd5;color:#9a3412;border-color:#fdba74}
+.access-tag{display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;background:var(--green-soft);color:var(--green-dark);font-size:calc(12px*var(--fs,1));font-weight:700;max-width:100%;overflow-wrap:anywhere}
 .rain-banner{background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;border-radius:10px;padding:8px 10px;margin:8px 0;font-weight:700}
 .mtr-hint{color:var(--muted,#555);font-size:calc(13px*var(--fs,1));margin-top:4px}
 .traffic-chip{font-size:calc(12px*var(--fs,1));margin-left:6px}

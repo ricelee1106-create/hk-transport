@@ -2507,6 +2507,71 @@ function wheelchairInfo(routeIdx, boardStop, alightStop) {
   return { badge: false, kind: null };
 }
 const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
+
+/* v3.17 無障礙模式 (item 10): per-option accessibility score for
+   the opt-in mode. Evidence only, same honesty rules as the ♿
+   badges: low-floor bus fleet +2, MTR leg with both stations
+   confirmed step-free +3, MTR leg with a station confirmed NOT
+   step-free -4, green minibus (no reliable data) -3 so it is
+   deprioritised but never hidden or labelled inaccessible.
+   Unknown stays unknown in the label. */
+function optionAccessInfo(option) {
+  if (!option || option._walkOnly || !option.legs ||
+      !option.legs.length)
+    return { score: 0, unknownLegs: 1, hasGmb: false,
+      hasBadMtr: false, stepFree: false,
+      label: '♿ 無障礙資料不詳', shortLabel: '♿ 無障礙不詳' };
+  let score = 0, unknownLegs = 0, knownGood = 0;
+  let hasGmb = false, hasBadMtr = false;
+  for (const leg of option.legs) {
+    const mode = routeMode(leg.route);
+    if (mode === 0 || mode === 1) { score += 2; knownGood++; continue; }
+    if (mode === 2) { score -= 3; hasGmb = true; unknownLegs++; continue; }
+    const a = ACCESS_DATA && ACCESS_DATA.stations
+      ? ACCESS_DATA.stations[stopId(leg.boardStop)] : null;
+    const b = ACCESS_DATA && ACCESS_DATA.stations
+      ? ACCESS_DATA.stations[stopId(leg.alightStop)] : null;
+    if (a === true && b === true) { score += 3; knownGood++; }
+    else if (a === false || b === false) { score -= 4; hasBadMtr = true; }
+    else unknownLegs++;
+  }
+  const stepFree = knownGood > 0 && !hasBadMtr && !hasGmb;
+  let label, shortLabel;
+  if (hasBadMtr) {
+    label = '♿ 有港鐵站未確認無障礙通道，無障礙模式排後咗';
+    shortLabel = '♿ 有站未確認無障礙';
+  } else if (hasGmb) {
+    label = '♿ 綠色小巴無障礙資料不詳，無障礙模式排後咗（唔代表上唔到）';
+    shortLabel = '♿ 小巴無障礙不詳';
+  } else if (stepFree && !unknownLegs) {
+    label = '♿ 無障礙出入口／低地台巴士';
+    shortLabel = '♿ 無障礙／低地台';
+  } else if (knownGood) {
+    label = '♿ 巴士低地台／港鐵無障礙出入口；車站路面無障礙資料不詳';
+    shortLabel = '♿ 無障礙／低地台';
+  } else {
+    label = '♿ 無障礙資料不詳';
+    shortLabel = '♿ 無障礙不詳';
+  }
+  return { score, unknownLegs, hasGmb, hasBadMtr, stepFree,
+           label, shortLabel };
+}
+/* Stable re-rank for 無障礙模式： step-free first, green-minibus
+   and non-step-free MTR options sink, nothing is hidden.
+   Walk-first / absurd / not-running tiers keep their meaning. */
+function accessibleSort(options) {
+  const tier = o => [
+    (o._walkOnly && o._walkFirst) ? 0 : 1,
+    o._absurdWalk ? 1 : 0,
+    o._serviceNow === false ? 1 : 0];
+  return (options || []).map((o, i) => [o, i]).sort((x, y) => {
+    const tx = tier(x[0]), ty = tier(y[0]);
+    for (let k = 0; k < tx.length; k++)
+      if (tx[k] !== ty[k]) return tx[k] - ty[k];
+    return (optionAccessInfo(y[0]).score -
+            optionAccessInfo(x[0]).score) || (x[1] - y[1]);
+  }).map(pair => pair[0]);
+}
 /* Sort journey options. fareType needed for 'cheap'; disruption penalty
    (option.disruptionSeverity 0..2) always deprioritises severe options
    except it never hides them. Unknown-fare options go last in 'cheap'
@@ -2688,6 +2753,10 @@ function orderShownOptions(shown, opts) {
     const ta = tier(a), tb = tier(b);
     for (let i = 0; i < ta.length; i++)
       if (ta[i] !== tb[i]) return ta[i] - tb[i];
+    // v3.17 無障礙模式： step-free preference inside every tier,
+    // criterion order breaks ties. Off = unchanged order.
+    if (o.accessMode)
+      return optionAccessInfo(b).score - optionAccessInfo(a).score;
     return 0; // stable: criterion order from sortOptions stands
   });
 }
@@ -5846,6 +5915,131 @@ function optionLastServiceWarnings(option, departMs) {
   }
   return out;
 }
+/* v3.17 首班車提示 (item 1), mirror of the v3.11 last-service
+   logic: earliest estimated boarding at boardPos on the service
+   day containing dayMs, from frequency windows + festival
+   windows shifted by terminus->boarding ride time. Fallback
+   routes (no frequency data) -> null, never guess. Evening-only
+   windows (start >= 20:00) are not a "first service" worth an
+   early-morning label. */
+function firstDeparture(routeIdx, boardPos, dayMs, alightPos) {
+  const { wins, fallback } = freqWindows(routeIdx);
+  if (fallback) return null;
+  const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
+  const base = new Date(dayMs);
+  base.setHours(0, 0, 0, 0);
+  const dayWins = wins.filter(w => windowApplies(w, base))
+    .concat(festivalWindows(routeIdx, boardPos, alightPos, base));
+  let best = null;
+  for (const w of dayWins) {
+    if (w[1] >= 1200) continue;
+    const start = base.getTime() + w[1] * 60000 + offsetMs;
+    if (!best || start < best.firstMs)
+      best = { firstMs: start, exact: w[1] === w[2],
+               festival: w[6] || null,
+               headwayLow: w[3] / 10, headwayHigh: w[4] / 10 };
+  }
+  return best;
+}
+/* State at readyMs: 'before-first' (尚未開車，首班約 HH:MM),
+   'first' (this boarding is the first service), or 'running'.
+   Festival overnight service from yesterday counts as running:
+   a departure before today's first means trains are still
+   running overnight, never a false 尚未開車. */
+function firstServiceInfo(routeIdx, boardPos, alightPos, readyMs) {
+  const fd = firstDeparture(routeIdx, boardPos, readyMs, alightPos);
+  if (!fd) return null;
+  if (readyMs <= fd.firstMs + 30000) {
+    const nd = nextDeparture(routeIdx, boardPos, readyMs, 720,
+      alightPos);
+    if (nd && nd.boardMs < fd.firstMs - 60000)
+      return { state: 'running', firstMs: fd.firstMs,
+               boardMs: nd.boardMs, festival: nd.festival || null };
+    return { state: readyMs >= fd.firstMs - 90000
+               ? 'first' : 'before-first',
+             firstMs: fd.firstMs,
+             waitMin: Math.max(0, (fd.firstMs - readyMs) / 60000),
+             exact: fd.exact, festival: fd.festival };
+  }
+  return { state: 'running', firstMs: fd.firstMs, exact: fd.exact };
+}
+/* Sequential per-leg first-service notes for one option, like
+   optionLastServiceWarnings. Only near-term first services are
+   noted (within 4 hours) so daytime/evening cards stay quiet. */
+function optionFirstServiceWarnings(option, departMs) {
+  if (!option || !option.legs || !option.legs.length) return [];
+  const out = [];
+  let t = departMs + walkMinutes(option.walk1) * 60000;
+  for (let i = 0; i < option.legs.length; i++) {
+    const leg = option.legs[i];
+    const ready = leg.boardMs != null
+      ? Math.min(t, leg.boardMs) : t;
+    let info = null;
+    try {
+      info = firstServiceInfo(leg.route, leg.boardPos,
+        leg.alightPos, ready);
+    } catch (e) { info = null; }
+    if (info && info.state !== 'running' && info.waitMin <= 240)
+      out.push({ legIndex: i, state: info.state,
+                 firstMs: info.firstMs, waitMin: info.waitMin,
+                 exact: info.exact });
+    const board = leg.boardMs != null ? leg.boardMs
+      : t + (leg.waitMin || 5) * 60000;
+    t = (leg.alightMs != null ? leg.alightMs
+      : board + (leg.rideMin || 0) * 60000);
+    if (i < option.legs.length - 1)
+      t += transferMinutesAt(option, i) * 60000;
+  }
+  return out;
+}
+/* v3.17 班次異常提示 (item 5): NO fabricated history. Only the
+   gap this device just observed in live ETAs, compared with the
+   published frequency headway. Warn when the next live departure
+   is at least 10 minutes away AND more than 1.5x the published
+   headway (upper end of the band), and clearly later than the
+   scheduled grid says, so a sparse period or a service break is
+   never dressed up as an anomaly. Timetable-marked times
+   （未開出） are not live observations and are ignored.
+   extraMin = observed wait minus published headway. */
+function serviceGapInfo(etas, headwayMin, opts) {
+  const o = opts || {};
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  if (!etas || !etas.length || !(headwayMin > 0)) return null;
+  const waits = etas
+    .filter(e => e && !/未開出/.test(e.rmk || ''))
+    .map(e => e.at != null ? (e.at - nowMs) / 60000 : e.mins)
+    .filter(v => v != null && isFinite(v) && v >= -1)
+    .sort((a, b) => a - b);
+  if (!waits.length) return null;
+  const waitMin = Math.max(0, waits[0]);
+  if (waitMin < 10 || waitMin <= 1.5 * headwayMin) return null;
+  if (o.scheduledWaitMin != null &&
+      waitMin < o.scheduledWaitMin + 10) return null;
+  return { waitMin: Math.round(waitMin), headwayMin,
+           gapMin: Math.round(waitMin),
+           extraMin: Math.max(1, Math.round(waitMin - headwayMin)) };
+}
+/* Card-level gap check for an option's first leg from its live
+   ETAs. Before the first service a long wait is expected, not
+   sparse; fallback routes (no published headway) never warn. */
+function optionServiceGap(option, etas, nowMs) {
+  if (!option || option._walkOnly || !option.legs ||
+      !option.legs.length || !etas || !etas.length) return null;
+  const leg = option.legs[0];
+  const walkMin = walkMinutes(option.walk1);
+  const readyMs = nowMs + walkMin * 60000;
+  const fs = firstServiceInfo(leg.route, leg.boardPos,
+    leg.alightPos, readyMs);
+  if (fs && fs.state === 'before-first') return null;
+  const nd = nextDeparture(leg.route, leg.boardPos, readyMs, 240,
+    leg.alightPos);
+  if (!nd || nd.fallback) return null;
+  const catchable = etas.filter(e => e && e.mins != null &&
+    e.mins >= walkMin - 1);
+  if (!catchable.length) return null;
+  return serviceGapInfo(catchable, nd.headwayHigh,
+    { nowMs, scheduledWaitMin: walkMin + nd.waitMin });
+}
 /* 6. 落雨: HKO rain warning active or measurable rain past hour. */
 function rainActive(weather) {
   if (!weather) return false;
@@ -6341,6 +6535,16 @@ const I18N = {
     'Misses the last connecting service (estimate)'],
   thisIsLast: ['呢班係尾班車，唔好錯過', '这班是末班车，不要错过',
     'This is the last service — do not miss it'],
+  firstServiceEst: ['首班車（按班次頻率估計）', '首班车（按班次频率估计）',
+    'First service (estimated from frequency)'],
+  notStartedYet: ['尚未開車', '尚未开车', 'Service not started yet'],
+  firstServiceAbout: ['首班約', '首班约', 'First service about'],
+  thisIsFirst: ['呢班係首班車', '这班是首班车',
+    'This is the first service'],
+  serviceGap: ['班次疏咗，預多', '班次疏了，预多',
+    'Service is sparse — allow about '],
+  serviceGapMins: ['分鐘（按即時班次）', '分钟（按实时班次）',
+    ' min extra (from live times)'],
   appName: ['米等車', '米等车', 'Mai Dang Che']
 };
 function t(key, lang) {
@@ -7391,6 +7595,23 @@ const I18N_PHRASES_V316 = [
 ['暫時冇即時班次','暂时没有实时班次','No live times right now'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V316);
+/* v3.17 first service + sparse service + accessible mode */
+const I18N_PHRASES_V317 = [
+['♿ 無障礙模式','♿ 无障碍模式','♿ Accessible mode'],
+['無障礙模式（輪椅／嬰兒車）','无障碍模式（轮椅／婴儿车）','Accessible mode (wheelchair / stroller)'],
+['開咗之後，搭法會優先排無障礙出入口嘅港鐵站同低地台巴士；綠色小巴冇可靠無障礙資料、未確認無障礙通道嘅港鐵站會排後啲，但唔會收埋，卡面會標明。冇標或者資料不詳唔等於上唔到，實際車輛、輪椅位同路面情況以現場為準。選擇會記喺呢部機。','开了之后，路线会优先排无障碍出入口的港铁站和低地台巴士；绿色小巴没有可靠无障碍资料、未确认无障碍通道的港铁站会排后些，但不会收起，卡面会标明。没有标或资料不详不等于上不到，实际车辆、轮椅位和路面情况以现场为准。选择会记在这部机。','When on, journeys prefer MTR stations with step-free entrances and low-floor buses. Green minibuses (no reliable accessibility data) and MTR stations not confirmed step-free rank lower but are never hidden, and cards label them. No label or “unknown” does not mean boarding is impossible — the actual vehicle, wheelchair space and street conditions on the day prevail. Your choice is remembered on this device.'],
+['♿ 無障礙模式開咗：優先無障礙出入口／低地台巴士，小巴同未確認無障礙嘅站排後啲（唔會收埋）；資料不詳唔等於上唔到。','♿ 无障碍模式开了：优先无障碍出入口／低地台巴士，小巴和未确认无障碍的站排后些（不会收起）；资料不详不等于上不到。','♿ Accessible mode on: step-free entrances and low-floor buses first; minibuses and stations not confirmed step-free rank lower (never hidden). Unknown does not mean impossible.'],
+['♿ 無障礙資料不詳','♿ 无障碍资料不详','♿ Accessibility unknown'],
+['♿ 無障礙不詳','♿ 无障碍不详','♿ Access unknown'],
+['♿ 有港鐵站未確認無障礙通道，無障礙模式排後咗','♿ 有港铁站未确认无障碍通道，无障碍模式排后了','♿ An MTR station is not confirmed step-free — ranked lower in Accessible mode'],
+['♿ 有站未確認無障礙','♿ 有站未确认无障碍','♿ Station not confirmed step-free'],
+['♿ 綠色小巴無障礙資料不詳，無障礙模式排後咗（唔代表上唔到）','♿ 绿色小巴无障碍资料不详，无障碍模式排后了（不代表上不到）','♿ Green minibus accessibility unknown — ranked lower in Accessible mode (not impossible)'],
+['♿ 小巴無障礙不詳','♿ 小巴无障碍不详','♿ Minibus access unknown'],
+['♿ 無障礙出入口／低地台巴士','♿ 无障碍出入口／低地台巴士','♿ Step-free entrances / low-floor bus'],
+['♿ 巴士低地台／港鐵無障礙出入口；車站路面無障礙資料不詳','♿ 巴士低地台／港铁无障碍出入口；车站路面无障碍资料不详','♿ Low-floor bus / step-free MTR entrances; street-level access unknown'],
+['♿ 無障礙／低地台','♿ 无障碍／低地台','♿ Step-free / low-floor'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V317);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8129,7 +8350,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.16';
+const APP_VERSION = '3.17';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8332,6 +8553,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.17', '首班車提示＋班次疏咗提示＋無障礙模式：米揀咗三樣優化。第一，清晨查搭法，每程會標明首班車：未開車會老實寫「尚未開車 · 首班約幾點（按班次頻率估計）」，搭正首班會寫「呢班係首班車」；平安夜同除夕港鐵通宵行駛中唔會誤報未開車，冇班次資料嘅路線唔會亂估。第二，班次異常提示：即時班次同公布班次頻率比較，下一班等候明顯耐過平時班距（超過一點五倍班距兼至少十分鐘），卡面會寫「⚠️ 班次疏咗，預多X分鐘」；只用你部機啱啱攞到嘅即時班次計，唔會作歷史數據，未開車或者班次本身疏嘅時段唔會亂報。第三，設定加咗「♿ 無障礙模式」（輪椅／嬰兒車）：開咗搭法優先排無障礙出入口嘅港鐵站同低地台巴士，綠色小巴無障礙資料不詳、未確認無障礙通道嘅站會排後啲但唔會收埋，卡面同教學會標明 ♿ 或者資料不詳；資料不詳唔等於上唔到，實際以現場為準。唔開就同以前一樣，選擇會記喺呢部機。',
+    '首班车提示＋班次疏了提示＋无障碍模式：米选了三样优化。第一，清晨查路线，每程会标明首班车：未开车会老实写「尚未开车 · 首班约几点（按班次频率估计）」，搭正首班会写「这班是首班车」；平安夜和除夕港铁通宵行驶中不会误报未开车，没有班次资料的路线不会乱估。第二，班次异常提示：实时班次和公布班次频率比较，下一班等候明显耐过平时间距（超过一点五倍班距兼至少十分钟），卡面会写「⚠️ 班次疏了，预多X分钟」；只用你部机刚刚取到的实时班次计，不会作历史数据，未开车或者班次本身疏的时段不会乱报。第三，设置加了「♿ 无障碍模式」（轮椅／婴儿车）：开了路线优先排无障碍出入口的港铁站和低地台巴士，绿色小巴无障碍资料不详、未确认无障碍通道的站会排后些但不会收起，卡面和教学会标明 ♿ 或者资料不详；资料不详不等于上不到，实际以现场为准。不开就和以前一样，选择会记在这部机。',
+    'First-service notes, sparse-service warning and Accessible mode — three of Mai’s picks. First, early-morning journeys now label the first service on every leg: before service starts the card and teaching steps honestly say “Service not started yet · First service about HH:MM (estimated from frequency)”, and boarding the first departure is labelled “This is the first service”. Christmas Eve and New Year’s Eve overnight MTR services are respected and never reported as not started, and routes without frequency data are never guessed. Second, a sparse-service warning compares live times with the published frequency: when the next live departure is clearly later than the usual headway (over 1.5× the headway and at least 10 minutes), the card says “⚠️ Service is sparse — allow about X min extra”. It uses only the live gap your device just observed — no fabricated history — and stays quiet before the first service or in genuinely sparse periods. Third, Settings gains “♿ Accessible mode” (wheelchair / stroller): journeys then prefer MTR stations with step-free entrances and low-floor buses, while green minibuses (accessibility unknown) and stations not confirmed step-free rank lower but are never hidden, with ♿ / unknown labels on cards and in the teaching steps. Unknown does not mean boarding is impossible; conditions on the day prevail. Off means exactly as before, and your choice is remembered on this device.'],
   ['v3.16', '離線模式加強＋收藏分組：米揀咗嘅優化最後一批。第一，冇網絡都照查到車：網站版會預先快取成個介面同路線／車站／車費／班次／無障礙資料，App 版資料本身喺裝置入面；離線嗰陣頁頂會出橫額，寫明資料日期同快取時間，路線、車站同行程搜尋照用裝置資料。攞唔到即時班次會老實標明「📴 離線 · 暫無即時班次」同上次成功攞到即時資料嘅時間，唔會扮即時、唔會扮冇車；顯示嘅時間係班次估計。連返網會自動回復即時。第二，收藏可以分組：內置「返工／放假／屋企人」三組，仲可以自己加組、改名、刪除組（刪組唔會刪收藏，入面嘅會變返未分組）；收藏路線同收藏目的地都可以揀組，收藏頁上面㩒組篩選，每項可以用 ↑↓ 調次序。舊收藏自動變「未分組」，一樣都唔會唔見；首頁目的地快掣照舊用得最多排前。分組只存喺你部裝置。',
     '离线模式加强＋收藏分组：米选的优化最后一批。第一，没有网络都照样查到车：网站版会预先快取整个介面和路线／车站／车费／班次／无障碍资料，App 版资料本身在装置里面；离线时页顶会出横额，写明资料日期和快取时间，路线、车站和行程搜索照用装置资料。取不到实时班次会老实标明「📴 离线 · 暂无实时班次」和上次成功取到实时资料的时间，不会扮实时、不会扮没有车；显示的时间是班次估计。连返网会自动回复实时。第二，收藏可以分组：内置「返工／放假／屋企人」三组，还可以自己加组、改名、删除组（删组不会删收藏，里面的会变返未分组）；收藏路线和收藏目的地都可以选组，收藏页上面点组筛选，每项可以用 ↑↓ 调次序。旧收藏自动变「未分组」，一样都不会不见；首页目的地快按钮照旧用得最多排前。分组只存在你部装置。',
     'Stronger offline mode + favourite groups: the final batch of Mai’s chosen optimisations. First, no network still finds your bus: the website pre-caches the whole interface plus route, stop, fare, frequency and accessibility data, and the app carries its data on-device. Offline, a banner at the top names the data date and when it was cached, and route, stop and journey search keep working from on-device data. When live times cannot be fetched they are honestly labelled “📴 Offline · no live times” with the time live data last succeeded — never dressed up as live, never as no service; times shown are timetable estimates. Reconnecting restores live times automatically. Second, favourites can be grouped: built-in Work / Days off / Family groups, plus your own groups you can create, rename and delete (deleting a group never deletes favourites — they become Ungrouped). Favourite routes and destinations can each be assigned a group, the Favourites tab filters by group, and ↑↓ reorders within a group. Existing favourites migrate to Ungrouped, none lost; home destination quick buttons still show most-used first. Groups stay on your device only.'],
@@ -8554,7 +8778,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -8610,6 +8834,9 @@ if (typeof module !== 'undefined' && module.exports) {
     parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
     lastBusWarning, lastServiceInfo, optionLastServiceWarnings,
+    firstDeparture, firstServiceInfo, optionFirstServiceWarnings,
+    serviceGapInfo, optionServiceGap,
+    optionAccessInfo, accessibleSort,
     rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, etaTargetMs, etaMinsLeft,
     etaCountdownText, mtrStationHint, I18N, LANGS, t,
@@ -11066,7 +11293,11 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
     '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) +
-    optionLastServiceHtml(o, timed) +
+    optionLastServiceHtml(o, timed) + optionFirstServiceHtml(o, timed) +
+    optionServiceGapHtml(o, timed) +
+    (accessModeOn()
+      ? '<span class="access-tag">' +
+        esc(optionAccessInfo(o).shortLabel) + '</span>' : '') +
     '<span>' + transferCountText(o) +
     (o._absurdWalk ? ' · ⚠️ 步行仲多過直接行過去' : '') +
     ' · 步行約 ' + Math.round(o.walk1 + o.transferWalk + o.walk2) + ' 米' +
@@ -11082,10 +11313,16 @@ function inlineJourneyCardHtml(o, from, to, idx) {
     'data-inline-card="' + idx + '">' +
     journeySummaryHtml(o, null) +
     '<div class="j-detail hidden">' +
+    (accessModeOn()
+      ? '<div class="access-line">' +
+        esc(optionAccessInfo(o).label) + '</div>' : '') +
     journeyStepsHtml(o, from, to, null) +
     '<div class="j-ref"><div class="j-ref-label">' +
     'ℹ️ 參考資料（唔係步驟）</div>' + fareLineHtml(o) +
-    disruptionHtml(o) + '</div>' +
+    disruptionHtml(o) +
+    (accessModeOn()
+      ? '<p class="hint wc-legend">' + esc(WHEELCHAIR_LEGEND) +
+        '</p>' : '') + '</div>' +
     '<div class="action-row"><button class="btn small" data-inline-share="' +
     idx + '">' + T('share') + '</button>' +
     '<button class="btn small" data-inline-locshare="' + idx +
@@ -11245,11 +11482,14 @@ function renderInlineJourneyBox() {
   const { pool, to } = cached;
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
-  const sorted = demoteNoServiceNow(applyModePref(raining
+  const accessMode = accessModeOn();
+  let sorted = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(pool, state.sortMode, state.fareType))
     : sortOptions(pool, state.sortMode, state.fareType), state.jModePref));
+  if (accessMode) sorted = accessibleSort(sorted);
   const orderOpts = { sortMode: state.sortMode,
-    fareType: state.fareType, pref: state.jModePref, raining };
+    fareType: state.fareType, pref: state.jModePref, raining,
+    accessMode };
   const prevSelOpt = cached.options && cached.options[cached.sel];
   let options, hiddenNoLive = 0;
   if (cached.liveChecked) {
@@ -11464,7 +11704,7 @@ function legFreqChipHtml(leg) {
   return '<span class="freq-chip">' + freqText(nd) +
     (nd.fallback ? '（估計）' : '') + '</span>';
 }
-function legBodyHtml(leg, isFirst, timed, fareObj) {
+function legBodyHtml(leg, isFirst, timed, fareObj, readyMs) {
   const r = leg.route;
   const clock = timed
     ? '<br><span class="leg-clock">約 ' + clockText(leg.boardMs) + ' 上車 → 約 ' +
@@ -11509,6 +11749,8 @@ function legBodyHtml(leg, isFirst, timed, fareObj) {
       : ' <span class="fare-unknown">車費資料暫缺</span>') +
     clock + etaRow + lastBusHtml(r, leg.boardPos, leg.alightPos,
       leg.boardMs != null ? leg.boardMs : Date.now()) +
+    firstBusHtml(r, leg.boardPos, leg.alightPos,
+      leg.boardMs != null ? leg.boardMs : readyMs) +
     mtrHintHtml(leg, state.jToPlace ||
       (state.inlineJourney && state.inlineJourney.to) || null);
 }
@@ -11540,6 +11782,8 @@ function journeyStepsHtml(o, from, to, timed) {
     walkNavHtml(from, stopCoord(o.legs[0].boardStop), o.walk1,
       { from: '起點：' + (from.name || '你嘅位置'),
         to: '上車站：' + stopName(o.legs[0].boardStop) }) });
+  let readyT = (timed && o.departMs ? o.departMs : Date.now()) +
+    walkMinutes(o.walk1) * 60000;
   o.legs.forEach((leg, li) => {
     if (li > 0) {
       // v3.14: MTR interchange shows realistic walk minutes
@@ -11568,7 +11812,13 @@ function journeyStepsHtml(o, from, to, timed) {
     steps.push({
       label: ['🚌', '🚌', '🚐', '🚇'][routeMode(leg.route)] + ' 乘車',
       body: legBodyHtml(leg, li === 0, timed,
-        o._fare && o._fare.legs[li]) });
+        o._fare && o._fare.legs[li], readyT) });
+    const boardT = leg.boardMs != null ? leg.boardMs
+      : readyT + (leg.waitMin || 5) * 60000;
+    readyT = (leg.alightMs != null ? leg.alightMs
+      : boardT + (leg.rideMin || 0) * 60000) +
+      (li < o.legs.length - 1
+        ? transferMinutesAt(o, li) * 60000 : 0);
   });
   steps.push({ label: '🏁 到達', body:
     nw('落車步行約 ' + Math.round(o.walk2) + ' 米') + '到 ' +
@@ -11859,11 +12109,14 @@ function renderJourneyResults() {
   });
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
-  const ranked = demoteNoServiceNow(applyModePref(raining
+  const accessMode = accessModeOn();
+  let ranked = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(options, state.sortMode, state.fareType))
     : sortOptions(options, state.sortMode, state.fareType), state.jModePref));
+  if (accessMode) ranked = accessibleSort(ranked);
   const orderOpts = { sortMode: state.sortMode,
-    fareType: state.fareType, pref: state.jModePref, raining };
+    fareType: state.fareType, pref: state.jModePref, raining,
+    accessMode };
   /* v3.07: live re-sort must not yank the reader — remember which
      cards are expanded, which is selected and where the page is
      scrolled, then restore after the re-render. Only when this
@@ -11914,6 +12167,8 @@ function renderJourneyResults() {
       ? '；車費資料暫缺嘅搭法會排最後，唔會當 $0' : '') +
     (state.sortMode === 'access'
       ? '；♿ 巴士＝低地台可上輪椅，港鐵＝站有無障礙出入口，車站路面資料不詳' : '') +
+    (accessMode
+      ? '。♿ 無障礙模式開咗：優先無障礙出入口／低地台巴士，小巴同未確認無障礙嘅站排後啲（唔會收埋）；資料不詳唔等於上唔到' : '') +
     (sorted.length === 1 && sorted[0]._walkOnly
       ? '。目的地好近，步行就到，唔使搭車'
       : !timed && liveReady
@@ -11929,8 +12184,10 @@ function renderJourneyResults() {
     '<div class="result-card static" data-j-card="' + idx + '">' +
     journeySummaryHtml(o, timed) +
     '<div class="j-detail hidden">' +
-    (state.sortMode === 'access'
-      ? '<div class="access-line">' + esc(stepFreeInfo(o).label) + '</div>'
+    (accessMode || state.sortMode === 'access'
+      ? '<div class="access-line">' + esc(accessMode
+          ? optionAccessInfo(o).label : stepFreeInfo(o).label) +
+        '</div>'
       : '') +
     journeyStepsHtml(o, from, to, timed) +
     '<div class="j-ref"><div class="j-ref-label">' +
@@ -13791,7 +14048,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.16-web.1' +
+    foot.textContent = '米等車網站版 v3.17-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -14254,6 +14511,55 @@ function optionLastServiceHtml(o, timed) {
         esc(routeCode(leg.route)) + ' ' + label + ' · ' +
         clockText(w.lastMs) + '</span>';
     }).join('');
+  } catch (e) { return ''; }
+}
+/* v3.17 無障礙模式 toggle (Settings, persisted on device). */
+function accessModeOn() { return store.get('accessMode') === '1'; }
+/* v3.17 首班車 banner for one leg (teaching steps). */
+function firstBusHtml(routeIdx, boardPos, alightPos, readyMs) {
+  try {
+    const ready = readyMs == null ? Date.now() : readyMs;
+    const info = firstServiceInfo(routeIdx, boardPos,
+      alightPos == null ? null : alightPos, ready);
+    if (!info || info.state === 'running') return '';
+    if (info.state === 'first')
+      return '<div class="last-bus-banner first-bus-banner">🌅 ' +
+        T('thisIsFirst') + ' · ' + clockText(info.firstMs) +
+        (info.exact ? '' : '（' + T('firstServiceEst') + '）') +
+        '</div>';
+    if (info.waitMin > 240) return '';
+    return '<div class="last-bus-banner first-bus-banner">🌅 ' +
+      T('notStartedYet') + ' · ' + T('firstServiceAbout') + ' ' +
+      clockText(info.firstMs) +
+      (info.exact ? '' : '（' + T('firstServiceEst') + '）') +
+      '</div>';
+  } catch (e) { return ''; }
+}
+/* Option-level first-service notes on the summary card. */
+function optionFirstServiceHtml(o, timed) {
+  try {
+    const departMs = timed && o.departMs ? o.departMs : Date.now();
+    const warns = optionFirstServiceWarnings(o, departMs);
+    if (!warns.length) return '';
+    return warns.map(w => {
+      const leg = o.legs[w.legIndex];
+      const label = w.state === 'first' ? T('thisIsFirst')
+        : T('notStartedYet') + ' · ' + T('firstServiceAbout');
+      return '<span class="last-bus-banner option-last first-bus-banner">🌅 ' +
+        esc(routeCode(leg.route)) + ' ' + label + ' ' +
+        clockText(w.firstMs) + '</span>';
+    }).join('');
+  } catch (e) { return ''; }
+}
+/* v3.17 班次疏咗 card label: live-vs-schedule only, device-
+   observed gap, never fabricated history. */
+function optionServiceGapHtml(o, timed) {
+  try {
+    if (timed || !o._firstEtas) return '';
+    const gap = optionServiceGap(o, o._firstEtas, Date.now());
+    if (!gap) return '';
+    return '<span class="last-bus-banner option-last gap-banner">⚠️ ' +
+      T('serviceGap') + gap.extraMin + T('serviceGapMins') + '</span>';
   } catch (e) { return ''; }
 }
 /* 9. MTR exit/facility hint for a leg's alighting station */
@@ -15047,6 +15353,15 @@ function initV217() {
     rainToggle.checked = store.get('rainBoost') !== '0';
     rainToggle.addEventListener('change', () => {
       store.set('rainBoost', rainToggle.checked ? '1' : '0');
+      if (state.jOptions) renderJourneyResults();
+      renderInlineJourneyBox();
+    });
+  }
+  const accessToggle = $('#access-mode-toggle');
+  if (accessToggle) {
+    accessToggle.checked = accessModeOn();
+    accessToggle.addEventListener('change', () => {
+      store.set('accessMode', accessToggle.checked ? '1' : '0');
       if (state.jOptions) renderJourneyResults();
       renderInlineJourneyBox();
     });
@@ -16040,7 +16355,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.16-web.1';
+    supportVer.textContent = '米等車網站版 v3.17-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
