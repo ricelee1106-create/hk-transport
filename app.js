@@ -950,6 +950,24 @@ function isChristmasPeriod(ms) {
   const d = new Date(ms == null ? Date.now() : ms);
   return d.getMonth() === 11 && d.getDate() >= 24 && d.getDate() <= 26;
 }
+/* --- v3.13 New Year atmosphere (米揀 2+3,唔要出門倒數) ---
+   Dec 31 - Jan 1 local time every year, like Christmas Dec 24-26:
+   greeting in the one-line notice, gentle confetti behind the
+   opaque cards, 🎆 beside the title (never over the logo), and
+   the NYE overnight MTR arrangement in the notice summary.
+   Auto-off Jan 2; the optional 新年快樂 scene theme is never
+   forced. Festival service data itself is the verified v2.1
+   table above (expires after Jan 3), unchanged here. */
+const NY_GREETING = '🎆 新年快樂，夜歸平安';
+function isNewYearPeriod(ms) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  return (d.getMonth() === 11 && d.getDate() === 31) ||
+    (d.getMonth() === 0 && d.getDate() === 1);
+}
+function newYearGreeting(ms) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  return d.getMonth() === 11 ? '🎆 除夕快樂，夜歸平安' : NY_GREETING;
+}
 /* Next estimated boarding at boardPos at/after readyMs, from terminus
    departure windows shifted by the ride time terminus -> boarding stop.
    Departures are modelled on the window grid (start + k*headway), which
@@ -5451,25 +5469,104 @@ function rainBoostSort(options) {
      (optionWalkM(b) - (optionHasMtr(b) ? 300 : 0))) ||
     (a.total - b.total));
 }
-/* 4. 分享行程 text summary. */
-function shareJourneyText(from, to, option, fareTotal) {
-  const lines = ['🚌 米等車搭法：' + from.name + ' → ' + to.name,
-    '全程約 ' + Math.round(option.total) + ' 分鐘' +
-    (fareTotal != null ? ' · 車費約 $' + fareTotal : '') +
-    ' · 步行約 ' + Math.round(optionWalkM(option)) + ' 米'];
-  if (option._walkOnly)
-    lines.push('🚶 步行直達，約 ' + Math.round(option._walkDist) +
-      ' 米，唔使搭車');
-  option.legs.forEach((leg, i) => {
-    lines.push((i ? '轉車：' : '') + routeCode(leg.route) + ' 往' +
-      routeDest(leg.route) + '，' + stopName(leg.boardStop) + '上車 → ' +
-      stopName(leg.alightStop) + '落車（' +
-      (leg.alightPos - leg.boardPos) + ' 個站，約 ' +
-      Math.round(leg.rideMin) + ' 分鐘）');
-  });
-  lines.push('即時班次同其他搭法：' +
-    'https://ricelee1106-create.github.io/hk-transport/');
-  lines.push('♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP');
+/* 4. 分享行程 text summary. v3.13 一鍵分享俾家人: the chosen
+   option as a family-ready message — origin→destination, legs,
+   departure/arrival labelled estimate, live next departure at
+   share time labelled with the clock time it was checked (or an
+   honest no-live note), fare, and the site link exactly once.
+   Trilingual via opts.lang; place/stop names go through the
+   official-name translator. Link lives in the text (caption)
+   once — native image share and clipboard have no url field,
+   and text-only share passes url:'' so it never doubles. */
+const SHARE_SITE_URL = 'https://ricelee1106-create.github.io/hk-transport/';
+const SHARE_STRINGS = {
+  tc: { head: '🚌 米等車搭法：', total: '全程約 ', mins: ' 分鐘',
+    fare: '車費約 $', walk: '步行約 ', metres: ' 米',
+    depart: '出發約 ', arrive: '到達約 ', estimate: '（估計）',
+    walkOnly: '🚶 步行直達，約 ', walkOnly2: ' 米，唔使搭車',
+    change: '轉車：', towards: ' 往', board: '上車 → ',
+    alight: '落車（', stops: ' 個站，約 ', rideEnd: ' 分鐘）',
+    liveAt: '🕐 即時班次（', liveChecked: ' 查）：下一班 ',
+    liveIn: ' 分鐘（約 ', liveDeparts: ' 開出）· ',
+    liveNow: '即將到站（約 ', noLive: '⚠️ 暫無即時班次，上面時間係估計',
+    more: '即時班次同其他搭法：',
+    identity: '♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP' },
+  sc: { head: '🚌 米等车路线：', total: '全程约 ', mins: ' 分钟',
+    fare: '车费约 $', walk: '步行约 ', metres: ' 米',
+    depart: '出发约 ', arrive: '到达约 ', estimate: '（估计）',
+    walkOnly: '🚶 步行直达，约 ', walkOnly2: ' 米，不用乘车',
+    change: '转车：', towards: ' 往', board: '上车 → ',
+    alight: '下车（', stops: ' 个站，约 ', rideEnd: ' 分钟）',
+    liveAt: '🕐 实时班次（', liveChecked: ' 查）：下一班 ',
+    liveIn: ' 分钟（约 ', liveDeparts: ' 开出）· ',
+    liveNow: '即将到站（约 ', noLive: '⚠️ 暂无实时班次，上面时间是估计',
+    more: '实时班次和其他路线：',
+    identity: '♥ 由一个普通香港人自己研发，方便大众的交通 APP' },
+  en: { head: '🚌 Mai Dang Che journey: ', total: 'About ',
+    mins: ' min in total', fare: 'Fare about $', walk: 'walk about ',
+    metres: ' m', depart: 'Leave about ', arrive: 'arrive about ',
+    estimate: ' (estimate)',
+    walkOnly: '🚶 Walk direct, about ', walkOnly2: ' m, no vehicle needed',
+    change: 'Change: ', towards: ' towards ', board: ' board → ',
+    alight: ' alight (', stops: ' stops, about ', rideEnd: ' min)',
+    liveAt: '🕐 Live departures (checked ', liveChecked: '): next in ',
+    liveIn: ' min (departs about ', liveDeparts: ') · ',
+    liveNow: 'arriving now (about ', noLive:
+      '⚠️ No live departures right now; times above are estimates',
+    more: 'Live times and other journeys: ',
+    identity: '♥ A transport app made by an ordinary Hong Kong person, for everyone' }
+};
+function shareName(name, lang) {
+  if (!name) return '';
+  return lang === 'tc' ? name : translateUiText(name, lang);
+}
+function shareJourneyText(from, to, option, fareTotal, opts) {
+  const o = opts || {};
+  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
+  const L = SHARE_STRINGS[lang];
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  const fromName = lang === 'en' && from.nameEn ? from.nameEn
+    : shareName(from.name, lang);
+  const toName = lang === 'en' && to.nameEn ? to.nameEn
+    : shareName(to.name, lang);
+  const lines = [L.head + fromName + ' → ' + toName,
+    L.total + Math.round(option.total) + L.mins +
+    (fareTotal != null ? ' · ' + L.fare + fareTotal : '') +
+    ' · ' + L.walk + Math.round(optionWalkM(option)) + L.metres];
+  const depMs = option.departMs != null ? option.departMs : nowMs;
+  const arrMs = option.arrivalMs != null ? option.arrivalMs
+    : depMs + option.total * 60000;
+  lines.push(L.depart + clockText(depMs) + ' · ' + L.arrive +
+    clockText(arrMs) + L.estimate);
+  if (option._walkOnly) {
+    lines.push(L.walkOnly + Math.round(option._walkDist) + L.walkOnly2);
+  } else {
+    const eta = (option._firstEtas || []).find(e => e && e.mins != null);
+    if (eta && option.legs.length) {
+      const etaMs = eta.at != null ? eta.at : nowMs + eta.mins * 60000;
+      const wait = Math.max(0, Math.round((etaMs - nowMs) / 60000));
+      lines.push(wait <= 0
+        ? L.liveAt + clockText(nowMs) + L.liveChecked + L.liveNow +
+          clockText(etaMs) + L.liveDeparts +
+          routeCode(option.legs[0].route)
+        : L.liveAt + clockText(nowMs) + L.liveChecked + wait +
+          L.liveIn + clockText(etaMs) + L.liveDeparts +
+          routeCode(option.legs[0].route));
+    } else if (option._liveFirst === false) {
+      lines.push(L.noLive);
+    }
+    option.legs.forEach((leg, i) => {
+      lines.push((i ? L.change : '') + routeCode(leg.route) +
+        L.towards + shareName(routeDest(leg.route), lang) +
+        (lang === 'en' ? ', ' : '，') +
+        shareName(stopName(leg.boardStop), lang) + L.board +
+        shareName(stopName(leg.alightStop), lang) + L.alight +
+        (leg.alightPos - leg.boardPos) + L.stops +
+        Math.round(leg.rideMin) + L.rideEnd);
+    });
+  }
+  lines.push(L.more + SHARE_SITE_URL);
+  lines.push(L.identity);
   return lines.join('\n');
 }
 /* 10. 每日小結 direction by hour: morning -> work, evening -> home. */
@@ -6540,6 +6637,16 @@ const I18N_PHRASES_V287 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V287);
 
+/* v3.13 New Year atmosphere + optional theme */
+const I18N_PHRASES_V313 = [
+['🎆 除夕快樂，夜歸平安','🎆 除夕快乐，夜归平安','🎆 Happy New Year’s Eve, get home safe'],
+['🎆 新年快樂，夜歸平安','🎆 新年快乐，夜归平安','🎆 Happy New Year, get home safe'],
+['🎆 除夕安排','🎆 除夕安排','🎆 New Year’s Eve arrangements'],
+['🎆 新年安排','🎆 新年安排','🎆 New Year arrangements'],
+['新年快樂','新年快乐','Happy New Year'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V313);
+
 /* v2.89 friend feedback: walking map popup + labels on every leg */
 const I18N_PHRASES_V289 = [
 ['🔍 放大','🔍 放大','🔍 Enlarge'],
@@ -7227,7 +7334,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.12';
+const APP_VERSION = '3.13';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -7430,6 +7537,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.13', '搭法一鍵分享俾家人＋新年版面：米揀咗兩樣優化（出門倒數唔要，就唔做）。而家揀好搭法㩒「分享行程」，會生成一張圖加一段文字，一齊經系統分享俾屋企人（WhatsApp 都得）：起點去目的地、每程點搭、出發同到達時間（標明估計）、分享嗰刻嘅即時下一班（標明幾點查，冇即時班次會老實寫明）、車費，網站連結只出現一次，唔會重複；繁／簡／英跟你嘅語言，圖入面係草帽米仔標誌。另一樣係新年版面：每年 12 月 31 日至 1 月 1 日自動出除夕／新年祝福、標題隔離煙花、背景彩紙（喺內容後面，唔遮字唔阻撳掣，減少動態設定會自動停），通知一行會顯示除夕通宵港鐵安排，1 月 2 日自動消失；設定場景主題色加咗金色「新年快樂」主題，鍾意先揀，唔會強制轉你嘅主題。聖誕 12 月 24 至 26 日版面照舊。',
+    '路线一键分享给家人＋新年版面：米选了两样优化（出门倒数不要，就不做）。现在选好路线点「分享行程」，会生成一张图加一段文字，一起经系统分享给家人（WhatsApp 也可以）：起点去目的地、每程怎么搭、出发和到达时间（标明估计）、分享那刻的实时下一班（标明几点查，没有实时班次会老实写明）、车费，网站链接只出现一次，不会重复；繁／简／英跟你的语言，图里面是草帽米仔标志。另一项是新年版面：每年 12 月 31 日至 1 月 1 日自动出除夕／新年祝福、标题旁边烟花、背景彩纸（在内容后面，不遮字不阻点击，减少动态设置会自动停），通知一行会显示除夕通宵港铁安排，1 月 2 日自动消失；设置场景主题色加了金色「新年快乐」主题，喜欢才选，不会强制转你的主题。圣诞 12 月 24 至 26 日版面照旧。',
+    'One-tap journey sharing for family, plus a New Year look: Mai picked two improvements (the leave-by countdown was declined, so it is not built). Tap Share journey on a chosen option and an image plus message go together through the system share sheet (WhatsApp included): origin to destination, every leg, departure and arrival labelled as estimates, the live next departure at the moment of sharing labelled with the time checked (or an honest no-live note), the fare, and the site link exactly once, never duplicated. Traditional, Simplified and English follow your language, and the image carries the straw-hat logo. Also new: every 31 December to 1 January the app shows a New Year greeting, fireworks beside the title and gentle confetti behind the cards (never over text or taps, off under reduced-motion), the one-line notice names the New Year’s Eve overnight MTR arrangements, and it switches itself off on 2 January. Settings gains an optional gold “Happy New Year” scene theme — never forced. The Christmas 24–26 December look is unchanged.'],
   ['v3.12', '經文庫加到 365 句：之前老實講過經文庫得 178 句，未夠一年 365 日每日唔同；今次加多 187 句，合共 365 句獨一無二，全部短句附出處，繁／簡／英齊，節日經文照舊排頭、每日 8 句照舊按日期抽選，第一句全年唔會重複。位置、展開收起、今日唔再顯示同設定關閉全部照舊，唔想睇可以喺設定「🕊 每日經文」關咗佢，尊重唔同信仰。',
     '经文库加到 365 句：之前老实讲过经文库得 178 句，未够一年 365 日每日不同；今次加多 187 句，合共 365 句独一无二，全部短句附出处，繁／简／英齐，节日经文照旧排头、每日 8 句照旧按日期抽选，第一句全年不会重复。位置、展开收起、今日不再显示和设置关闭全部照旧，不想看可以在设置「🕊 每日经文」关掉它，尊重不同信仰。',
     'Verse library reaches 365: we said honestly before that the pool held 178 verses, not yet one for every day of the year. This update adds 187 more — 365 unique short verses in total, always with reference, in Traditional, Simplified and English. Festival verses still come first, the daily 8 are still drawn by date, and the first verse now does not repeat within a year. Position, expand/collapse, hide-for-today and the Settings off switch are unchanged; turn it off in Settings → Daily verse if you prefer — every faith respected.'],
@@ -7640,7 +7750,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -7649,6 +7759,7 @@ if (typeof module !== 'undefined' && module.exports) {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
     nextDeparture, evaluateTimedOption, evaluateArriveBy, clockText,
     festivalBanner, festivalWindows, isChristmasPeriod, XMAS_GREETING,
+    isNewYearPeriod, newYearGreeting, NY_GREETING, SHARE_STRINGS, SHARE_SITE_URL,
     etaUrl, parseEta, parseWeather, haversine, favKey, legDetailTarget,
     nearestStopPosOnRoute, distText,
     alsUrl, parseAls, pickResolvedPlace, mergeSuggestions,
@@ -7754,6 +7865,7 @@ const THEMES = [
   { id: 'starry', name: '星空夜行', group: 'scene', motif: '🌙', swatch: 'linear-gradient(120deg,#0f172a,#1e3a8a 55%,#b45309)', bar: '#0f172a' },
   { id: 'sunset', name: '日落海灘', group: 'scene', motif: '🌅', swatch: 'linear-gradient(120deg,#581c87,#9a3412 55%,#0f766e)', bar: '#581c87' },
   { id: 'xmas', name: '聖誕快樂', group: 'scene', motif: '🎄', swatch: 'linear-gradient(120deg,#14532d,#b91c1c 55%,#d97706)', bar: '#14532d' },
+  { id: 'newyear', name: '新年快樂', group: 'scene', motif: '🎆', swatch: 'linear-gradient(120deg,#1e1b4b,#7c2d12 55%,#d97706)', bar: '#1e1b4b' },
   { id: 'cat', name: '貓咪日常', group: 'animal', motif: '🐱', swatch: 'linear-gradient(120deg,#fde68a,#ea580c 60%,#9a3412)', bar: '#9a3412' },
   { id: 'dog', name: '狗狗散步', group: 'animal', motif: '🐶', swatch: 'linear-gradient(120deg,#7dd3fc,#0369a1 55%,#7c4a21)', bar: '#075985' },
   { id: 'panda', name: '熊貓竹林', group: 'animal', motif: '🐼', swatch: 'linear-gradient(120deg,#111827,#166534 60%,#a3e635)', bar: '#14532d' },
@@ -10292,6 +10404,8 @@ function noticeSummaryParts() {
   const parts = [];
   const xmas = isChristmasPeriod();
   if (xmas) parts.push(XMAS_GREETING);
+  const newYear = isNewYearPeriod();
+  if (newYear) parts.push(newYearGreeting());
   const w = state.weather;
   if (w) {
     let wx = '🌤 ' + (w.temp != null ? w.temp + '°C' : '天氣');
@@ -10310,7 +10424,10 @@ function noticeSummaryParts() {
     parts.push(items.some(d => d.severity >= 2)
       ? '⛔ 嚴重提示'
       : '⚠️ ' + items.length + ' 則提示');
-  if (state.festivalText && !xmas) parts.push('🎄 聖誕安排');
+  if (state.festivalText && !xmas)
+    parts.push(newYear
+      ? (new Date().getMonth() === 11 ? '🎆 除夕安排' : '🎆 新年安排')
+      : '🎄 聖誕安排');
   return parts;
 }
 function renderNoticeSummary() {
@@ -12448,7 +12565,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.12-web.1' +
+    foot.textContent = '米等車網站版 v3.13-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -12994,13 +13111,39 @@ async function systemShare(title, text, url) {
   return false;
 }
 /* v2.71 分享行程靚圖: canvas image + text together. */
-function journeyShareImageData(from, to, option, fareTotal) {
+function journeyShareImageData(from, to, option, fareTotal, opts) {
+  const o = opts || {};
+  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  const depMs = option.departMs != null ? option.departMs : nowMs;
+  const arrMs = option.arrivalMs != null ? option.arrivalMs
+    : depMs + option.total * 60000;
+  const eta = !option._walkOnly &&
+    (option._firstEtas || []).find(e => e && e.mins != null);
   return {
-    from: from.name, to: to.name, total: Math.round(option.total),
+    lang,
+    from: lang === 'en' && from.nameEn ? from.nameEn
+      : shareName(from.name, lang),
+    to: lang === 'en' && to.nameEn ? to.nameEn
+      : shareName(to.name, lang),
+    total: Math.round(option.total),
     fare: fareTotal, walk: Math.round(optionWalkM(option)),
+    depart: clockText(depMs), arrive: clockText(arrMs),
+    live: eta ? {
+      checked: clockText(nowMs),
+      wait: Math.max(0, Math.round(
+        ((eta.at != null ? eta.at : nowMs + eta.mins * 60000) - nowMs) /
+        60000)),
+      departs: clockText(eta.at != null ? eta.at
+        : nowMs + eta.mins * 60000),
+      code: option.legs.length ? routeCode(option.legs[0].route) : ''
+    } : null,
+    noLive: !eta && option._liveFirst === false && !option._walkOnly,
     legs: option.legs.map(leg => ({
-      code: routeCode(leg.route), dest: routeDest(leg.route),
-      board: stopName(leg.boardStop), alight: stopName(leg.alightStop),
+      code: routeCode(leg.route),
+      dest: shareName(routeDest(leg.route), lang),
+      board: shareName(stopName(leg.boardStop), lang),
+      alight: shareName(stopName(leg.alightStop), lang),
       stops: leg.alightPos - leg.boardPos, mins: Math.round(leg.rideMin)
     }))
   };
@@ -13034,8 +13177,21 @@ function loadShareLogo() {
     } catch (e) { resolve(null); }
   });
 }
-async function makeJourneyShareImage(from, to, option, fareTotal) {
-  const d = journeyShareImageData(from, to, option, fareTotal);
+async function makeJourneyShareImage(from, to, option, fareTotal, opts) {
+  const d = journeyShareImageData(from, to, option, fareTotal, opts);
+  const L = SHARE_STRINGS[d.lang];
+  const IMG = {
+    tc: { title: '米等車', sub: '米仔陪你等車，唔使俾廣告阻住',
+      open: '㩒開即用：ricelee1106-create.github.io/hk-transport',
+      change: '轉 ' },
+    sc: { title: '米等车', sub: '米仔陪你等车，不用被广告阻住',
+      open: '点开即用：ricelee1106-create.github.io/hk-transport',
+      change: '转 ' },
+    en: { title: 'Mai Dang Che',
+      sub: 'No ads between you and your bus',
+      open: 'Open: ricelee1106-create.github.io/hk-transport',
+      change: 'Change ' }
+  }[d.lang];
   const W = 1080, H = 1350;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
@@ -13049,9 +13205,9 @@ async function makeJourneyShareImage(from, to, option, fareTotal) {
     ctx.drawImage(logo, 56, 28, 150, 150);
     titleX = 232;
   }
-  ctx.font = '800 72px sans-serif'; ctx.fillText('米等車', titleX, 110);
+  ctx.font = '800 72px sans-serif'; ctx.fillText(IMG.title, titleX, 110);
   ctx.font = '400 36px sans-serif';
-  ctx.fillText('米仔陪你等車，唔使俾廣告阻住', titleX, 168);
+  ctx.fillText(IMG.sub, titleX, 168);
   // white card
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(48, 210, W - 96, 900, 36);
@@ -13059,36 +13215,68 @@ async function makeJourneyShareImage(from, to, option, fareTotal) {
   ctx.fillStyle = '#ffffff'; ctx.fill();
   ctx.fillStyle = '#123524';
   ctx.font = '800 58px sans-serif';
-  let y = wrapCanvasText(ctx, d.from + ' → ' + d.to, 88, 310, W - 176, 72, 3);
+  let y = wrapCanvasText(ctx, d.from + ' → ' + d.to, 88, 306, W - 176, 68, 2);
   ctx.fillStyle = '#0a7a4a'; ctx.font = '800 64px sans-serif';
-  ctx.fillText('全程約 ' + d.total + ' 分鐘', 88, y + 30); y += 110;
+  ctx.fillText(L.total + d.total + L.mins, 88, y + 30); y += 104;
   ctx.fillStyle = '#33566b'; ctx.font = '400 40px sans-serif';
-  ctx.fillText((d.fare != null ? '車費約 $' + d.fare + ' · ' : '') +
-    '步行約 ' + d.walk + ' 米', 88, y); y += 80;
+  y = wrapCanvasText(ctx, L.depart + d.depart + ' · ' + L.arrive +
+    d.arrive + L.estimate, 88, y, W - 176, 52, 2);
+  y = wrapCanvasText(ctx, (d.fare != null ? L.fare + d.fare + ' · ' : '') +
+    L.walk + d.walk + L.metres, 88, y, W - 176, 52, 2);
+  if (d.live) {
+    ctx.fillStyle = '#0a7a4a'; ctx.font = '700 40px sans-serif';
+    y = wrapCanvasText(ctx, d.live.wait <= 0
+      ? L.liveAt + d.live.checked + L.liveChecked + L.liveNow +
+        d.live.departs + L.liveDeparts + d.live.code
+      : L.liveAt + d.live.checked + L.liveChecked + d.live.wait +
+        L.liveIn + d.live.departs + L.liveDeparts + d.live.code,
+      88, y, W - 176, 52, 2);
+  } else if (d.noLive) {
+    ctx.fillStyle = '#b45309'; ctx.font = '700 38px sans-serif';
+    y = wrapCanvasText(ctx, L.noLive, 88, y, W - 176, 50, 2);
+  }
+  y += 18;
+  /* Legs shrink when there are many, and drawing stops at the
+     card bottom (1110) so text never overlaps the footer. */
+  const compact = d.legs.length > 3;
   d.legs.slice(0, 4).forEach((leg, i) => {
-    ctx.fillStyle = '#0b5fa5'; ctx.font = '800 52px sans-serif';
-    ctx.fillText((i ? '轉 ' : '') + leg.code + ' 往' + leg.dest, 88, y);
-    y += 62;
-    ctx.fillStyle = '#123524'; ctx.font = '400 42px sans-serif';
-    y = wrapCanvasText(ctx, leg.board + '上車 → ' + leg.alight +
-      '落車（' + leg.stops + ' 個站，約 ' + leg.mins + ' 分鐘）',
-      88, y, W - 176, 56, 2);
-    y += 36;
+    if (y > 990) return;
+    ctx.fillStyle = '#0b5fa5';
+    ctx.font = '800 ' + (compact ? 44 : 52) + 'px sans-serif';
+    y = wrapCanvasText(ctx, (i ? IMG.change : '') + leg.code +
+      L.towards + leg.dest, 88, y, W - 176, compact ? 54 : 62, 2);
+    ctx.fillStyle = '#123524';
+    ctx.font = '400 ' + (compact ? 36 : 42) + 'px sans-serif';
+    y = wrapCanvasText(ctx, leg.board + L.board + leg.alight +
+      L.alight + leg.stops + L.stops + leg.mins + L.rideEnd,
+      88, y, W - 176, compact ? 46 : 56, 2);
+    y += compact ? 22 : 36;
   });
   ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
-  ctx.fillText('㩒開即用：ricelee1106-create.github.io/hk-transport', 64, 1200);
+  ctx.fillText(IMG.open, 64, 1200);
   ctx.font = '400 36px sans-serif';
-  ctx.fillText('♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP', 64, 1264);
+  y = wrapCanvasText(ctx, L.identity, 64, 1264, W - 128, 44, 1);
   return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
 }
 /* 4. share journey */
 async function shareJourney(from, to, option) {
+  /* Official stop names live in names.js; make sure they are in
+     before building sc/en share text, and rebuild the phrase
+     index so they are actually used. */
+  if (curLang() !== 'tc' && !window.NAMES) {
+    try {
+      await loadScriptOnce('names.js');
+      i18nPhraseIndex._m = null;
+    } catch (e) { /* names stay original, share still works */ }
+  }
   const fare = option._fare || optionFare(option, state.fareType);
-  const text = shareJourneyText(from, to, option,
-    option._walkOnly ? null : fare && fare.known ? fare.total : null);
+  const shareOpts = { lang: curLang(), nowMs: Date.now() };
+  const fareTotal = option._walkOnly ? null
+    : fare && fare.known ? fare.total : null;
+  const text = shareJourneyText(from, to, option, fareTotal, shareOpts);
   try {
     const blob = await makeJourneyShareImage(from, to, option,
-      option._walkOnly ? null : fare && fare.known ? fare.total : null);
+      fareTotal, shareOpts);
     if (blob && window.NativeBridge && NativeBridge.shareImage) {
       const b64 = await new Promise(res => {
         const r = new FileReader();
@@ -13096,13 +13284,13 @@ async function shareJourney(from, to, option) {
         r.onerror = () => res('');
         r.readAsDataURL(blob);
       });
-      if (b64) { NativeBridge.shareImage('米等車', text, b64); return; }
+      if (b64) { NativeBridge.shareImage(T('appName'), text, b64); return; }
     }
     if (blob && navigator.share && navigator.canShare) {
       const file = new File([blob], 'mai-dang-che-journey.png',
         { type: 'image/png' });
       if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ title: '米等車', text, files: [file] });
+        await navigator.share({ title: T('appName'), text, files: [file] });
         return;
       }
     }
@@ -13118,7 +13306,7 @@ async function shareJourney(from, to, option) {
     if (e && e.name === 'AbortError') return;
   }
   try {
-    if (await systemShare('米等車', text, '')) return;
+    if (await systemShare(T('appName'), text, '')) return;
     throw new Error('no share');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
@@ -13861,6 +14049,42 @@ function applyChristmas() {
     document.body.insertBefore(snow, document.body.firstChild);
   }
 }
+/* v3.13: New Year Dec 31-Jan 1 only (see isNewYearPeriod).
+   🎆 beside the title like the Santa hat, gentle confetti
+   behind opaque cards, pointer-events none, reduced-motion
+   off. Optional 新年快樂 theme is never forced. */
+function applyNewYear() {
+  if (!isNewYearPeriod()) return;
+  document.documentElement.classList.add('newyear');
+  const title = document.querySelector('#appbar .appbar-text h1');
+  if (title && !title.querySelector('.ny-badge')) {
+    const badge = document.createElement('span');
+    badge.className = 'ny-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = '🎆';
+    title.appendChild(badge);
+  }
+  if (!document.querySelector('.ny-confetti')) {
+    const layer = document.createElement('div');
+    layer.className = 'ny-confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    const colours = ['#d97706', '#b91c1c', '#0369a1', '#047857', '#7c3aed'];
+    let bits = '';
+    for (let i = 0; i < 30; i++) {
+      const left = (i * 41 + 7) % 100;
+      const w = 5 + (i % 3) * 2;
+      const dur = 10 + (i % 7) * 2;
+      const delay = -((i * 1.3) % 14);
+      const sway = 10 + (i % 5) * 6;
+      bits += '<span style="left:' + left + '%;width:' + w +
+        'px;height:' + (w * 2) + 'px;background:' +
+        colours[i % colours.length] + ';animation-duration:' + dur +
+        's;animation-delay:' + delay + 's;--sway:' + sway + 'px"></span>';
+    }
+    layer.innerHTML = bits;
+    document.body.insertBefore(layer, document.body.firstChild);
+  }
+}
 async function init() {
   if (window.__hkInit) return;
   window.__hkInit = true;
@@ -13883,6 +14107,7 @@ async function init() {
   initFontSize();
   initVerse();
   applyChristmas();
+  applyNewYear();
   initSettingsCollapse();
   initV217();
   renderDataStatus();
@@ -14306,7 +14531,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.12-web.1';
+    supportVer.textContent = '米等車網站版 v3.13-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

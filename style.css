@@ -599,6 +599,22 @@ html.xmas #main{position:relative;z-index:1}
 .xmas-snow span{position:absolute;top:-12px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 4px rgba(90,140,180,.65);opacity:.85;animation-name:xmas-fall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
 @keyframes xmas-fall{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(var(--sway,12px),52vh,0)}100%{transform:translate3d(0,104vh,0)}}
 @media (prefers-reduced-motion:reduce){.xmas-snow{display:none}}
+/* v3.13 New Year theme (optional scene theme, never forced) +
+   Dec 31-Jan 1 atmosphere: badge beside title, confetti behind
+   opaque cards, reduced-motion off. MTR line colours unchanged. */
+html[data-theme="newyear"]{--green:#b45309;--green-dark:#92400e;--green-soft:#fef3c7;--blue:#3730a3;--blue-dark:#312e81;--blue-soft:#e0e7ff;--bg:#f7f5ee;--ink:#241d10;--muted:#6b5f45;--line:#e5dcc3;--grad:linear-gradient(120deg,#1e1b4b 0%,#7c2d12 55%,#b45309 100%);--seg-bg:#efe8d5;--surface-2:#fbf8f1;--input-bg:#fffdf7}
+html[data-theme="newyear"] body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27150%27%20height%3D%27150%27%20viewBox%3D%270%200%20150%20150%27%3E%3Cg%20fill%3D%27rgba%28217%2C119%2C6%2C0.12%29%27%3E%3Cpath%20d%3D%27M40%2012%20L44%2026%20L58%2026%20L47%2034%20L51%2048%20L40%2040%20L29%2048%20L33%2034%20L22%2026%20L36%2026%20Z%27%2F%3E%3Ccircle%20cx%3D%27112%27%20cy%3D%2796%27%20r%3D%274%27%2F%3E%3Ccircle%20cx%3D%27124%27%20cy%3D%27118%27%20r%3D%273%27%2F%3E%3Ccircle%20cx%3D%2728%27%20cy%3D%27116%27%20r%3D%273%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");background-size:150px 150px}
+html[data-theme="newyear"] #main{position:relative;z-index:1}
+html[data-theme="newyear"] #appbar{overflow:hidden}
+html[data-theme="newyear"] #appbar>*{position:relative;z-index:1}
+html.newyear .appbar-text h1{position:relative;display:inline-block}
+.ny-badge{position:absolute;top:-10px;right:-42px;font-size:30px;line-height:1;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+@media (max-width:380px){.ny-badge{font-size:26px;top:-8px;right:-36px}}
+.ny-confetti{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+html.newyear #main{position:relative;z-index:1}
+.ny-confetti span{position:absolute;top:-16px;border-radius:2px;opacity:.75;animation-name:ny-fall;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+@keyframes ny-fall{0%{transform:translate3d(0,-16px,0) rotate(0deg)}50%{transform:translate3d(var(--sway,14px),52vh,0) rotate(180deg)}100%{transform:translate3d(0,104vh,0) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ny-confetti{display:none}}
 
 /* v2.89 friend feedback: walking map enlarge popup + big labels.
    Popup above snow/theme decoration, appbar and tabbar; opaque
