@@ -2391,10 +2391,17 @@ function applyModePref(sorted, pref) {
               !(o._walkOnly && o._walkFirst))];
   if (pref !== 'mtr' && pref !== 'road') return [...sorted];
   const want = pref === 'mtr';
-  return [...sorted.filter(o => optionHasMtr(o) === want ||
+  const grouped = [...sorted.filter(o => optionHasMtr(o) === want ||
             (o._walkOnly && o._walkFirst)),
           ...sorted.filter(o => optionHasMtr(o) !== want &&
             !(o._walkOnly && o._walkFirst))];
+  if (want) {
+    const pure = fastestPureMtrOption(grouped);
+    if (pure && grouped[0] !== pure &&
+        !(grouped[0]._walkOnly && grouped[0]._walkFirst))
+      return [pure, ...grouped.filter(o => o !== pure)];
+  }
+  return grouped;
 }
 /* v2.62: fastest direct option in a pool (by total, or arrival for
    timed options), however much slower than the transfers it is.
@@ -2462,6 +2469,22 @@ function fastestPureMtrOption(pool) {
   }
   return best;
 }
+/* v3.06: 米 10:28 screenshot — pure MTR was technically in the
+   list but live-first re-ranking buried it at #12 (last card),
+   so it read as missing. Reserve it a top-3 slot in every
+   display list （全部 and 港鐵優先 alike), whatever its live
+   state; walk-first still leads. */
+function placePureMtrNearTop(shown, sorted, limit) {
+  const pure = fastestPureMtrOption(sorted);
+  if (!pure || !shown.length) return shown;
+  const out = shown.filter(o => o !== pure);
+  const cap = limit || 12;
+  if (out.length >= cap) out.length = cap - 1;
+  const at = Math.min(out.length,
+    (out[0] && out[0]._walkOnly && out[0]._walkFirst) ? 3 : 2);
+  out.splice(at, 0, pure);
+  return out;
+}
 /* Display list that always contains the fastest direct option (and,
    when includeMtr, a reasonable MTR option within +20 min), swapping
    out the last non-essential cards. The fastest option overall and
@@ -2515,9 +2538,7 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
       !(limit < 6 && required.some(o => o._minibusFeederPick)))
     required.push(feeder);
   const pureMtr = fastestPureMtrOption(sorted);
-  if (pureMtr && pureMtr.total <=
-      Math.min(...sorted.map(o => o.total)) + 20 &&
-      !required.includes(pureMtr))
+  if (pureMtr && !required.includes(pureMtr))
     required.push(pureMtr);
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
       required.includes(o))) {
@@ -2534,7 +2555,7 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
       shown[i] = req; break;
     }
   }
-  return shown;
+  return placePureMtrNearTop(shown, sorted, limit);
 }
 function ensureDirectOption(sorted, limit) {
   return ensureJourneyDiversity(sorted, limit, false);
@@ -2626,17 +2647,11 @@ function prioritizeLiveOptions(sorted, limit) {
       hiddenNoLive--;
   }
   const pureMtr = fastestPureMtrOption(sorted);
-  if (pureMtr && shown.length && !shown.includes(pureMtr) &&
-      pureMtr.total <= Math.min(...sorted.map(o => o.total)) + 20) {
-    if (shown.length < limit) shown.push(pureMtr);
-    else {
-      let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
-             shown[idx]._fastestDirect ||
-             shown[idx]._minibusFeederPick)) idx--;
-      if (idx > 0) shown[idx] = pureMtr;
-    }
-    if (hideNoLive && pureMtr._liveFirst === false && hiddenNoLive > 0)
+  if (pureMtr && shown.length) {
+    const wasShown = shown.includes(pureMtr);
+    shown = placePureMtrNearTop(shown, sorted, limit);
+    if (!wasShown && hideNoLive && pureMtr._liveFirst === false &&
+        hiddenNoLive > 0)
       hiddenNoLive--;
   }
   return { shown, hiddenNoLive,
@@ -5193,6 +5208,7 @@ const I18N_PHRASES = [
 ['🔴 擠塞','🔴 挤塞','🔴 Congested'],['🟡 緩慢','🟡 缓慢','🟡 Slow'],['🟢 暢順','🟢 畅顺','🟢 Smooth'],
 ['🗺 顯示地圖','🗺 显示地图','🗺 Show map'],
 ['🚇 港鐵搭法','🚇 港铁路线','🚇 MTR option'],
+['🚇 全程港鐵','🚇 全程港铁','🚇 All-MTR'],
 ['🚇 港鐵優先','🚇 港铁优先','🚇 MTR first'],
 ['➡️ 直達優先','➡️ 直达优先','➡️ Direct first'],
 ['⭐ 最快直達','⭐ 最快直达','⭐ Fastest direct'],
@@ -6334,7 +6350,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.05';
+const APP_VERSION = '3.06';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6523,6 +6539,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.06', '全程港鐵搭法放返頭三位：米更新後再查長沙灣去羅湖，話始終冇長沙灣站轉東鐵嗰個方法。查返原來全程港鐵（步行去長沙灣站，荃灣綫轉觀塘綫再轉東鐵綫）有生成，但即時班次重排嗰陣，巴士有即時班次排晒前面，純港鐵俾推到第 12 位最尾，要拉到最底先見到，睇落好似冇咗。而家全程港鐵搭法保留頭三位顯示，㩒「全部」定「港鐵優先」都一眼見到，仲加咗「🚇 全程港鐵」標籤同接駁港鐵分開。多謝米即刻影相話我知🙏',
+    '全程港铁搭法放回头三位：米更新后再查长沙湾去罗湖，说始终没有长沙湾站转东铁那个方法。查回原来全程港铁（步行去长沙湾站，荃湾线转观塘线再转东铁线）有生成，但实时班次重排时，巴士有实时班次排在前面，纯港铁被推到第 12 位最后，要拉到最底才见到，看起来好像没有了。现在全程港铁搭法保留头三位显示，点「全部」或「港铁优先」都一眼见到，还加了「🚇 全程港铁」标签和接驳港铁分开。谢谢米即刻拍照告诉我🙏',
+    'All-MTR journey kept in the top three: Mai searched Cheung Sha Wan to Lo Wu again and said the walk-to-Cheung-Sha-Wan-station East Rail option was still missing. It was being generated, but live-first re-ranking pushed it to 12th — the very last card — behind every bus with live times, so it looked absent. The all-MTR option now keeps a top-three slot under both All and MTR first, with a “🚇 All-MTR” tag to tell it apart from feeder-plus-MTR options. Thank you for the screenshot straight away 🙏'],
   ['v3.05', '等車時間計入總時間，純港鐵搭法唔再漏：米同 Google 地圖對比長沙灣去羅湖，發現 86A 寫住「下一班 55 分鐘」但總時間只係 70 分鐘、到達時間仲早過開車，根本唔合理；Google 最快嘅步行去長沙灣站轉荃灣綫、觀塘綫、東鐵綫，米等車又冇顯示。而家總時間會用真實等車時間計：先用班次頻率估下一班幾時到，即時班次到咗再更新，下一班要等成粒鐘嘅搭法會排返後面，唔會扮快；步行去港鐵站、全程港鐵（可以轉兩次車）嘅搭法而家會生成同保留顯示；東鐵、屯馬、東涌、機場快綫車程按本身速度計，唔再一律當市區綫咁慢。多謝米影相俾我對比🙏',
     '等车时间计入总时间，纯港铁搭法不再漏：米和 Google 地图对比长沙湾去罗湖，发现 86A 写着「下一班 55 分钟」但总时间只是 70 分钟、到达时间还早过开车，根本不合理；Google 最快的步行去长沙湾站转荃湾线、观塘线、东铁线，米等车又没有显示。现在总时间会用真实等车时间计：先用班次频率估下一班何时到，即时班次到了再更新，下一班要等一小时的搭法会排回后面，不会扮快；步行去港铁站、全程港铁（可以转两次车）的搭法现在会生成和保留显示；东铁、屯马、东涌、机场快线车程按本身速度计，不再一律当市区线那么慢。多谢米拍照给我对比🙏',
     'Waiting time now counts in the total, and pure-MTR journeys are no longer missing: Mai compared Cheung Sha Wan to Lo Wu with Google Maps and found 86A saying “next bus 55 minutes” yet totalling 70 minutes, arriving before it even departed; Google’s fastest — walk to Cheung Sha Wan station, Tsuen Wan Line, Kwun Tong Line, East Rail — was not shown at all. Totals now use the real first-leg wait, first from the frequency grid and then from live departures, so a bus an hour away ranks honestly behind sooner options instead of pretending to be fast. Walk-to-station all-MTR journeys (up to two interchanges) are now generated and kept visible, and East Rail / Tuen Ma / Tung Chung / Airport Express ride times use their own faster speeds. Thanks Mai for the comparison screenshots 🙏'],
@@ -6712,7 +6731,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6737,6 +6756,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adjustOptionWait, applyScheduledWait, applyLiveWait,
     optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
+    placePureMtrNearTop, applyModePref,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -8424,7 +8444,9 @@ function wireModePrefChips(box, rerender) {
       rerender();
     }));
 }
-const mtrTagHtml = o => optionHasMtr(o)
+const mtrTagHtml = o => optionIsPureMtr(o)
+  ? ' <span class="mtr-tag">🚇 全程港鐵</span>'
+  : optionHasMtr(o)
   ? ' <span class="mtr-tag">🚇 港鐵搭法</span>' : '';
 const directTagHtml = o => o._fastestDirect
   ? ' <span class="direct-tag">⭐ 最快直達</span>' : '';
@@ -11475,7 +11497,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.05-web.1' +
+    foot.textContent = '米等車網站版 v3.06-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -13245,7 +13267,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.05-web.1';
+    supportVer.textContent = '米等車網站版 v3.06-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
