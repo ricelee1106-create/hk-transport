@@ -7983,6 +7983,20 @@ const I18N_PHRASES_V321 = [
 ['本月約','本月约','This month about '],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V321);
+/* v3.23 map open mode */
+const I18N_PHRASES_V323 = [
+['🗺 地圖開啟方式','🗺 地图打开方式','🗺 How maps open'],
+['App 內地圖','App 内地图','In-app map'],
+['直接用 Google 地圖','直接用 Google 地图','Open Google Maps directly'],
+['🧭 用 Google 地圖開 ›','🧭 用 Google 地图打开 ›','🧭 Open in Google Maps ›'],
+['🧭 用 Google 地圖開步行段','🧭 用 Google 地图打开步行段','🧭 Walking leg in Google Maps'],
+['用 Google 地圖開','用 Google 地图打开','Open in Google Maps'],
+['Google 地圖 ›','Google 地图 ›','Google Maps ›'],
+['揀「直接用 Google 地圖」之後，㩒任何地圖（步行地圖、路線地圖、附近地圖、搭法地圖）都會直接開 Google 地圖；揀「App 內地圖」就照舊喺本頁睇，每張地圖都有「用 Google 地圖開」掣。Google 地圖路線由 Google 決定，可能同米等車搭法唔同。選擇會記喺呢部機。',
+ '选「直接用 Google 地图」之后，点击任何地图（步行地图、路线地图、附近地图、路线地图）都会直接打开 Google 地图；选「App 内地图」就照旧在本页看，每张地图都有「用 Google 地图打开」按钮。Google 地图路线由 Google 决定，可能和米等车路线不同。选择会记在这部机。',
+ 'With “Open Google Maps directly”, tapping any map (walking map, route map, nearby map, journey map) opens Google Maps; with “In-app map” maps stay on this page as before, and every map has an “Open in Google Maps” button. Google Maps chooses its own route, which may differ from the Mai Dang Che journey. Your choice is remembered on this device.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V323);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8721,7 +8735,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.22';
+const APP_VERSION = '3.23';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8772,6 +8786,39 @@ function googleWalkUrl(from, to) {
     '&destination=' + to.lat + ',' + to.lng + '&travelmode=walking';
 }
 const stopCoord = stopIdx => ({ lat: stopLat(stopIdx), lng: stopLng(stopIdx) });
+/* v3.23: every map can open in Google Maps; Settings 地圖開啟方式
+   chooses App內地圖 (default, existing behaviour) or 直接用
+   Google 地圖 (tapping any map entry opens Google Maps). */
+const MAP_OPEN_MODES = ['inapp', 'google'];
+function mapOpenModeOf(v) { return v === 'google' ? 'google' : 'inapp'; }
+function currentMapOpenMode() {
+  try { return mapOpenModeOf(store.get('mapOpenMode')); }
+  catch (e) { return 'inapp'; }
+}
+const googleMapsOpen = () => currentMapOpenMode() === 'google';
+function googlePinUrl(lat, lng) {
+  return 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
+}
+/* Whole-route Google link: first stop -> last stop, intermediate
+   stops sampled as waypoints (Google caps waypoints; sampled
+   stops steer it along the route, Google still chooses roads). */
+function googleRouteStopsUrl(coords) {
+  const pts = (coords || []).filter(c => c && c.lat != null && c.lng != null);
+  if (!pts.length) return null;
+  if (pts.length === 1) return googlePinUrl(pts[0].lat, pts[0].lng);
+  const mid = pts.slice(1, -1);
+  const picked = [];
+  const step = Math.max(1, Math.ceil(mid.length / 8));
+  for (let i = 0; i < mid.length && picked.length < 8; i += step)
+    picked.push(mid[i].lat + ',' + mid[i].lng);
+  let url = 'https://www.google.com/maps/dir/?api=1&origin=' +
+    pts[0].lat + ',' + pts[0].lng + '&destination=' +
+    pts[pts.length - 1].lat + ',' + pts[pts.length - 1].lng +
+    '&travelmode=transit';
+  if (picked.length)
+    url += '&waypoints=' + encodeURIComponent(picked.join('|'));
+  return url;
+}
 /* v2.89: friend feedback — the in-page walking map was too small
    and the final alighting walk often had no map at all. Root
    cause: walkNavHtml returned '' under 30 m, and the alighting
@@ -8796,11 +8843,10 @@ function walkNavHtml(from, to, distM, labels) {
     escHtml(fromLabel) + '" data-walk-to="' + escHtml(toLabel) +
     '" data-walk-dist="' + dist + '"';
   return ' <button type="button" class="map-link walk-map-btn" ' +
-    data + '>🗺 本頁地圖睇步行段</button>' +
-    (distM >= 30 || (labels && labels.force)
-      ? ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
-        '">🧭 Google 步行導航 ›</a>'
-      : '') +
+    data + '>' + (googleMapsOpen()
+      ? '🧭 用 Google 地圖開步行段' : '🗺 本頁地圖睇步行段') + '</button>' +
+    ' <a class="map-link walk-nav" href="#" data-walk-nav="' + coords +
+    '">🧭 用 Google 地圖開 ›</a>' +
     '<span class="walk-map-wrap hidden">' +
     '<span class="walk-map-labels"><b>🟢 ' + escHtml(fromLabel) +
     '</b> → <b>🟠 ' + escHtml(toLabel) + '</b> · 步行約 ' + dist +
@@ -8937,7 +8983,7 @@ const BACKUP_KIND = 'mai-dang-che-backup';
 const BACKUP_SETTING_KEYS = ['theme', 'lang', 'fontSize', 'verseOff',
   'accessMode', 'fareType', 'sortMode', 'jModePref', 'leadMin',
   'rainBoost', 'commuteOff', 'smartSuggestOff', 'getOffVibrate',
-  'routeSearchMode', 'dataAutoCheck', 'nightSafety'];
+  'routeSearchMode', 'dataAutoCheck', 'nightSafety', 'mapOpenMode'];
 const BACKUP_SETTING_VALUES = {
   lang: ['tc', 'sc', 'en'],
   fontSize: ['standard', 'large', 'xl'],
@@ -8949,7 +8995,8 @@ const BACKUP_SETTING_VALUES = {
   rainBoost: ['0', '1'], commuteOff: ['0', '1'],
   smartSuggestOff: ['0', '1'], getOffVibrate: ['0', '1'],
   routeSearchMode: ['code', 'text'], dataAutoCheck: ['0', '1'],
-  nightSafety: ['on', 'off', '']
+  nightSafety: ['on', 'off', ''],
+  mapOpenMode: ['inapp', 'google']
 };
 function backupCleanStr(v, max) {
   return typeof v === 'string' ? v.trim().slice(0, max || 120) : '';
@@ -9604,6 +9651,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.23', '所有地圖可以直接用 Google 地圖開：米問所有顯示地圖有冇得直接連 Google 地圖。而家每張地圖（步行地圖、路線詳情地圖、附近車站地圖、搭法地圖、每站地圖）都有清楚嘅「🧭 用 Google 地圖開」掣，開出嚟係啱嘅位置：步行段係 Google 步行路線、車站係嗰個站嘅標記、成條路線係總站去總站加中途站、搭法係起點去目的地加上下車站。設定新加「🗺 地圖開啟方式」：揀「App 內地圖」就照舊喺本頁睇（預設）；揀「直接用 Google 地圖」，之後㩒任何地圖都會直接開 Google 地圖，唔使再入本頁地圖。老實講明：Google 地圖路線由 Google 決定，可能同米等車上面嘅搭法唔同；選擇會記喺呢部機。',
+    '所有地图可以直接用 Google 地图打开：米问所有显示地图有没有得直接连 Google 地图。现在每张地图（步行地图、路线详情地图、附近车站地图、路线地图、每站地图）都有清楚的「🧭 用 Google 地图打开」按钮，打开是正确位置：步行段是 Google 步行路线、车站是那个站的标记、整条路线是总站去总站加中途站、路线是起点去目的地加上下车站。设置新加「🗺 地图打开方式」：选「App 内地图」就照旧在本页看（预设）；选「直接用 Google 地图」，之后点击任何地图都会直接打开 Google 地图，不用再入本页地图。老实讲明：Google 地图路线由 Google 决定，可能和米等车上面的路线不同；选择会记在这部机。',
+    'Every map can open in Google Maps — Mai asked whether all the maps can link straight to Google Maps. Now every map (walking map, route-detail map, nearby-stops map, journey map, per-stop map) has a clear “🧭 Open in Google Maps” button opening the right place: walking legs as Google walking directions, a stop as its pin, a whole route terminus to terminus with intermediate stops, a journey from origin to destination via its boarding and alighting stops. Settings gains “🗺 How maps open”: “In-app map” keeps maps on this page as before (the default); “Open Google Maps directly” makes tapping any map open Google Maps straight away. Said plainly: Google Maps chooses its own route, which may differ from the Mai Dang Che journey above; your choice is remembered on this device.'],
   ['v3.22', '設定頁面精簡：米話設定入面「一鍵截圖求助」「新用戶導覽」「深夜安全搭法」「機場／口岸」四張卡唔需要，而家全部移除，設定頁短返好多，「收藏備份／還原」同「每日經文」照舊保留。功能本身冇刪：機場／口岸入口照舊喺首頁，深夜時段查搭法照舊會自動建議深夜安全搭法（你之前開咗／關咗嘅選擇照舊記住），新用戶第一次開 App 照舊有三步導覽。',
     '设置页面精简：米说设置里面「一键截图求助」「新用户导览」「深夜安全路线」「机场／口岸」四张卡不需要，现在全部移除，设置页短了很多，「收藏备份／还原」和「每日经文」照旧保留。功能本身没有删：机场／口岸入口照旧在首页，深夜时段查路线照旧会自动建议深夜安全路线（你之前开了／关了的选择照旧记住），新用户第一次开 App 照旧有三步导览。',
     'Settings tidied up — Mai said the One-tap help card, New-user tour, Night-safety journeys and Airport / border cards in Settings were not needed, so all four are removed and Settings is much shorter; Backup & restore favourites and Daily verse stay. The features themselves are not deleted: Airport / border is still on Home, night-time journey searches still suggest night-safety journeys automatically (your previous on/off choice is still remembered), and first-time users still get the three-step tour.'],
@@ -9844,7 +9894,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -9912,6 +9962,7 @@ if (typeof module !== 'undefined' && module.exports) {
     etaCountdownText, mtrStationHint, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
+    MAP_OPEN_MODES, mapOpenModeOf, googlePinUrl, googleRouteStopsUrl,
     LANDMARKS, landmarkHits, DISTRICT_EN, alightPrevStopNames,
     walkNavHtml, WALK_MAP_MIN_M,
     parseTdGmb, parseHolidays1823,
@@ -10055,6 +10106,20 @@ function initFontSize() {
   applyFontSize(currentFontSize());
   $$('#font-size-seg button').forEach(b =>
     b.addEventListener('click', () => applyFontSize(b.dataset.fs)));
+}
+/* v3.23: 地圖開啟方式 seg (App內地圖 / 直接用 Google 地圖) */
+function applyMapOpenMode(key) {
+  const mode = mapOpenModeOf(key);
+  store.set('mapOpenMode', mode);
+  $$('#map-open-seg button').forEach(b =>
+    b.classList.toggle('on', b.dataset.mapOpen === mode));
+  if (typeof updateSettingsSummaries === 'function')
+    updateSettingsSummaries();
+}
+function initMapOpenMode() {
+  applyMapOpenMode(currentMapOpenMode());
+  $$('#map-open-seg button').forEach(b =>
+    b.addEventListener('click', () => applyMapOpenMode(b.dataset.mapOpen)));
 }
 /* --- v3.01 daily verse, v3.02 collapsed one-line, v3.03 top of
    Home + same-spot toggle + close choices （米：放喺一開始上面，
@@ -10227,7 +10292,8 @@ const SET_SECTION_KEYS = [
   ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
   ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog'],
-  ['節日交通', 'festival'], ['收藏備份', 'backup']
+  ['節日交通', 'festival'], ['收藏備份', 'backup'],
+  ['地圖開啟', 'mapopen']
 ];
 function settingsSummary(key) {
   try {
@@ -10266,6 +10332,8 @@ function settingsSummary(key) {
     if (key === 'changelog') return 'v' + APP_VERSION;
     if (key === 'festival') return '聖誕／農曆新年／復活節';
     if (key === 'backup') return '換機唔使重新收藏';
+    if (key === 'mapopen')
+      return googleMapsOpen() ? '直接用 Google 地圖' : 'App 內地圖';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -12048,7 +12116,9 @@ function journeyMapPanelHtml(panelId, options, sel) {
   return '<div class="journey-map-panel" data-jmap-panel="' + panelId + '">' +
     '<button type="button" class="btn small j-map-toggle" ' +
     'data-jmap-toggle="1">' + (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') +
-    '</button>' +
+    '</button> ' +
+    '<button type="button" class="btn small j-map-google" ' +
+    'data-jmap-google="1">🧭 用 Google 地圖開</button>' +
     '<div id="' + panelId + '-map" class="journey-map' +
     (collapsed ? ' hidden' : '') + '"></div>' +
     '<p class="hint j-map-note" id="' + panelId + '-note">' +
@@ -12130,7 +12200,7 @@ function drawJourneyLayer(layer, option, from, to) {
   return bounds;
 }
 function initJourneyMap(panelId, option, from, to) {
-  if (state.jMapCollapsed || !option) return;
+  if (state.jMapCollapsed || !option || googleMapsOpen()) return;
   // Lazy: let the results paint first, then build the map.
   setTimeout(() => {
     const el = document.getElementById(panelId + '-map');
@@ -12184,6 +12254,12 @@ function initJourneyMap(panelId, option, from, to) {
 /* v2.84: in-page walking-leg map (Lands Department tiles, dashed
    straight-line approximation between the two ends). */
 function toggleWalkMap(btn) {
+  if (googleMapsOpen()) {
+    const [ga, gb, gc, gd] =
+      btn.dataset.walkMap.split(',').map(Number);
+    openUrl(googleWalkUrl({ lat: ga, lng: gb }, { lat: gc, lng: gd }));
+    return;
+  }
   const wrap = btn.parentElement &&
     btn.parentElement.querySelector('.walk-map-wrap');
   if (!wrap) return;
@@ -12268,7 +12344,7 @@ function openWalkPopup(src) {
     '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
     '</span>' +
     '<a class="btn small walk-popup-google" href="#" data-walk-nav="' +
-    a + ',' + b + ',' + c + ',' + d + '">🧭 Google 步行導航 ›</a>' +
+    a + ',' + b + ',' + c + ',' + d + '">🧭 用 Google 地圖開 ›</a>' +
     '</div></div>';
   document.body.appendChild(overlay);
   document.documentElement.classList.add('walk-popup-open');
@@ -12332,8 +12408,16 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
   (chipsBox || panel).querySelectorAll('[data-jmap-chip]').forEach(chip =>
     chip.addEventListener('click', () =>
       select(Number(chip.dataset.jmapChip))));
+  const openGoogleJourney = () => {
+    const opt = options[getSel()];
+    openUrl(opt && opt._walkOnly ? googleWalkUrl(from, to)
+      : mapsTransitUrl(from, to, opt));
+  };
+  const gBtn = panel.querySelector('[data-jmap-google]');
+  if (gBtn) gBtn.addEventListener('click', openGoogleJourney);
   const toggle = panel.querySelector('[data-jmap-toggle]');
   if (toggle) toggle.addEventListener('click', () => {
+    if (googleMapsOpen()) { openGoogleJourney(); return; }
     state.jMapCollapsed = !state.jMapCollapsed;
     store.set('jMapCollapsed', state.jMapCollapsed ? '1' : '0');
     const mapEl = document.getElementById(panelId + '-map');
@@ -13414,8 +13498,13 @@ function renderJourneyResults() {
       recordTrip(from, to, sorted[i], t => note(i, t));
     }));
   box.querySelectorAll('[data-opt-map]').forEach(b =>
-    b.addEventListener('click', () =>
-      openJourneyMap(sorted[Number(b.dataset.optMap)], from, to)));
+    b.addEventListener('click', () => {
+      const opt = sorted[Number(b.dataset.optMap)];
+      if (googleMapsOpen())
+        openUrl(opt && opt._walkOnly ? googleWalkUrl(from, to)
+          : mapsTransitUrl(from, to, opt));
+      else openJourneyMap(opt, from, to);
+    }));
   box.querySelectorAll('[data-opt-favjourney]').forEach(b =>
     b.addEventListener('click', () => {
       const entry = {
@@ -13767,7 +13856,11 @@ function ensureMap() {
   }
   return state.mapObj;
 }
-function openMapOverlay(title, note) {
+let mapOverlayGoogleUrl = null;
+function openMapOverlay(title, note, googleUrl) {
+  mapOverlayGoogleUrl = googleUrl || null;
+  const gBtn = $('#btn-map-google');
+  if (gBtn) gBtn.classList.toggle('hidden', !mapOverlayGoogleUrl);
   $('#map-title').textContent = title;
   $('#map-note').textContent = note || '';
   $('#map-overlay').classList.remove('hidden');
@@ -13775,7 +13868,7 @@ function openMapOverlay(title, note) {
     $('#map-note').textContent = '地圖載入緊…';
     ensureLeaflet().then(() => {
       if (!$('#map-overlay').classList.contains('hidden'))
-        openMapOverlay(title, note);
+        openMapOverlay(title, note, googleUrl);
     });
     return null;
   }
@@ -13821,7 +13914,9 @@ async function openJourneyMap(option, from, to) {
   const map = openMapOverlay(from.name + ' → ' + to.name,
     '路線線條按車站位置直線連接（近似，唔係實際行車路線）；' +
     '紅／黃／綠粗線係即時路面交通路段（運輸署車速，配對為估計）；' +
-    '㩒車站睇等車時間。地圖：地政總署。');
+    '㩒車站睇等車時間。地圖：地政總署。',
+    option && option._walkOnly ? googleWalkUrl(from, to)
+      : mapsTransitUrl(from, to, option));
   if (!map) {
     $('#map-note').textContent = '地圖元件載入唔到，請用 Google 地圖連結。';
     return;
@@ -13852,7 +13947,8 @@ function openNearbyMap() {
     return;
   }
   const map = openMapOverlay('附近車站',
-    '㩒車站睇路線同等車時間。地圖：地政總署。');
+    '㩒車站睇路線同等車時間。地圖：地政總署。',
+    googlePinUrl(state.centre.lat, state.centre.lng));
   if (!map) return;
   const layer = state.mapLayer;
   L.circleMarker([state.centre.lat, state.centre.lng], {
@@ -14210,17 +14306,23 @@ const DETAIL_MAP_NOTE =
   '路線按車站位置直線連接（近似），唔係實際行車路線。地圖：地政總署。';
 let detailMapState = null; // {map, markers:Map pos->marker, ctx}
 function detailMapPanelHtml() {
-  const collapsed = state.detailMapCollapsed;
+  const collapsed = state.detailMapCollapsed || googleMapsOpen();
   return '<div class="detail-map-panel" id="detail-map-panel">' +
     '<div class="detail-map-head"><span class="detail-map-title">' +
     '🗺 路線地圖</span>' +
     '<button type="button" class="btn small" id="btn-detail-map-toggle" ' +
     'aria-expanded="' + String(!collapsed) + '">' +
-    (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') + '</button></div>' +
+    (collapsed ? '🗺 顯示地圖' : '收起地圖 ▴') + '</button> ' +
+    '<button type="button" class="btn small" id="btn-detail-map-google">' +
+    '🧭 用 Google 地圖開</button></div>' +
     '<div id="detail-map" class="detail-map' +
     (collapsed ? ' hidden' : '') + '"></div>' +
     '<p class="hint detail-map-note" id="detail-map-note">' +
     (collapsed ? '' : DETAIL_MAP_NOTE) + '</p></div>';
+}
+function detailRouteGoogleUrl(routeIdx) {
+  return googleRouteStopsUrl(
+    routeStops(routeIdx).map(s => stopCoord(s)));
 }
 function destroyDetailMap() {
   if (detailMapState && detailMapState.map) {
@@ -14261,7 +14363,7 @@ function focusDetailMarker(pos) {
   if (marker.openTooltip) marker.openTooltip();
 }
 function initDetailMap(ctx) {
-  if (state.detailMapCollapsed || !ctx) return;
+  if (state.detailMapCollapsed || !ctx || googleMapsOpen()) return;
   setTimeout(() => {
     if (state.detailRoute !== ctx.routeIdx) return;
     const el = document.getElementById('detail-map');
@@ -14371,8 +14473,18 @@ function wireDetailMap(ctx) {
   if (!panel) return;
   const bar = document.querySelector('#route-detail .overlay-bar');
   if (bar) panel.style.top = bar.offsetHeight + 'px';
+  const gBtn = document.getElementById('btn-detail-map-google');
+  if (gBtn) gBtn.addEventListener('click', () => {
+    const url = detailRouteGoogleUrl(ctx.routeIdx);
+    if (url) openUrl(url);
+  });
   const toggle = document.getElementById('btn-detail-map-toggle');
   if (toggle) toggle.addEventListener('click', () => {
+    if (googleMapsOpen()) {
+      const url = detailRouteGoogleUrl(ctx.routeIdx);
+      if (url) openUrl(url);
+      return;
+    }
     state.detailMapCollapsed = !state.detailMapCollapsed;
     store.set('detailMapCollapsed',
       state.detailMapCollapsed ? '1' : '0');
@@ -14532,7 +14644,7 @@ function openDetail(routeIdx, opts) {
         stopIdx + '" title="睇呢個站所有車">' + esc(stopName(stopIdx)) +
         '</button>' +
         (stopLat(stopIdx) != null
-          ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">地圖 ›</a>' : '') +
+          ? '<a class="map-link" href="#" data-stop-map="' + stopIdx + '">Google 地圖 ›</a>' : '') +
         starHtml(routeIdx, stopIdx) + '</div>' +
         /* v2.96: tags on their own line — inline tags squeezed the
            stop name into a vertical column （興華街 photo). */
@@ -15227,7 +15339,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.22-web.1' +
+    foot.textContent = '米等車網站版 v3.23-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -17898,6 +18010,7 @@ async function init() {
   initTrafficSegments(window.TRAFFIC_SEGMENTS);
   renderThemePicker();
   initFontSize();
+  initMapOpenMode();
   initVerse();
   applyChristmas();
   applyNewYear();
@@ -18295,7 +18408,15 @@ async function init() {
     gvToggle.addEventListener('change', () =>
       store.set('getOffVibrate', gvToggle.checked ? '1' : '0'));
   }
-  $('#btn-nearby-map').addEventListener('click', openNearbyMap);
+  $('#btn-nearby-map').addEventListener('click', () => {
+    if (googleMapsOpen() && state.centre)
+      openUrl(googlePinUrl(state.centre.lat, state.centre.lng));
+    else openNearbyMap();
+  });
+  const mapGoogleBtn = $('#btn-map-google');
+  if (mapGoogleBtn) mapGoogleBtn.addEventListener('click', () => {
+    if (mapOverlayGoogleUrl) openUrl(mapOverlayGoogleUrl);
+  });
   $('#btn-map-back').addEventListener('click', closeMap);
   $('#btn-notif-perm').addEventListener('click', async () => {
     await ensureNotifPermission();
@@ -18327,7 +18448,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.22-web.1';
+    supportVer.textContent = '米等車網站版 v3.23-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

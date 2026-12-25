@@ -1,4 +1,4 @@
-# 米等車網站版（PWA）v3.22-web.1
+# 米等車網站版（PWA）v3.23-web.1
 
 由 Android v2.8 WebView 資產生成，俾 GitHub Pages / Cloudflare Pages
 免費靜態託管。一條 link 分享，自動更新，iPhone + Android 都用得。
