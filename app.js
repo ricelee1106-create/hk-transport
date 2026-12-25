@@ -1014,6 +1014,50 @@ function festivalBanner(ms) {
     return '🎄 聖誕新年期間：東鐵綫及港島綫部分時間加密班次（至1月3日）；平安夜同除夕港鐵本地綫通宵行駛。' + src;
   return null;
 }
+/* --- v3.27 Stanley Christmas market road closures ---
+   Verified 2026-12-25 from Transport Department traffic notice
+   (td.gov.hk index_id_90439) and Government press release
+   2026-12-17: market at Stanley Plaza Dec 18-20 & 24-27; each
+   day 11:00-21:00 Stanley New Street (Stanley Village Road to
+   Stanley Market Road) intermittently closed to all vehicles
+   except local residents, police, emergency and permit vehicles;
+   11:00-23:00 Stanley Main Street and Stanley Market Road are
+   pedestrianised; Citybus 6/6X/63/65/260 and Hong Kong Island
+   GMB 40/40X/52 strengthened as demand requires. This release
+   ships Dec 25 evening, so the notice is shown for the remaining
+   Dec 26-27 only and auto-expires after Dec 27. */
+const STANLEY_MARKET_DAYS = ['20261226', '20261227'];
+const STANLEY_SUMMARY = '🎄 赤柱市集封路';
+const STANLEY_DETAIL =
+  '🎄 赤柱聖誕市集封路（12月26–27日）：赤柱新街（赤柱村道至赤柱市場道一段）' +
+  '每日11:00–21:00間歇性封閉（當區居民、警方、緊急車輛及持許可證車輛除外）；' +
+  '赤柱大街及赤柱市場道每日11:00–23:00實施行人專用區。' +
+  '城巴6、6X、63、65、260號線，同港島專線小巴40、40X、52號線會視乎乘客需求加強服務。' +
+  '赤柱一帶交通預計繁忙，泊車位有限，盡量搭公共交通工具，預鬆時間。' +
+  '（來源：運輸署12月17日公布）';
+function stanleyMarketNotice(ms) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  if (!STANLEY_MARKET_DAYS.includes(dateKey(d))) return null;
+  return { summary: STANLEY_SUMMARY, detail: STANLEY_DETAIL };
+}
+/* Journey warning when the destination is Stanley itself (name in
+   any language, or coordinates in the Stanley village/market area)
+   on Dec 26-27 2026. A timed search for those dates warns too;
+   outside the dates it returns null (auto-expires). */
+function isStanleyPlace(place) {
+  if (!place) return false;
+  const name = String(place.name || '') + ' ' +
+    String(place.nameEn || '');
+  if (/赤柱|stanley/i.test(name)) return true;
+  const lat = Number(place.lat), lng = Number(place.lng);
+  return isFinite(lat) && isFinite(lng) &&
+    lat >= 22.205 && lat <= 22.235 && lng >= 114.205 && lng <= 114.225;
+}
+function stanleyJourneyWarning(place, ms) {
+  if (!isStanleyPlace(place)) return null;
+  const n = stanleyMarketNotice(ms);
+  return n ? '⚠️ ' + n.detail : null;
+}
 /* --- v2.87 Christmas atmosphere (米: 聖誕幾日加點氣氛) ---
    Santa hat beside the header title (v2.88: 米 said on the logo
    looked odd, 「放係米等車標題隔離就好」), gentle snow behind the cards and
@@ -8073,6 +8117,14 @@ const I18N_PHRASES_V325 = [
  'Choose the basemap: OpenStreetMap (default, full street labels) or Lands Department (official map). If OpenStreetMap tiles fail to load, maps fall back to Lands Department automatically. Your choice is remembered on this device and applies when maps reopen.'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V325);
+/* v3.27 Stanley Christmas market closures (whole strings first) */
+const I18N_PHRASES_V327 = [
+['🎄 赤柱市集封路','🎄 赤柱市集封路','🎄 Stanley market road closures'],
+['🎄 赤柱聖誕市集封路（12月26–27日）：赤柱新街（赤柱村道至赤柱市場道一段）每日11:00–21:00間歇性封閉（當區居民、警方、緊急車輛及持許可證車輛除外）；赤柱大街及赤柱市場道每日11:00–23:00實施行人專用區。城巴6、6X、63、65、260號線，同港島專線小巴40、40X、52號線會視乎乘客需求加強服務。赤柱一帶交通預計繁忙，泊車位有限，盡量搭公共交通工具，預鬆時間。（來源：運輸署12月17日公布）',
+ '🎄 赤柱圣诞市集封路（12月26–27日）：赤柱新街（赤柱村道至赤柱市场道一段）每日11:00–21:00间歇性封闭（当区居民、警方、紧急车辆及持许可证车辆除外）；赤柱大街及赤柱市场道每日11:00–23:00实施行人专用区。城巴6、6X、63、65、260号线，和港岛专线小巴40、40X、52号线会视乎乘客需求加强服务。赤柱一带交通预计繁忙，停车位有限，尽量乘搭公共交通工具，预留多点时间。（来源：运输署12月17日公布）',
+ '🎄 Stanley Christmas market road closures (26–27 Dec): Stanley New Street (between Stanley Village Road and Stanley Market Road) closes intermittently daily 11:00–21:00 (except local residents, police, emergency and permit vehicles); Stanley Main Street and Stanley Market Road are pedestrianised daily 11:00–23:00. Citybus routes 6, 6X, 63, 65 and 260, and Hong Kong Island green minibus routes 40, 40X and 52, will be strengthened as demand requires. Traffic around Stanley is expected to be busy and parking is limited — use public transport and allow extra time. (Source: Transport Department, 17 Dec)'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V327);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8811,7 +8863,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.26';
+const APP_VERSION = '3.27';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9798,6 +9850,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.27', '赤柱聖誕市集封路通知：12月26至27日去赤柱要留意，赤柱新街（赤柱村道至赤柱市場道一段）每日上午11時至晚上9時間歇性封閉，赤柱大街同赤柱市場道每日上午11時至晚上11時行人專用區；城巴6、6X、63、65、260同港島專線小巴40、40X、52會視乎需求加強服務。首頁通知一行會寫「赤柱市集封路」，㩒展開睇詳情；查搭法去赤柱嗰陣，結果上面亦會有警告，預鬆時間、盡量搭公共交通工具。通知只喺12月26至27日顯示，之後自動消失。資料來源：運輸署12月17日公布。',
+    '赤柱圣诞市集封路通知：12月26至27日去赤柱要留意，赤柱新街（赤柱村道至赤柱市场道一段）每日上午11时至晚上9时间歇性封闭，赤柱大街和赤柱市场道每日上午11时至晚上11时行人专用区；城巴6、6X、63、65、260和港岛专线小巴40、40X、52会视乎需求加强服务。首页通知一行会写「赤柱市集封路」，点击展开看详情；查路线去赤柱时，结果上面也会有警告，预留多点时间、尽量乘搭公共交通工具。通知只在12月26至27日显示，之后自动消失。资料来源：运输署12月17日公布。',
+    'Stanley Christmas market road closures: heading to Stanley on 26–27 December? Stanley New Street (between Stanley Village Road and Stanley Market Road) closes intermittently daily 11:00–21:00, and Stanley Main Street and Stanley Market Road are pedestrianised daily 11:00–23:00; Citybus 6, 6X, 63, 65 and 260 plus Hong Kong Island green minibuses 40, 40X and 52 are strengthened as demand requires. The one-line Home notice shows “Stanley market road closures” — tap Expand for details — and journey results to Stanley carry the same warning: allow extra time and use public transport. The notice shows on 26–27 December only, then disappears by itself. Source: Transport Department, 17 December.'],
   ['v3.26', '搭法時間同 Google 對照校正：米影相對比宏利廣場去機場，Google 最快 54–57 分鐘（觀塘綫／巴士轉 A28、A29 機場巴士），米等車就排 73 分鐘全程港鐵加機場快綫喺頭，A28／A29 唔見影。查到三個原因：一，巴士車程一律用市區速度計，A29 九龍灣去機場行青嶼幹線高速公路嗰段俾計到 88 分鐘，實際約 40 分鐘，而家長路段按高速公路速度計；二，觀塘太多巴士站近過牛頭角站，觀塘綫上車路線俾截走，根本冇生成到，而家港鐵上車路線唔會俾截；三，無障礙模式之前用分數排先過時間，而家無障礙只係值幾分鐘偏好，最快嗰個照排第一。修正後宏利廣場去機場最快約 55 分鐘，A28／A29 組合入返頭排。老實講明：我哋冇辦法每次查車即時問 Google 地圖對比（Google 路線 API 要付費帳戶），所以整咗一組 14 條代表性路線對照測試（機場、羅湖、跨區），每次出新版之前自動跑，時間偏差太大就會攔住唔出。',
     '路线时间与 Google 对照校正：米拍照对比宏利广场去机场，Google 最快 54–57 分钟（观塘线／巴士转 A28、A29 机场巴士），米等车却排 73 分钟全程港铁加机场快线在头，A28／A29 不见影。查到三个原因：一，巴士车程一律用市区速度计，A29 九龙湾去机场行青屿干线高速公路那段被计到 88 分钟，实际约 40 分钟，现在长路段按高速公路速度计；二，观塘太多巴士站近过牛头角站，观塘线上车路线被截走，根本没有生成，现在港铁上车路线不会被截；三，无障碍模式之前用分数排先过时间，现在无障碍只是值几分钟偏好，最快那个照排第一。修正后宏利广场去机场最快约 55 分钟，A28／A29 组合入回头排。老实讲明：我们没有办法每次查车实时问 Google 地图对比（Google 路线 API 要付费帐户），所以做了一组 14 条代表性路线对照测试（机场、罗湖、跨区），每次出新版之前自动跑，时间偏差太大就会拦住不出。',
     'Journey times calibrated against Google — Mai compared Manulife Place to the Airport: Google fastest 54–57 min (Kwun Tong Line / bus to A28/A29 airport buses), while Mai Dang Che led with a 73-min all-MTR + Airport Express option and A28/A29 were nowhere. Three causes found: bus ride time used one urban speed, so A29 Kowloon Bay to Airport over the Lantau Link expressway priced at 88 min instead of about 40 — long segments now use expressway speed; in Kwun Tong so many bus stops board closer than Ngau Tau Kok Station that the Kwun Tong Line boarding route was cut from the pool and never generated — MTR boarding routes are now never cut; Accessible mode ranked by score ahead of time — it is now worth only a few minutes of preference and the fastest option still leads. After the fix Manulife Place to Airport is about 55 min with A28/A29 combos up front. Said plainly: we cannot ask Google Maps live on every search (its Directions API needs a billed account), so a 14-journey benchmark set (airport, Lo Wu, cross-district) now runs automatically before every release and blocks it if times drift too far.'],
@@ -10050,7 +10105,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10059,6 +10114,8 @@ if (typeof module !== 'undefined' && module.exports) {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
     nextDeparture, evaluateTimedOption, evaluateArriveBy, clockText,
     festivalBanner, festivalWindows, festivalEntries, festDateText,
+    stanleyMarketNotice, stanleyJourneyWarning, isStanleyPlace,
+    STANLEY_SUMMARY, STANLEY_DETAIL, translateUiText,
     FEST_CHECK_LINE, FEST_HOLIDAY_LINE,
     MTR_INTERCHANGE_MIN, MTR_INTERCHANGE_PAIR_MIN,
     mtrInterchangeMinutes, isMtrInterchangePair, transferMinutesAt,
@@ -12919,6 +12976,10 @@ function renderInlineJourneyBox() {
       : '') + '</p>' +
     modePrefChipsHtml() +
     nightBannerHtml() +
+    (stanleyJourneyWarning(to, Date.now())
+      ? '<div class="stanley-banner">' +
+        esc(stanleyJourneyWarning(to, Date.now())) +
+        '</div>' : '') +
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
     (options.length
       ? options.map((o, i) => inlineJourneyCardHtml(o, cached.from, to, i)).join('')
@@ -13255,6 +13316,7 @@ function noticeSummaryParts() {
     parts.push(items.some(d => d.severity >= 2)
       ? '⛔ 嚴重提示'
       : '⚠️ ' + items.length + ' 則提示');
+  if (stanleyMarketNotice()) parts.push(STANLEY_SUMMARY);
   if (state.festivalText && !xmas)
     parts.push(newYear
       ? (new Date().getMonth() === 11 ? '🎆 除夕安排' : '🎆 新年安排')
@@ -13290,13 +13352,17 @@ function renderFestivalStrip(ms) {
   const el = $('#festival-strip');
   if (!el) return;
   if (ms != null) state.festivalMs = ms;
-  const text = festivalBanner(state.festivalMs == null ? Date.now() : state.festivalMs);
+  const atMs = state.festivalMs == null ? Date.now() : state.festivalMs;
+  const text = festivalBanner(atMs);
+  const stanley = stanleyMarketNotice(atMs);
   state.festivalText = text || '';
-  el.classList.toggle('hidden', !text);
-  el.innerHTML = text ? '<span class="banner-full">' + esc(text) +
+  el.classList.toggle('hidden', !text && !stanley);
+  el.innerHTML = (text ? '<span class="banner-full">' + esc(text) +
     ' <span class="festival-more">㩒入睇節日交通一頁 ›</span></span>' +
     '<button type="button" class="btn small festival-share-btn" ' +
-    'data-fest-share="">🎉 分享節日卡</button>' : '';
+    'data-fest-share="">🎉 分享節日卡</button>' : '') +
+    (stanley ? '<span class="banner-full stanley-detail">' +
+      esc(stanley.detail) + '</span>' : '');
   renderNoticeSummary();
 }
 function journeyTimedOpts() {
@@ -13572,6 +13638,10 @@ function renderJourneyResults() {
       : '') +
     '</p>' +
     nightBannerHtml() +
+    (stanleyJourneyWarning(to, timed ? timed.atMs : Date.now())
+      ? '<div class="stanley-banner">' +
+        esc(stanleyJourneyWarning(to, timed ? timed.atMs : Date.now())) +
+        '</div>' : '') +
     (raining ? '<div class="rain-banner">' + T('rainPick') +
       '（天文台有雨／暴雨警告，搭法按少步行＋港鐵優先排；' +
       '可以喺設定關閉）</div>' : '') +
@@ -15720,7 +15790,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.26-web.1' +
+    foot.textContent = '米等車網站版 v3.27-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18829,7 +18899,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.26-web.1';
+    supportVer.textContent = '米等車網站版 v3.27-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
