@@ -964,6 +964,16 @@ html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 .gateway-last{font-weight:600}
 @media (max-width:380px){.night-banner-actions .btn{flex-basis:110px}}
 
+/* v3.21 favourites collapsible sections: heading + toggle same
+   row, toggle pinned right, title/summary shrink and wrap. */
+.fav-sec-head{display:flex;align-items:flex-start;gap:10px}
+.fav-sec-head .set-h,.fav-sec-head .fav-group-head{flex:1 1 auto;min-width:0;margin-bottom:10px;overflow-wrap:anywhere}
+.fav-sec-head .fav-group-head{margin:16px 2px 8px}
+.fav-collapse-btn{flex:0 0 auto;min-height:44px;margin-top:2px;white-space:nowrap}
+.fav-sec-head:has(.fav-group-head) .fav-collapse-btn{margin-top:12px}
+.fav-sec-sum{font-size:calc(14px*var(--fs,1));font-weight:600;opacity:.75;overflow-wrap:anywhere}
+.fav-sec-body{min-width:0}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
