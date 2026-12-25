@@ -931,6 +931,26 @@ html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 .festival-share-btn{margin-top:8px;min-height:44px;max-width:100%;white-space:normal}
 @media (max-width:380px){.home-work-go{flex-basis:120px}.home-smart-go{flex-basis:120px}}
 
+/* v3.19 backup / help / tour. Flex children shrink, long codes
+   wrap, no horizontal scroll at 320/360/412 or 特大 font. */
+.backup-actions{flex-wrap:wrap}
+.backup-actions .btn{flex:1 1 140px;min-width:0;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+.backup-code{width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-all}
+.backup-file-label{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;max-width:100%;white-space:normal}
+.backup-file-input{max-width:100%}
+.tour-overlay{position:fixed;inset:0;z-index:1200;background:rgba(6,30,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.tour-card{background:var(--surface);color:var(--ink);border-radius:20px;padding:26px 22px;max-width:480px;width:100%;min-width:0;box-sizing:border-box;text-align:center;max-height:92vh;overflow:auto}
+.tour-icon{font-size:calc(64px*var(--fs,1));line-height:1.2}
+.tour-title{font-size:calc(28px*var(--fs,1));margin:10px 0;line-height:1.35;overflow-wrap:anywhere}
+.tour-body{font-size:calc(20px*var(--fs,1));line-height:1.65;text-align:left;overflow-wrap:anywhere}
+.tour-progress{font-size:calc(15px*var(--fs,1));opacity:.75;margin:14px 0 6px}
+.tour-dots{display:flex;justify-content:center;gap:8px;margin:6px 0 16px}
+.tour-dot{width:12px;height:12px;border-radius:50%;background:var(--line);display:inline-block}
+.tour-dot.on{background:var(--green)}
+.tour-actions{flex-wrap:wrap}
+.tour-actions .btn{flex:1 1 120px;min-width:0;min-height:56px;font-size:calc(19px*var(--fs,1));white-space:normal}
+@media (max-width:380px){.tour-card{padding:20px 16px}.backup-actions .btn{flex-basis:120px}}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}

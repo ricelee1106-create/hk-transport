@@ -7931,6 +7931,14 @@ const I18N_PHRASES_V318 = [
 ['已生成節日分享卡，可以分享俾朋友。','已生成节日分享卡，可以分享给朋友。','Festival card created — share it with friends.'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V318);
+/* v3.19 backup / help / tour card titles (bodies render
+   per-language with data-no-i18n) */
+const I18N_PHRASES_V319 = [
+['💾 收藏備份／還原','💾 收藏备份／还原','💾 Backup & restore favourites'],
+['🆘 一鍵截圖求助','🆘 一键截图求助','🆘 One-tap help card'],
+['🎓 新用戶導覽','🎓 新用户导览','🎓 New-user tour'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V319);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8669,7 +8677,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.18';
+const APP_VERSION = '3.19';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8871,7 +8879,465 @@ function stationRouteList(stopIdx) {
       String(routeCode(b.route)), 'en', { numeric: true }));
   return out;
 }
+/* --- v3.19 item 9: 收藏備份／還原 (pure) ---
+   Export/import favourites, saved destinations, favourite
+   journeys, custom groups, home/work and settings as a
+   downloadable JSON file or a copyable text code. Deliberately
+   EXCLUDED: GPS/manual centre, payment data (none is stored),
+   trip/fare log, recent journeys and place history — the UI
+   says so plainly. Everything stays on the user's devices;
+   nothing is uploaded. Import validates shape, caps sizes,
+   whitelists setting values and HK-range coordinates, and
+   offers merge (keep mine, add theirs) vs replace. */
+const BACKUP_KIND = 'mai-dang-che-backup';
+const BACKUP_SETTING_KEYS = ['theme', 'lang', 'fontSize', 'verseOff',
+  'accessMode', 'fareType', 'sortMode', 'jModePref', 'leadMin',
+  'rainBoost', 'commuteOff', 'smartSuggestOff', 'getOffVibrate',
+  'routeSearchMode', 'dataAutoCheck', 'nightSafety'];
+const BACKUP_SETTING_VALUES = {
+  lang: ['tc', 'sc', 'en'],
+  fontSize: ['standard', 'large', 'xl'],
+  verseOff: ['0', '1'], accessMode: ['0', '1'],
+  fareType: ['adult', 'child', 'concession'],
+  sortMode: ['fast', 'cheap', 'walk', 'transfer', 'access'],
+  jModePref: ['all', 'direct', 'mtr', 'road'],
+  leadMin: ['5', '10', '15', '20'],
+  rainBoost: ['0', '1'], commuteOff: ['0', '1'],
+  smartSuggestOff: ['0', '1'], getOffVibrate: ['0', '1'],
+  routeSearchMode: ['code', 'text'], dataAutoCheck: ['0', '1'],
+  nightSafety: ['on', 'off', '']
+};
+function backupCleanStr(v, max) {
+  return typeof v === 'string' ? v.trim().slice(0, max || 120) : '';
+}
+function backupCleanPlace(p) {
+  if (!p || typeof p !== 'object') return null;
+  const lat = Number(p.lat), lng = Number(p.lng);
+  const name = backupCleanStr(p.name, 120);
+  if (!name || !isFinite(lat) || !isFinite(lng) ||
+      lat < 22.0 || lat > 22.7 || lng < 113.7 || lng > 114.6)
+    return null;
+  const out = { name, lat, lng };
+  const nameEn = backupCleanStr(p.nameEn, 120);
+  if (nameEn) out.nameEn = nameEn;
+  return out;
+}
+function backupCleanSettings(s) {
+  const out = {};
+  if (!s || typeof s !== 'object') return out;
+  for (const k of BACKUP_SETTING_KEYS) {
+    if (s[k] == null) continue;
+    const v = String(s[k]);
+    if (k === 'theme') {
+      if (/^[a-z]{3,20}$/.test(v)) out[k] = v;
+    } else if ((BACKUP_SETTING_VALUES[k] || []).includes(v)) out[k] = v;
+  }
+  return out;
+}
+function backupCleanData(d) {
+  const src = (d && typeof d === 'object') ? d : {};
+  const favourites = (Array.isArray(src.favourites)
+    ? src.favourites : []).slice(0, 300).map(f => {
+      if (!f || typeof f !== 'object') return null;
+      const key = backupCleanStr(f.key, 200);
+      if (!key) return null;
+      return { key,
+        mode: [0, 1, 2, 3].includes(Number(f.mode)) ? Number(f.mode) : 0,
+        code: backupCleanStr(f.code, 20),
+        dest: backupCleanStr(f.dest, 80),
+        stopName: backupCleanStr(f.stopName, 80),
+        pos: Math.max(0, Math.min(500, Number(f.pos) || 0)),
+        stopId: backupCleanStr(f.stopId, 60),
+        group: backupCleanStr(f.group, 60),
+        ord: Number(f.ord) || 0 };
+    }).filter(Boolean);
+  const favDestinations = (Array.isArray(src.favDestinations)
+    ? src.favDestinations : []).slice(0, 100).map(x => {
+      if (!x || typeof x !== 'object') return null;
+      const place = backupCleanPlace(x.place);
+      const label = backupCleanStr(x.label, 60);
+      if (!place || !label) return null;
+      return { id: backupCleanStr(x.id, 60) ||
+                 'd' + Math.abs(place.lat * 1e5 | 0) + '-' +
+                 Math.abs(place.lng * 1e5 | 0),
+        kind: ['home', 'work'].includes(x.kind) ? x.kind : '',
+        label, icon: backupCleanStr(x.icon, 8) || '⭐',
+        uses: Math.max(0, Number(x.uses) || 0),
+        seq: Number(x.seq) || 0, place,
+        group: backupCleanStr(x.group, 60),
+        ord: Number(x.ord) || 0 };
+    }).filter(Boolean);
+  const favGroups = (Array.isArray(src.favGroups)
+    ? src.favGroups : []).slice(0, 50).map(g => {
+      if (!g || typeof g !== 'object') return null;
+      const id = backupCleanStr(g.id, 60);
+      const name = backupCleanStr(g.name, 40);
+      return id && name ? { id, name } : null;
+    }).filter(Boolean);
+  const favJourneys = (Array.isArray(src.favJourneys)
+    ? src.favJourneys : []).slice(0, 100).map(j => {
+      if (!j || typeof j !== 'object') return null;
+      const from = backupCleanPlace(j.from);
+      const to = backupCleanPlace(j.to);
+      return from && to ? { from, to,
+        at: Number(j.at) || 0 } : null;
+    }).filter(Boolean);
+  const savedPlaces = {};
+  if (src.savedPlaces && typeof src.savedPlaces === 'object') {
+    for (const k of ['home', 'work']) {
+      const p = backupCleanPlace(src.savedPlaces[k]);
+      if (p) savedPlaces[k] = p;
+    }
+  }
+  return { favourites, favDestinations, favGroups, favJourneys,
+           savedPlaces, settings: backupCleanSettings(src.settings) };
+}
+function buildBackup(data, nowMs) {
+  return { app: 'mai-dang-che', kind: BACKUP_KIND, version: 1,
+    appVersion: APP_VERSION,
+    exportedAt: new Date(nowMs == null ? Date.now() : nowMs)
+      .toISOString(),
+    data: backupCleanData(data) };
+}
+function backupChecksum(text) {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++)
+    h = ((h << 5) + h + text.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+const B64_CHARS =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function utf8ToB64Url(text) {
+  const bytes = unescape(encodeURIComponent(text));
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes.charCodeAt(i);
+    const b = i + 1 < bytes.length ? bytes.charCodeAt(i + 1) : 0;
+    const c = i + 2 < bytes.length ? bytes.charCodeAt(i + 2) : 0;
+    out += B64_CHARS[a >> 2] + B64_CHARS[((a & 3) << 4) | (b >> 4)] +
+      (i + 1 < bytes.length
+        ? B64_CHARS[((b & 15) << 2) | (c >> 6)] : '=') +
+      (i + 2 < bytes.length ? B64_CHARS[c & 63] : '=');
+  }
+  return out.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64UrlToUtf8(code) {
+  const s = String(code).replace(/-/g, '+').replace(/_/g, '/');
+  let bytes = '';
+  let buf = 0, bits = 0;
+  for (const ch of s) {
+    const v = B64_CHARS.indexOf(ch);
+    if (v < 0) throw new Error('bad-code');
+    buf = (buf << 6) | v; bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes += String.fromCharCode((buf >> bits) & 255);
+    }
+  }
+  return decodeURIComponent(escape(bytes));
+}
+function backupToCode(backup) {
+  const body = utf8ToB64Url(JSON.stringify(backup));
+  return 'MDC1.' + body + '.' + backupChecksum(body);
+}
+/* Accepts the text code OR raw backup JSON (file contents).
+   Returns {ok:true, backup} or {ok:false, error} where error is
+   'empty' | 'bad-code' | 'bad-checksum' | 'bad-shape'. */
+function parseBackupInput(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return { ok: false, error: 'empty' };
+  let obj = null;
+  if (raw.startsWith('{')) {
+    try { obj = JSON.parse(raw); }
+    catch (e) { return { ok: false, error: 'bad-code' }; }
+  } else {
+    const m = raw.replace(/\s+/g, '')
+      .match(/^MDC1\.([A-Za-z0-9_-]+)\.([a-z0-9]+)$/);
+    if (!m) return { ok: false, error: 'bad-code' };
+    if (backupChecksum(m[1]) !== m[2])
+      return { ok: false, error: 'bad-checksum' };
+    try { obj = JSON.parse(b64UrlToUtf8(m[1])); }
+    catch (e) { return { ok: false, error: 'bad-code' }; }
+  }
+  if (!obj || obj.kind !== BACKUP_KIND || !obj.data ||
+      typeof obj.data !== 'object')
+    return { ok: false, error: 'bad-shape' };
+  return { ok: true, backup: { app: 'mai-dang-che',
+    kind: BACKUP_KIND, version: 1,
+    appVersion: backupCleanStr(obj.appVersion, 20),
+    exportedAt: backupCleanStr(obj.exportedAt, 40),
+    data: backupCleanData(obj.data) } };
+}
+function backupCounts(data) {
+  const d = backupCleanData(data);
+  return { favourites: d.favourites.length,
+    destinations: d.favDestinations.length,
+    groups: d.favGroups.length,
+    journeys: d.favJourneys.length,
+    settings: Object.keys(d.settings).length };
+}
+/* Merge: keep current, add imported items not already present
+   (favourites by key, destinations by kind or label+place,
+   groups by id/name with reference remapping, journeys by
+   from/to, home/work only into empty slots, settings only
+   where currently unset). Replace: imported sections win
+   wholesale. Pure — inputs are not mutated. */
+function mergeBackup(current, imported, mode) {
+  const cur = backupCleanData(current);
+  const imp = backupCleanData(imported);
+  if (mode === 'replace') return imp;
+  const groupRemap = {};
+  const groups = [...cur.favGroups];
+  for (const g of imp.favGroups) {
+    const byId = groups.find(x => x.id === g.id);
+    const byName = groups.find(x => x.name === g.name);
+    if (byId) continue;
+    if (byName) { groupRemap[g.id] = byName.id; continue; }
+    groups.push(g);
+  }
+  const remap = id => groupRemap[id] || id || '';
+  const favKeys = new Set(cur.favourites.map(f => f.key));
+  const favourites = [...cur.favourites,
+    ...imp.favourites.filter(f => !favKeys.has(f.key))
+      .map(f => ({ ...f, group: remap(f.group) }))];
+  const destKey = d => d.kind
+    ? 'kind:' + d.kind
+    : d.label + '|' + d.place.lat.toFixed(4) + ',' +
+      d.place.lng.toFixed(4);
+  const destKeys = new Set(cur.favDestinations.map(destKey));
+  const destIds = new Set(cur.favDestinations.map(d => d.id));
+  const favDestinations = [...cur.favDestinations];
+  for (const d of imp.favDestinations) {
+    if (destKeys.has(destKey(d))) continue;
+    const copy = { ...d, group: remap(d.group) };
+    if (destIds.has(copy.id)) copy.id = copy.id + '-imp';
+    destIds.add(copy.id);
+    favDestinations.push(copy);
+  }
+  const journeyKey = j => j.from.name + '>' + j.to.name + '|' +
+    j.from.lat.toFixed(4) + ',' + j.to.lat.toFixed(4);
+  const journeyKeys = new Set(cur.favJourneys.map(journeyKey));
+  const favJourneys = [...cur.favJourneys,
+    ...imp.favJourneys.filter(j => !journeyKeys.has(journeyKey(j)))];
+  const savedPlaces = { ...imp.savedPlaces, ...cur.savedPlaces };
+  const settings = { ...imp.settings, ...cur.settings };
+  return { favourites, favDestinations, favGroups: groups,
+           favJourneys, savedPlaces, settings };
+}
+const BACKUP_STRINGS = {
+  tc: { title: '💾 收藏備份／還原',
+    intro: '將收藏路線、收藏目的地、收藏行程、分組同設定（主題／語言／字體／經文／無障礙等）備份做一個檔案或者一段文字碼，換機或者重裝之後貼返入嚟就還原到。唔包括 GPS 位置、付款資料、車費月結記錄同搜尋歷史。備份只喺你手上，唔會上傳。',
+    exportFile: '⬇️ 下載備份檔案', exportCode: '📋 複製備份碼',
+    shareCode: '📤 分享備份碼',
+    counts: c => '而家有：收藏路線 ' + c.favourites + ' 條、收藏目的地 ' +
+      c.destinations + ' 個、分組 ' + c.groups + ' 個、收藏行程 ' +
+      c.journeys + ' 個、設定 ' + c.settings + ' 項。',
+    importHead: '還原：貼上備份碼（或者揀備份檔案）',
+    importPlaceholder: '貼上 MDC1. 開頭嘅備份碼…',
+    importFile: '📁 揀備份檔案', merge: '合併（保留而家嘅，加埋備份嘅）',
+    replace: '取代（用備份完全取代而家嘅收藏同設定）',
+    doImport: '還原', copied: '備份碼已複製，貼去記事簿或者傳俾自己保存。',
+    downloaded: '備份檔案已下載，請保存好。',
+    imported: (m, c) => '還原完成（' + (m === 'replace' ? '取代' : '合併') +
+      '）：收藏路線 ' + c.favourites + ' 條、收藏目的地 ' +
+      c.destinations + ' 個、分組 ' + c.groups + ' 個。',
+    errEmpty: '未貼上備份碼。',
+    errBad: '備份碼唔正確，唔係米等車備份碼，請檢查有冇貼漏或者貼錯。',
+    errChecksum: '備份碼損壞或者唔完整（校驗唔通過），請重新複製完整備份碼再試。',
+    errShape: '呢段文字唔係米等車備份，冇還原任何嘢。',
+    appFileNote: 'App 版下載檔案可能唔支援，請用「複製／分享備份碼」保存；還原就貼返備份碼。' },
+  sc: { title: '💾 收藏备份／还原',
+    intro: '将收藏路线、收藏目的地、收藏行程、分组和设置（主题／语言／字体／经文／无障碍等）备份成一个档案或者一段文字码，换机或者重装之后贴回来就还原到。不包括 GPS 位置、付款资料、车费月结记录和搜寻历史。备份只在你手上，不会上传。',
+    exportFile: '⬇️ 下载备份档案', exportCode: '📋 复制备份码',
+    shareCode: '📤 分享备份码',
+    counts: c => '现在有：收藏路线 ' + c.favourites + ' 条、收藏目的地 ' +
+      c.destinations + ' 个、分组 ' + c.groups + ' 个、收藏行程 ' +
+      c.journeys + ' 个、设置 ' + c.settings + ' 项。',
+    importHead: '还原：贴上备份码（或者选备份档案）',
+    importPlaceholder: '贴上 MDC1. 开头的备份码…',
+    importFile: '📁 选备份档案', merge: '合并（保留现在的，加上备份的）',
+    replace: '取代（用备份完全取代现在的收藏和设置）',
+    doImport: '还原', copied: '备份码已复制，贴去记事簿或者传给自己保存。',
+    downloaded: '备份档案已下载，请保存好。',
+    imported: (m, c) => '还原完成（' + (m === 'replace' ? '取代' : '合并') +
+      '）：收藏路线 ' + c.favourites + ' 条、收藏目的地 ' +
+      c.destinations + ' 个、分组 ' + c.groups + ' 个。',
+    errEmpty: '未贴上备份码。',
+    errBad: '备份码不正确，不是米等车备份码，请检查有没有贴漏或者贴错。',
+    errChecksum: '备份码损坏或者不完整（校验不通过），请重新复制完整备份码再试。',
+    errShape: '这段文字不是米等车备份，没有还原任何东西。',
+    appFileNote: 'App 版下载档案可能不支援，请用「复制／分享备份码」保存；还原就贴回备份码。' },
+  en: { title: '💾 Backup & restore favourites',
+    intro: 'Back up favourite routes, saved destinations, saved journeys, groups and settings (theme, language, font size, verse, accessibility and more) as a file or a text code, then paste it back after changing phones or reinstalling. GPS location, payment data, the fare log and search history are NOT included. The backup stays with you — nothing is uploaded.',
+    exportFile: '⬇️ Download backup file', exportCode: '📋 Copy backup code',
+    shareCode: '📤 Share backup code',
+    counts: c => 'You have: ' + c.favourites + ' favourite routes, ' +
+      c.destinations + ' saved destinations, ' + c.groups +
+      ' groups, ' + c.journeys + ' saved journeys, ' +
+      c.settings + ' settings.',
+    importHead: 'Restore: paste a backup code (or choose a backup file)',
+    importPlaceholder: 'Paste a backup code starting with MDC1.…',
+    importFile: '📁 Choose backup file',
+    merge: 'Merge (keep mine, add the backup)',
+    replace: 'Replace (backup replaces my favourites and settings)',
+    doImport: 'Restore',
+    copied: 'Backup code copied — paste it into notes or send it to yourself.',
+    downloaded: 'Backup file downloaded — keep it safe.',
+    imported: (m, c) => 'Restore done (' +
+      (m === 'replace' ? 'replace' : 'merge') + '): ' +
+      c.favourites + ' favourite routes, ' + c.destinations +
+      ' saved destinations, ' + c.groups + ' groups.',
+    errEmpty: 'No backup code pasted yet.',
+    errBad: 'That is not a valid Mai Dang Che backup code — check nothing was missed or mistyped.',
+    errChecksum: 'The backup code is damaged or incomplete (checksum failed) — copy the whole code again and retry.',
+    errShape: 'That text is not a Mai Dang Che backup — nothing was restored.',
+    appFileNote: 'File download may not work in the app — use Copy/Share backup code to save, and paste the code to restore.' }
+};
+
+/* --- v3.19 item 14: 一鍵截圖求助 (pure) ---
+   A help card image + text a user can send to family or the
+   developer: app version, current screen, last journey/route
+   summary, feedback email. Personal location is included ONLY
+   when the user explicitly ticks the opt-in box. */
+const HELP_TAB_NAMES = {
+  tc: { journey: '去邊度（查搭法）', nearby: '附近', routes: '查路線',
+        favs: '收藏', settings: '設定' },
+  sc: { journey: '去哪里（查路线）', nearby: '附近', routes: '查路线',
+        favs: '收藏', settings: '设置' },
+  en: { journey: 'Journey planner', nearby: 'Nearby',
+        routes: 'Route search', favs: 'Favourites',
+        settings: 'Settings' }
+};
+const HELP_STRINGS = {
+  tc: { title: '🆘 一鍵截圖求助',
+    intro: '㩒一個掣，生成一張求助圖加一段文字，經系統分享俾家人或者開發者。入面有 App 版本、你而家喺邊一頁、最近查嘅搭法／路線，同意見電郵。預設唔包括你嘅位置；要俾家人知你喺邊，先剔下面個格。',
+    includeLoc: '包括我而家位置（只會喺今次分享入面，唔會儲存）',
+    go: '🆘 生成求助圖同文字分享',
+    head: '🆘 米等車求助', version: 'App 版本：v', screen: '而家畫面：',
+    journey: '最近搭法：', route: '最近路線：', time: '時間：',
+    email: '意見電郵：', none: '（未查搭法）',
+    loc: '我而家位置：', locLink: '地圖連結：',
+    locating: '偵測緊位置…（只會加喺今次求助入面）',
+    locFail: '偵測唔到位置，求助圖照樣生成，冇包括位置。',
+    done: '已生成求助圖，可以分享俾家人或者開發者。',
+    copied: '求助文字已複製，可以貼去 WhatsApp 或者電郵。' },
+  sc: { title: '🆘 一键截图求助',
+    intro: '点一个按钮，生成一张求助图加一段文字，经系统分享给家人或者开发者。里面有 App 版本、你现在在哪一页、最近查的路线，和意见电邮。默认不包括你的位置；要给家人知你在哪里，先勾下面个格。',
+    includeLoc: '包括我现在位置（只会在今次分享里面，不会储存）',
+    go: '🆘 生成求助图和文字分享',
+    head: '🆘 米等车求助', version: 'App 版本：v', screen: '现在画面：',
+    journey: '最近路线：', route: '最近路线：', time: '时间：',
+    email: '意见电邮：', none: '（未查路线）',
+    loc: '我现在位置：', locLink: '地图链接：',
+    locating: '侦测紧位置…（只会加在今次求助里面）',
+    locFail: '侦测不到位置，求助图照样生成，没有包括位置。',
+    done: '已生成求助图，可以分享给家人或者开发者。',
+    copied: '求助文字已复制，可以贴去 WhatsApp 或者电邮。' },
+  en: { title: '🆘 One-tap help card',
+    intro: 'One tap makes a help image plus text to share with family or the developer: app version, which screen you are on, your last journey/route, and the feedback email. Your location is NOT included by default — tick the box below only if you want family to see where you are.',
+    includeLoc: 'Include my current location (this share only, never stored)',
+    go: '🆘 Create help image & text to share',
+    head: '🆘 Mai Dang Che help', version: 'App version: v',
+    screen: 'Current screen: ', journey: 'Last journey: ',
+    route: 'Last route: ', time: 'Time: ',
+    email: 'Feedback email: ', none: '(no journey searched yet)',
+    loc: 'My location: ', locLink: 'Map link: ',
+    locating: 'Detecting location… (added to this help card only)',
+    locFail: 'Location unavailable — help card created without it.',
+    done: 'Help image created — share it with family or the developer.',
+    copied: 'Help text copied — paste it into WhatsApp or email.' }
+};
+function helpCardData(opts) {
+  const o = opts || {};
+  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
+  const L = HELP_STRINGS[lang];
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  const d = new Date(nowMs);
+  const pad = n => String(n).padStart(2, '0');
+  const timeText = d.getFullYear() + '-' + pad(d.getMonth() + 1) +
+    '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' +
+    pad(d.getMinutes());
+  const lines = [
+    L.version + (o.version || APP_VERSION),
+    L.screen + ((HELP_TAB_NAMES[lang] || {})[o.tab] || o.tab || '-'),
+    L.time + timeText
+  ];
+  if (o.journey) lines.push(L.journey + o.journey);
+  else if (o.route) lines.push(L.route + o.route);
+  else lines.push(L.journey + L.none);
+  if (o.location && o.location.lat != null)
+    lines.push(L.loc + Number(o.location.lat).toFixed(5) + ', ' +
+      Number(o.location.lng).toFixed(5));
+  lines.push(L.email + FEEDBACK_EMAIL);
+  return { lang, head: L.head, lines, timeText,
+    location: o.location && o.location.lat != null
+      ? { lat: o.location.lat, lng: o.location.lng } : null };
+}
+function helpShareText(data) {
+  const L = HELP_STRINGS[data.lang] || HELP_STRINGS.tc;
+  let text = data.head + '\n' + data.lines.join('\n');
+  if (data.location)
+    text += '\n' + L.locLink + 'https://www.google.com/maps?q=' +
+      data.location.lat + ',' + data.location.lng;
+  text += '\n' + SHARE_SITE_URL;
+  return text;
+}
+
+/* --- v3.19 item 15: 新用戶導覽 (pure) ---
+   Three large-text steps on first open only. Returning users
+   (any favourites/destinations/history/settings already on the
+   device) never see it and are never blocked. Replay lives in
+   Settings. */
+const TOUR_STEPS = {
+  tc: [
+    { icon: '🧭', title: '查車：去邊度？',
+      body: '喺「去邊度」入目的地，或者㩒「📍 我附近有咩車」，即刻睇到巴士、港鐵、小巴點搭、幾耐到、車費幾多。唔使登入，冇廣告。' },
+    { icon: '⭐', title: '收藏：常用一㩒就查',
+      body: '將屋企、公司同常用路線加入收藏，之後喺首頁一㩒「返屋企／返工」就自動偵測位置查搭法，唔使再入過。' },
+    { icon: '📣', title: '分享：俾家人朋友',
+      body: '查好搭法可以一㩒分享俾家人，連圖帶文字；覺得好用，喺設定分享俾朋友一齊查車。' }
+  ],
+  sc: [
+    { icon: '🧭', title: '查车：去哪里？',
+      body: '在「去哪里」入目的地，或者点「📍 我附近有什么车」，即刻看到巴士、港铁、小巴怎么乘、多久到、车费多少。不用登入，没有广告。' },
+    { icon: '⭐', title: '收藏：常用一点就查',
+      body: '将家里、公司和常用路线加入收藏，之后在首页一点「回家／上班」就自动侦测位置查路线，不用再入过。' },
+    { icon: '📣', title: '分享：给家人朋友',
+      body: '查好路线可以一点分享给家人，连图带文字；觉得好用，在设置分享给朋友一起查车。' }
+  ],
+  en: [
+    { icon: '🧭', title: 'Find your ride',
+      body: 'Enter a destination in Journey, or tap “📍 Buses near me” to see bus, MTR and minibus options with times and fares. No login, no ads.' },
+    { icon: '⭐', title: 'Favourites: one tap',
+      body: 'Save home, work and your usual routes. Then one tap on Home/Work detects where you are and plans the journey — no typing again.' },
+    { icon: '📣', title: 'Share with family',
+      body: 'Share a journey with family in one tap, image and text together. If it helps you, share the app with friends from Settings.' }
+  ]
+};
+const TOUR_STRINGS = {
+  tc: { skip: '跳過', next: '下一步', done: '開始用', step: (a, b) =>
+          '第 ' + a + '／' + b + ' 步', replay: '🎓 重溫新用戶導覽',
+        replayHint: '三步睇晒點查車、收藏同分享，大字版，隨時可以跳過。' },
+  sc: { skip: '跳过', next: '下一步', done: '开始用', step: (a, b) =>
+          '第 ' + a + '／' + b + ' 步', replay: '🎓 重温新用户导览',
+        replayHint: '三步看完怎么查车、收藏和分享，大字版，随时可以跳过。' },
+  en: { skip: 'Skip', next: 'Next', done: 'Start', step: (a, b) =>
+          'Step ' + a + ' of ' + b, replay: '🎓 Replay the new-user tour',
+        replayHint: 'Three large-text steps: find a ride, favourites, sharing. Skippable any time.' }
+};
+function shouldShowTour(evidence) {
+  const e = evidence || {};
+  if (e.tourSeen) return false;
+  /* Any sign of a returning user: never block them. */
+  if (e.hasFavourites || e.hasDestinations || e.hasRecents ||
+      e.hasHistory || e.hasSettings) return false;
+  return true;
+}
+
 const CHANGELOG = [
+  ['v3.19', '收藏備份／還原＋一鍵截圖求助＋新用戶導覽：米揀咗三樣優化。第一，設定新加「💾 收藏備份／還原」：收藏路線、收藏目的地、收藏行程、分組同設定（主題／語言／字體／經文／無障礙等）可以備份做一個檔案或者一段文字碼，換機或者重裝之後貼返入嚟就還原到；還原可以揀合併（保留而家嘅，加埋備份嘅）或者取代，備份碼打錯或者唔完整會清楚話你知，唔會亂還原。唔包括 GPS 位置、付款資料、車費月結記錄同搜尋歷史，備份只喺你手上，唔會上傳。第二，「🆘 一鍵截圖求助」：㩒一個掣生成求助圖加文字，經系統分享俾家人或者開發者，入面有 App 版本、你而家喺邊一頁、最近查嘅搭法／路線同意見電郵；預設唔包括位置，要俾家人知你喺邊，先自己剔格加入，位置唔會儲存。第三，新用戶第一次開 App 會有三步大字導覽（查車／收藏／分享），隨時跳過；用開嘅朋友唔會俾佢阻住，想重溫可以喺設定「🎓 新用戶導覽」再睇。',
+    '收藏备份／还原＋一键截图求助＋新用户导览：米选了三样优化。第一，设置新加「💾 收藏备份／还原」：收藏路线、收藏目的地、收藏行程、分组和设置（主题／语言／字体／经文／无障碍等）可以备份成一个档案或者一段文字码，换机或者重装之后贴回来就还原到；还原可以选合并（保留现在的，加上备份的）或者取代，备份码打错或者不完整会清楚告诉你，不会乱还原。不包括 GPS 位置、付款资料、车费月结记录和搜寻历史，备份只在你手上，不会上传。第二，「🆘 一键截图求助」：点一个按钮生成求助图加文字，经系统分享给家人或者开发者，里面有 App 版本、你现在在哪一页、最近查的路线和意见电邮；默认不包括位置，要给家人知你在哪里，先自己勾格加入，位置不会储存。第三，新用户第一次开 App 会有三步大字导览（查车／收藏／分享），随时跳过；用开的朋友不会被它阻住，想重温可以在设置「🎓 新用户导览」再看。',
+    'Backup & restore, one-tap help card and a new-user tour — three of Mai’s picks. First, Settings gains “💾 Backup & restore favourites”: favourite routes, saved destinations, saved journeys, groups and settings (theme, language, font size, verse, accessibility and more) back up to a file or a text code, and paste back after changing phones or reinstalling. Restore can merge (keep mine, add the backup) or replace, and a mistyped or incomplete code is reported clearly — never restored blindly. GPS location, payment data, the fare log and search history are not included, and the backup stays with you, never uploaded. Second, “🆘 One-tap help card”: one tap makes a help image plus text to share with family or the developer — app version, which screen you are on, your last journey/route and the feedback email. Location is excluded by default; tick the box yourself only if you want family to see where you are, and it is never stored. Third, first-time users get a three-step large-text tour (find a ride / favourites / share), skippable any time; existing users are never blocked, and the tour can be replayed from Settings.'],
   ['v3.18', '一鍵返屋企／返工加強＋智能建議＋節日倒數分享卡：米揀咗三樣優化。第一，首頁「我嘅常用」最頂有「🏠 返屋企」「💼 返工」大掣（用返收藏目的地入面嘅屋企／公司，唔使入兩次），掣下面直接寫最快搭法：邊種交通邊條線、下一班約等幾耐、全程約幾耐；攞到即時班次會標明「即時等車」，攞唔到就老實寫估計，未偵測到位置就寫「㩒入查時間」唔亂估，一㩒照舊自動偵測位置查搭法。第二，首頁加咗「💡 你可能想去」智能建議：按你最近搜尋過嘅目的地、收藏目的地用得幾多，同埋你通常邊個鐘數去邊度（例如朝早返工、夜晚返屋企），建議最多三個，一㩒就由你而家位置查點去；🔒 只喺你部機計算，唔會上傳，唔會儲存你嘅位置。設定新加「💡 智能建議」卡，可以關咗佢，或者清除搜尋歷史重新學習。第三，節日倒數分享卡：設定「🎉 節日交通」每張節日卡同首頁節日提示都有分享掣，生成一張圖加文字俾家人朋友——節日祝福、仲有幾多日、通宵班次安排（已公布嘅寫明，未公布嘅老實寫未公布，唔估），加網站連結，繁／簡／英跟你嘅語言；冇收款碼，純粹分享節日安排。',
     '一键回家／上班加强＋智能建议＋节日倒数分享卡：米选了三样优化。第一，首页「我的常用」最顶有「🏠 回家」「💼 上班」大按钮（用回收藏目的地里面的家里／公司，不用入两次），按钮下面直接写最快路线：哪种交通哪条线、下一班约等多久、全程约多久；取到实时班次会标明「实时等车」，取不到就老实写估计，未侦测到位置就写「点入查时间」不乱估，一点照旧自动侦测位置查路线。第二，首页加了「💡 你可能想去」智能建议：按你最近搜寻过的目的地、收藏目的地用得多少，和你通常哪个钟数去哪里（例如早上上班、晚上回家），建议最多三个，一点就由你现在位置查怎么去；🔒 只在你部机计算，不会上传，不会储存你的位置。设定新加「💡 智能建议」卡，可以关掉它，或者清除搜寻历史重新学习。第三，节日倒数分享卡：设定「🎉 节日交通」每张节日卡和首页节日提示都有分享按钮，生成一张图加文字给家人朋友——节日祝福、还有多少日、通宵班次安排（已公布的写明，未公布的老实写未公布，不估），加网站连结，繁／简／英跟你的语言；没有收款码，纯粹分享节日安排。',
     'One-tap Home/Work upgrade + smart suggestions + festival countdown card: three improvements Mai picked. First, Home now starts with big “🏠 Home” and “💼 Work” buttons (using the home/work already in your saved destinations — no entering twice), each showing the fastest journey underneath: which mode and route, how long to the next departure, and the total time. A live wait is labelled live, otherwise it honestly says estimate, and with no position yet it says “Tap to check time” rather than guessing; one tap still detects where you are and plans the journey. Second, Home gains “💡 You may want to go to” smart suggestions: up to three places from your recent searches, how often you use saved destinations, and the time of day you usually go (work in the morning, home in the evening) — one tap plans from where you are now. 🔒 Calculated on your device only, never uploaded, and your location is not stored. A new Settings card can turn suggestions off or clear the search history to relearn. Third, a festival countdown share card: every festival card in Settings and the Home festival notice now has a share button that makes an image plus text for family and friends — greeting, days to go, and the overnight arrangements (announced ones stated, unannounced ones honestly marked as not announced), with the site link, in your language. No payment QR — just the festival arrangements.'],
@@ -9100,7 +9566,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -9186,6 +9652,10 @@ if (typeof module !== 'undefined' && module.exports) {
     shiftMonth, sanitizeTripEntry, sanitizeTripLog,
     tripEntryFromOption, manualTripEntry, monthlyTripSummary,
     tripMonths, TRIP_STRINGS, tripSummaryText,
+    BACKUP_KIND, BACKUP_SETTING_KEYS, buildBackup, backupToCode,
+    parseBackupInput, backupCounts, mergeBackup, BACKUP_STRINGS,
+    HELP_STRINGS, HELP_TAB_NAMES, helpCardData, helpShareText,
+    TOUR_STEPS, TOUR_STRINGS, shouldShowTour,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -9474,7 +9944,8 @@ const SET_SECTION_KEYS = [
   ['使用條款', 'terms'], ['語言', 'lang'], ['字體大小', 'font'],
   ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog'],
-  ['節日交通', 'festival']
+  ['節日交通', 'festival'], ['收藏備份', 'backup'],
+  ['截圖求助', 'help'], ['新用戶導覽', 'tour']
 ];
 function settingsSummary(key) {
   try {
@@ -9512,6 +9983,9 @@ function settingsSummary(key) {
     if (key === 'share') return '一㩒轉發';
     if (key === 'changelog') return 'v' + APP_VERSION;
     if (key === 'festival') return '聖誕／農曆新年／復活節';
+    if (key === 'backup') return '換機唔使重新收藏';
+    if (key === 'help') return '俾家人／開發者睇';
+    if (key === 'tour') return '三步大字導覽';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -14377,7 +14851,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.18-web.1' +
+    foot.textContent = '米等車網站版 v3.19-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -14780,6 +15254,9 @@ function applyLanguage(lang) {
   translateDom(document.body, lang);
   applyFontSize(currentFontSize()); // seg labels follow language
   renderVerseCard(); // verse text follows language
+  if (typeof renderBackupCard === 'function') renderBackupCard();
+  if (typeof renderHelpCard === 'function') renderHelpCard();
+  if (typeof renderTourCard === 'function') renderTourCard();
   if (!i18nObserver && typeof MutationObserver !== 'undefined') {
     i18nObserver = new MutationObserver(muts => {
       if (i18nApplying || curLang() === 'tc') return;
@@ -16441,6 +16918,441 @@ function applyNewYear() {
     document.body.insertBefore(layer, document.body.firstChild);
   }
 }
+/* --- v3.19 items 9/14/15 UI: backup & restore, help card,
+   new-user tour. Bodies render per-language with data-no-i18n
+   (like the verse card) so no residue in any language. --- */
+function collectBackupData() {
+  const settings = {};
+  for (const k of BACKUP_SETTING_KEYS) {
+    const v = store.get(k);
+    if (v !== '') settings[k] = v;
+  }
+  return { favourites: state.favs, favDestinations: state.favDests,
+    favGroups: state.favGroups, favJourneys: state.favJourneys,
+    savedPlaces: state.savedPlaces, settings };
+}
+function applyBackupData(data) {
+  state.favs = migrateFavRoutes(data.favourites);
+  state.favDests = sortDestinations(data.favDestinations);
+  state.favGroups = normalizeFavGroups(data.favGroups);
+  state.favJourneys = data.favJourneys;
+  state.savedPlaces = data.savedPlaces || {};
+  store.set('favourites', JSON.stringify(state.favs));
+  store.set('favDestinations', JSON.stringify(state.favDests));
+  store.set('favGroups', JSON.stringify(state.favGroups));
+  store.set('favJourneys', JSON.stringify(state.favJourneys));
+  store.set('savedPlaces', JSON.stringify(state.savedPlaces));
+  for (const k of BACKUP_SETTING_KEYS) {
+    if (data.settings && data.settings[k] != null)
+      store.set(k, data.settings[k]);
+  }
+  state.favDests.forEach(d => registerPlaceNames(d.place));
+  /* Re-apply live settings so the restore is visible at once. */
+  applyTheme(currentTheme());
+  applyFontSize(currentFontSize());
+  state.fareType = store.get('fareType') || 'adult';
+  state.sortMode = store.get('sortMode') || 'fast';
+  state.jModePref = store.get('jModePref') || 'all';
+  state.leadMin = Number(store.get('leadMin')) || 10;
+  const verseToggle = $('#verse-toggle');
+  if (verseToggle) verseToggle.checked = verseEnabled();
+  renderVerseCard();
+  renderSavedBox();
+  if (typeof renderHomeCommon === 'function') renderHomeCommon();
+  if (typeof renderFavGroups === 'function') renderFavGroups();
+  renderFavDestinations();
+  renderFavJourneys();
+  renderFavs();
+  updateSettingsSummaries();
+  const lang = store.get('lang');
+  if (lang && ['tc', 'sc', 'en'].includes(lang) && lang !== curLang())
+    applyLanguage(lang);
+}
+function renderBackupCard() {
+  const box = $('#backup-body');
+  if (!box) return;
+  const lang = curLang();
+  const L = BACKUP_STRINGS[lang] || BACKUP_STRINGS.tc;
+  const counts = backupCounts(collectBackupData());
+  box.setAttribute('data-no-i18n', '1');
+  box.innerHTML =
+    '<p class="hint">' + esc(L.intro) + '</p>' +
+    '<p class="hint" id="backup-counts">' + esc(L.counts(counts)) +
+    '</p>' +
+    '<div class="btn-row backup-actions">' +
+    '<button type="button" class="btn primary" id="btn-backup-file">' +
+    esc(L.exportFile) + '</button>' +
+    '<button type="button" class="btn" id="btn-backup-copy">' +
+    esc(L.exportCode) + '</button>' +
+    '<button type="button" class="btn" id="btn-backup-share">' +
+    esc(L.shareCode) + '</button></div>' +
+    (bridge ? '<p class="hint">' + esc(L.appFileNote) + '</p>' : '') +
+    '<label class="field-label" for="backup-import-text">' +
+    esc(L.importHead) + '</label>' +
+    '<textarea id="backup-import-text" class="fb-textarea backup-code" ' +
+    'rows="4" placeholder="' + esc(L.importPlaceholder) +
+    '" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '</textarea>' +
+    (bridge ? '' :
+      '<div class="btn-row"><label class="btn small backup-file-label">' +
+      esc(L.importFile) +
+      '<input type="file" id="backup-import-file" ' +
+      'accept=".json,.txt,application/json,text/plain" ' +
+      'class="backup-file-input"></label></div>') +
+    '<label class="check-row"><input type="radio" ' +
+    'name="backup-mode" value="merge" checked> ' + esc(L.merge) +
+    '</label>' +
+    '<label class="check-row"><input type="radio" ' +
+    'name="backup-mode" value="replace"> ' + esc(L.replace) +
+    '</label>' +
+    '<div class="btn-row"><button type="button" ' +
+    'class="btn primary" id="btn-backup-import">' +
+    esc(L.doImport) + '</button></div>' +
+    '<p class="hint" id="backup-status" role="status"></p>';
+  const status = t => {
+    const el = $('#backup-status');
+    if (el) el.textContent = t;
+  };
+  const freshBackup = () => buildBackup(collectBackupData());
+  $('#btn-backup-file').addEventListener('click', async () => {
+    const backup = freshBackup();
+    const json = JSON.stringify(backup, null, 1);
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mai-dang-che-backup.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status(L.downloaded);
+    } catch (e) {
+      /* WebView without download support: share the code instead. */
+      try {
+        if (await systemShare(T('appName'),
+            backupToCode(backup), '')) return;
+        throw new Error('no share');
+      } catch (e2) {
+        if (e2 && e2.name === 'AbortError') return;
+        status(L.appFileNote);
+      }
+    }
+  });
+  $('#btn-backup-copy').addEventListener('click', async () => {
+    const code = backupToCode(freshBackup());
+    const ta = $('#backup-import-text');
+    try {
+      await navigator.clipboard.writeText(code);
+      status(L.copied);
+    } catch (e) {
+      if (ta) { ta.value = code; ta.select(); }
+      status(L.copied);
+    }
+  });
+  $('#btn-backup-share').addEventListener('click', async () => {
+    const code = backupToCode(freshBackup());
+    try {
+      if (await systemShare(T('appName'), code, '')) return;
+      throw new Error('no share');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(code);
+        status(L.copied);
+      } catch (e2) {
+        const ta = $('#backup-import-text');
+        if (ta) { ta.value = code; ta.select(); }
+        status(L.copied);
+      }
+    }
+  });
+  const fileInput = $('#backup-import-file');
+  if (fileInput) fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      const ta = $('#backup-import-text');
+      if (ta) ta.value = String(r.result || '');
+    };
+    r.readAsText(f);
+  });
+  $('#btn-backup-import').addEventListener('click', () => {
+    const ta = $('#backup-import-text');
+    const parsed = parseBackupInput(ta ? ta.value : '');
+    if (!parsed.ok) {
+      status(parsed.error === 'empty' ? L.errEmpty
+        : parsed.error === 'bad-checksum' ? L.errChecksum
+        : parsed.error === 'bad-shape' ? L.errShape : L.errBad);
+      return;
+    }
+    const modeEl = box.querySelector(
+      'input[name="backup-mode"]:checked');
+    const mode = modeEl && modeEl.value === 'replace'
+      ? 'replace' : 'merge';
+    const merged = mergeBackup(collectBackupData(),
+      parsed.backup.data, mode);
+    applyBackupData(merged);
+    renderBackupCard();
+    const el = $('#backup-status');
+    if (el) el.textContent = L.imported(mode,
+      backupCounts(collectBackupData()));
+    toastMsg(L.imported(mode, backupCounts(collectBackupData())));
+  });
+}
+/* Help card: last journey/route summary from live state. */
+function lastJourneySummaryText() {
+  try {
+    if (state.jFromPlace && state.jToPlace) {
+      let s = state.jFromPlace.name + ' → ' + state.jToPlace.name;
+      const shown = state.jShown && state.jShown[0];
+      if (shown && !shown._walkOnly && shown.legs.length)
+        s += '（' + shown.legs.map(l => routeCode(l.route))
+          .join(' → ') + '，約 ' + Math.round(shown.total) + ' 分鐘）';
+      else if (shown && shown._walkOnly)
+        s += '（步行約 ' + Math.round(shown.total) + ' 分鐘）';
+      return s;
+    }
+    if (state.inlineJourney && state.inlineJourney.to)
+      return '我嘅位置 → ' + state.inlineJourney.to.name;
+  } catch (e) { /* summary is best-effort */ }
+  return '';
+}
+function lastRouteSummaryText() {
+  try {
+    if (state.detailRoute != null && DATA.routes[state.detailRoute])
+      return routeCode(state.detailRoute) + ' 往 ' +
+        routeDest(state.detailRoute);
+  } catch (e) { /* best-effort */ }
+  return '';
+}
+async function makeHelpShareImage(data) {
+  const W = 1080, H = 1350;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#0a7a4a'); g.addColorStop(1, '#0b5fa5');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const logo = await loadShareLogo();
+  ctx.fillStyle = '#ffffff';
+  let titleX = 64;
+  if (logo) { ctx.drawImage(logo, 56, 28, 150, 150); titleX = 232; }
+  const brand = data.lang === 'en' ? 'Mai Dang Che'
+    : data.lang === 'sc' ? '米等车' : '米等車';
+  ctx.font = '800 72px sans-serif';
+  ctx.fillText(brand, titleX, 110);
+  ctx.font = '400 36px sans-serif';
+  ctx.fillText(data.lang === 'en'
+    ? 'No ads between you and your bus'
+    : data.lang === 'sc' ? '米仔陪你等车，不用被广告阻住'
+    : '米仔陪你等車，唔使俾廣告阻住', titleX, 168);
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(48, 210, W - 96, 900, 36);
+  else ctx.rect(48, 210, W - 96, 900);
+  ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.fillStyle = '#123524'; ctx.font = '800 64px sans-serif';
+  let y = wrapCanvasText(ctx, data.head, 88, 320, W - 176, 76, 2);
+  y += 10;
+  ctx.font = '400 46px sans-serif';
+  for (const line of data.lines) {
+    if (y > 1040) break;
+    y = wrapCanvasText(ctx, line, 88, y, W - 176, 60, 3);
+    y += 14;
+  }
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
+  const open = data.lang === 'en'
+    ? 'Open: ricelee1106-create.github.io/hk-transport'
+    : data.lang === 'sc'
+      ? '点开即用：ricelee1106-create.github.io/hk-transport'
+      : '㩒開即用：ricelee1106-create.github.io/hk-transport';
+  ctx.fillText(open, 64, 1200);
+  ctx.font = '400 36px sans-serif';
+  wrapCanvasText(ctx, data.lang === 'en'
+    ? '♥ Built by an ordinary Hong Konger, for everyone'
+    : data.lang === 'sc'
+      ? '♥ 由一个普通香港人自己研发，方便大众的交通 APP'
+      : '♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP',
+    64, 1264, W - 128, 44, 1);
+  return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
+}
+async function shareHelpCard(includeLocation, statusFn) {
+  const lang = curLang();
+  const L = HELP_STRINGS[lang] || HELP_STRINGS.tc;
+  const say = statusFn || (t => toastMsg(t));
+  let location = null;
+  if (includeLocation) {
+    say(L.locating);
+    const loc = await requestLocation();
+    if (loc && loc.lat != null)
+      location = { lat: loc.lat, lng: loc.lng };
+    else say(L.locFail);
+  }
+  const version = (typeof installedVersion === 'function'
+    ? installedVersion() : APP_VERSION);
+  const data = helpCardData({ lang, version, tab: state.tab,
+    journey: lastJourneySummaryText(),
+    route: lastRouteSummaryText(), location, nowMs: Date.now() });
+  const text = helpShareText(data);
+  try {
+    const blob = await makeHelpShareImage(data);
+    if (blob && window.NativeBridge && NativeBridge.shareImage) {
+      const b64 = await new Promise(res => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).split(',')[1] || '');
+        r.onerror = () => res('');
+        r.readAsDataURL(blob);
+      });
+      if (b64) {
+        NativeBridge.shareImage(T('appName'), text, b64);
+        say(L.done);
+        return;
+      }
+    }
+    if (blob && navigator.share && navigator.canShare) {
+      const file = new File([blob], 'mai-dang-che-help.png',
+        { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: T('appName'), text,
+          files: [file] });
+        say(L.done);
+        return;
+      }
+    }
+    if (blob) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'mai-dang-che-help.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      say(L.done);
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  try {
+    if (await systemShare(T('appName'), text, '')) return;
+    throw new Error('no share');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    try {
+      await navigator.clipboard.writeText(text);
+      say(L.copied);
+    } catch (e2) { say(text); }
+  }
+}
+function renderHelpCard() {
+  const box = $('#help-body');
+  if (!box) return;
+  const L = HELP_STRINGS[curLang()] || HELP_STRINGS.tc;
+  box.setAttribute('data-no-i18n', '1');
+  box.innerHTML =
+    '<p class="hint">' + esc(L.intro) + '</p>' +
+    '<label class="check-row"><input type="checkbox" ' +
+    'id="help-include-loc"> ' + esc(L.includeLoc) + '</label>' +
+    '<div class="btn-row"><button type="button" ' +
+    'class="btn primary" id="btn-help-share">' + esc(L.go) +
+    '</button></div>' +
+    '<p class="hint" id="help-status" role="status"></p>';
+  $('#btn-help-share').addEventListener('click', () => {
+    const chk = $('#help-include-loc');
+    shareHelpCard(!!(chk && chk.checked), t => {
+      const el = $('#help-status');
+      if (el) el.textContent = t;
+    });
+  });
+}
+/* New-user tour overlay: large text, skippable, never blocks
+   returning users (see shouldShowTour). */
+let tourStepIdx = 0;
+function closeTour() {
+  store.set('tourSeen', '1');
+  const ov = $('#tour-overlay');
+  if (ov) ov.remove();
+}
+function showTour() {
+  closeTourSilent();
+  tourStepIdx = 0;
+  const ov = document.createElement('div');
+  ov.id = 'tour-overlay';
+  ov.className = 'tour-overlay';
+  ov.setAttribute('data-no-i18n', '1');
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  document.body.appendChild(ov);
+  renderTourStep();
+}
+function closeTourSilent() {
+  const ov = $('#tour-overlay');
+  if (ov) ov.remove();
+}
+function renderTourStep() {
+  const ov = $('#tour-overlay');
+  if (!ov) return;
+  const lang = curLang();
+  const steps = TOUR_STEPS[lang] || TOUR_STEPS.tc;
+  const L = TOUR_STRINGS[lang] || TOUR_STRINGS.tc;
+  const step = steps[Math.min(tourStepIdx, steps.length - 1)];
+  const last = tourStepIdx >= steps.length - 1;
+  ov.innerHTML =
+    '<div class="tour-card">' +
+    '<div class="tour-icon" aria-hidden="true">' + step.icon +
+    '</div>' +
+    '<h2 class="tour-title">' + esc(step.title) + '</h2>' +
+    '<p class="tour-body">' + esc(step.body) + '</p>' +
+    '<p class="tour-progress">' +
+    esc(L.step(tourStepIdx + 1, steps.length)) + '</p>' +
+    '<div class="tour-dots" aria-hidden="true">' +
+    steps.map((s, i) => '<span class="tour-dot' +
+      (i === tourStepIdx ? ' on' : '') + '"></span>').join('') +
+    '</div>' +
+    '<div class="btn-row tour-actions">' +
+    '<button type="button" class="btn tour-skip" ' +
+    'id="btn-tour-skip">' + esc(L.skip) + '</button>' +
+    '<button type="button" class="btn primary tour-next" ' +
+    'id="btn-tour-next">' + esc(last ? L.done : L.next) +
+    '</button></div></div>';
+  $('#btn-tour-skip').addEventListener('click', closeTour);
+  $('#btn-tour-next').addEventListener('click', () => {
+    if (last) closeTour();
+    else { tourStepIdx++; renderTourStep(); }
+  });
+  const next = $('#btn-tour-next');
+  if (next) next.focus();
+}
+function renderTourCard() {
+  const box = $('#tour-body');
+  if (!box) return;
+  const L = TOUR_STRINGS[curLang()] || TOUR_STRINGS.tc;
+  box.setAttribute('data-no-i18n', '1');
+  box.innerHTML =
+    '<p class="hint">' + esc(L.replayHint) + '</p>' +
+    '<div class="btn-row"><button type="button" class="btn" ' +
+    'id="btn-tour-replay">' + esc(L.replay) + '</button></div>';
+  $('#btn-tour-replay').addEventListener('click', showTour);
+}
+function initV319() {
+  renderBackupCard();
+  renderHelpCard();
+  renderTourCard();
+  const evidence = {
+    tourSeen: store.get('tourSeen') === '1',
+    hasFavourites: !!(state.favs && state.favs.length),
+    hasDestinations: !!(state.favDests && state.favDests.length),
+    hasRecents: !!(state.recents && state.recents.length),
+    hasHistory: !!(state.placeHistory && state.placeHistory.length),
+    hasSettings: !!(store.get('lang') || store.get('theme') ||
+      store.get('fontSize'))
+  };
+  if (shouldShowTour(evidence)) {
+    /* Slight delay so first paint/home is visible behind it;
+       skippable at once, never a hard block. */
+    setTimeout(showTour, 600);
+  } else if (!evidence.tourSeen) {
+    store.set('tourSeen', '1'); // returning user: never show later
+  }
+}
+
 async function init() {
   if (window.__hkInit) return;
   window.__hkInit = true;
@@ -16465,6 +17377,7 @@ async function init() {
   applyChristmas();
   applyNewYear();
   initSettingsCollapse();
+  initV319();
   initV217();
   renderDataStatus();
   initOfflineStatus();
@@ -16888,7 +17801,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.18-web.1';
+    supportVer.textContent = '米等車網站版 v3.19-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
