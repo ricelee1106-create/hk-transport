@@ -781,11 +781,23 @@ function routeCumDist(r) {
   cumDistCache.set(r, cum);
   return cum;
 }
+/* v3.05: MTR lines run at very different speeds — East Rail /
+   Tuen Ma / Tung Chung / Airport Express are much faster than
+   urban lines. One 38 km/h for all overstated 九龍塘->羅湖 by
+   ~5 min vs Google (44.5 vs ~40), making feeder+MTR look worse
+   than it is. Speeds are in-vehicle estimates incl. dwell. */
+const MTR_LINE_SPEED = { AEL: 65, EAL: 48, TCL: 50, TML: 42,
+  TKL: 42, DRL: 40 };
 function rideMinutes(r, fromPos, toPos) {
   const cum = routeCumDist(r);
   const distKm = Math.max(cum[toPos] - cum[fromPos], 0) / 1000;
   const mode = routeMode(r);
-  return distKm / SPEED_KMH[mode] * 60 + (toPos - fromPos) * DWELL_MIN[mode];
+  let speed = SPEED_KMH[mode];
+  if (mode === 3) {
+    const line = String(routeEtaParam(r) || '').split('/')[0];
+    if (MTR_LINE_SPEED[line]) speed = MTR_LINE_SPEED[line];
+  }
+  return distKm / speed * 60 + (toPos - fromPos) * DWELL_MIN[mode];
 }
 const walkMinutes = distM => distM / 75; // ~4.5 km/h
 /* v2.67: options may have 2 transfers (feeder bus/minibus -> MTR ->
@@ -1065,6 +1077,54 @@ function demoteNoServiceNow(sorted) {
           ...arr.filter(o => o._serviceNow === false)];
 }
 
+/* v3.05: leave-now totals must include the REAL first-leg wait.
+   米 screenshot 2026-12-25 10:16 長沙灣->羅湖： 86A card said
+   「下一班 55 分鐘（約11:11開出）」yet total 70 min arriving
+   11:26 — impossible. Root cause: planJourney totals used a
+   fixed WAIT_EST (5 min bus) and the live check only stamped
+   _liveFirst without ever feeding the actual wait back into
+   total/arrival/ranking. 86A on Sunday/holiday service does
+   not start until ~11:05 from terminus, so the honest total
+   is ~2 hours, and it should rank far below 6D/286A/pure MTR.
+   Fix: adjust total = baseTotal - WAIT_EST + actual first wait,
+   first from the frequency grid (nextDeparture), then from
+   live ETAs when they arrive. Later legs keep estimates. */
+function adjustOptionWait(option, waitMin, source) {
+  if (!option || !option.legs || !option.legs.length) return option;
+  if (option._baseTotal == null) option._baseTotal = option.total;
+  const est = WAIT_EST[routeMode(option.legs[0].route)];
+  option.total = option._baseTotal - est + Math.max(0, waitMin);
+  option._firstWaitMin = Math.max(0, waitMin);
+  option._waitSource = source;
+  return option;
+}
+function applyScheduledWait(option, nowMs) {
+  if (!option || !option.legs || !option.legs.length ||
+      option.timed || option._waitSource === 'live') return option;
+  if (!FREQ) return option;
+  const first = option.legs[0];
+  const readyMs = (nowMs == null ? Date.now() : nowMs) +
+    walkMinutes(option.walk1) * 60000;
+  const nd = nextDeparture(first.route, first.boardPos, readyMs,
+    240, first.alightPos);
+  if (nd) adjustOptionWait(option, nd.waitMin, 'scheduled');
+  return option;
+}
+/* Live ETAs are minutes from now at the boarding stop; the rider
+   still has to walk there, so a bus leaving before they arrive
+   is not catchable — take the first catchable one (1 min grace).
+   Returns true when the total was updated from live data. */
+function applyLiveWait(option, etas, nowMs) {
+  if (!option || !option.legs || !option.legs.length ||
+      option.timed || !etas || !etas.length) return false;
+  const walkMin = walkMinutes(option.walk1);
+  const cand = etas.find(e => e && e.mins != null &&
+    e.mins >= walkMin - 1);
+  if (!cand) return false;
+  adjustOptionWait(option, Math.max(0, cand.mins - walkMin), 'live');
+  return true;
+}
+
 /* Journey planner: direct + one transfer (incl. cross-mode, walk <=350m).
    opts.timed = { mode: 'depart'|'arrive', atMs } for departure-time
    planning; without it, existing live behaviour is unchanged. */
@@ -1301,7 +1361,19 @@ function planJourney(origin, dest, modes, opts) {
      wider pool, stamp service-now, running options first. */
   const poolCap = timed ? Infinity
     : (FREQ ? Math.max(maxResults, 300) : maxResults);
-  for (const o of options) {
+  /* v3.05: re-rank the wide pool by wait-adjusted totals before
+     truncating, so a bus whose next departure is ~an hour away
+     (86A Sunday start) cannot hold a top slot on a 5-min wait
+     assumption, and catchable-soon options surface. */
+  let poolSource = options;
+  if (!timed && FREQ) {
+    const nowMsAdj = (opts && opts.nowMs != null) ? opts.nowMs
+      : Date.now();
+    poolSource = options.slice(0, 600);
+    poolSource.forEach(o => applyScheduledWait(o, nowMsAdj));
+    poolSource.sort((a, b) => a.total - b.total);
+  }
+  for (const o of poolSource) {
     const key = optionKey(o);
     if (seen.has(key)) continue;
     seen.add(key); dedupedAll.push(o);
@@ -1317,8 +1389,11 @@ function planJourney(origin, dest, modes, opts) {
   }
   if (!timed) {
     const nowMs2 = (opts && opts.nowMs != null) ? opts.nowMs : Date.now();
-    const serviceNowOf = o => o._serviceNow !== undefined ? o._serviceNow
-      : (o._serviceNow = FREQ ? optionServiceNow(o, nowMs2) : null);
+    const serviceNowOf = o => {
+      applyScheduledWait(o, nowMs2);
+      return o._serviceNow !== undefined ? o._serviceNow
+        : (o._serviceNow = FREQ ? optionServiceNow(o, nowMs2) : null);
+    };
     /* v2.62: reserve the fastest direct option in the candidate pool.
        Enterprise Square -> Tin Wan: direct 107 (~64 min) ranked below
        100 faster-looking transfers, so a plain top-30 pool dropped it
@@ -2365,6 +2440,28 @@ function fastestFeederOption(pool) {
   }
   return best;
 }
+/* v3.05: fastest pure-MTR option (walk to station, MTR only).
+   米 vs Google 2026-12-25: Google's best was walk 8 min to
+   長沙灣站， 荃灣綫>觀塘綫>東鐵綫 61 min — three MTR legs, which
+   the planner never generated (direct + one transfer only, plus
+   road-feeder three-leg). Pure MTR was missing entirely. */
+const optionIsPureMtr = o => !!o && o.legs.length > 0 &&
+  o.legs.every(l => routeMode(l.route) === 3);
+function fastestPureMtrOption(pool) {
+  let best = null;
+  for (const o of pool || []) {
+    if (!optionIsPureMtr(o)) continue;
+    const score = o.arrivalMs != null ? o.arrivalMs : o.total;
+    const bestScore = best == null ? null
+      : (best.arrivalMs != null ? best.arrivalMs : best.total);
+    if (!best || score < bestScore) best = o;
+  }
+  if (best) {
+    (pool || []).forEach(o => { o._fastestPureMtr = o === best; });
+    best._pureMtrPick = true;
+  }
+  return best;
+}
 /* Display list that always contains the fastest direct option (and,
    when includeMtr, a reasonable MTR option within +20 min), swapping
    out the last non-essential cards. The fastest option overall and
@@ -2417,6 +2514,11 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
       !required.includes(feeder) &&
       !(limit < 6 && required.some(o => o._minibusFeederPick)))
     required.push(feeder);
+  const pureMtr = fastestPureMtrOption(sorted);
+  if (pureMtr && pureMtr.total <=
+      Math.min(...sorted.map(o => o.total)) + 20 &&
+      !required.includes(pureMtr))
+    required.push(pureMtr);
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
       required.includes(o))) {
     const fastest = Math.min(...sorted.map(o => o.total));
@@ -2445,6 +2547,8 @@ function liveCheckPool(sorted, limit) {
   if (direct && !pool.includes(direct)) pool.push(direct);
   const feeder = fastestFeederOption(sorted);
   if (feeder && !pool.includes(feeder)) pool.push(feeder);
+  const pureMtr = fastestPureMtrOption(sorted);
+  if (pureMtr && !pool.includes(pureMtr)) pool.push(pureMtr);
   for (const mini of minibusFeederPicks(sorted, 8))
     if (!pool.includes(mini)) pool.push(mini);
   return pool;
@@ -2519,6 +2623,20 @@ function prioritizeLiveOptions(sorted, limit) {
       if (idx > 0) shown[idx] = feeder;
     }
     if (hideNoLive && feeder._liveFirst === false && hiddenNoLive > 0)
+      hiddenNoLive--;
+  }
+  const pureMtr = fastestPureMtrOption(sorted);
+  if (pureMtr && shown.length && !shown.includes(pureMtr) &&
+      pureMtr.total <= Math.min(...sorted.map(o => o.total)) + 20) {
+    if (shown.length < limit) shown.push(pureMtr);
+    else {
+      let idx = shown.length - 1;
+      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
+             shown[idx]._fastestDirect ||
+             shown[idx]._minibusFeederPick)) idx--;
+      if (idx > 0) shown[idx] = pureMtr;
+    }
+    if (hideNoLive && pureMtr._liveFirst === false && hiddenNoLive > 0)
       hiddenNoLive--;
   }
   return { shown, hiddenNoLive,
@@ -2597,19 +2715,156 @@ function applyWalkOnly(options, origin, dest, opts) {
     ? absurd.slice(0, 3) : absurd;
   return [walk, ...sensible, ...capped];
 }
+/* v3.05: walk-to-station pure-MTR journeys via Dijkstra over
+   the MTR station graph (any number of MTR legs). A 2-leg
+   sub-journey is not enough: 長沙灣->羅湖 is 荃灣綫>觀塘綫>東鐵綫,
+   three legs, which is exactly the option Google showed and
+   米等車 missed. Boarding wait estimate per leg, interchange
+   walk from stop coordinates, line speeds from rideMinutes. */
+let mtrGraphCache = null;
+function mtrGraph() {
+  if (mtrGraphCache) return mtrGraphCache;
+  const adj = new Map();
+  DATA.routes.forEach((r, ri) => {
+    if (r[0] !== 3) return;
+    const stops = r[4];
+    for (let pos = 0; pos + 1 < stops.length; pos++) {
+      const a = stops[pos], b = stops[pos + 1];
+      if (stopLat(a) == null || stopLat(b) == null) continue;
+      const from = stopName(a);
+      if (!adj.has(from)) adj.set(from, []);
+      adj.get(from).push({ to: stopName(b), route: ri,
+        fromPos: pos, toPos: pos + 1, fromStop: a, toStop: b,
+        ride: rideMinutes(ri, pos, pos + 1) });
+    }
+  });
+  mtrGraphCache = adj;
+  return adj;
+}
+function walkMtrOptions(origin, dest, opts) {
+  if (!DATA || !origin || !dest) return [];
+  const adj = mtrGraph();
+  const nearStations = (pt) => {
+    const byName = new Map();
+    DATA.stops.forEach((st, i) => {
+      if (st[0] !== 3 || stopLat(i) == null) return;
+      const d = haversine(pt.lat, pt.lng, stopLat(i), stopLng(i));
+      if (d > 900) return;
+      const name = stopName(i);
+      const cur = byName.get(name);
+      if (!cur || d < cur.walk)
+        byName.set(name, { stop: i, name, walk: d });
+    });
+    return [...byName.values()].sort((a, b) => a.walk - b.walk);
+  };
+  const starts = nearStations(origin).slice(0, 3);
+  const goals = new Map(nearStations(dest)
+    .map(g => [g.name, g]));
+  if (!starts.length || !goals.size) return [];
+  const out = [];
+  for (const start of starts) {
+    // Dijkstra over station|route; cost in minutes from origin.
+    const dist = new Map(), prev = new Map();
+    const startKey = start.name + '|-1';
+    dist.set(startKey, walkMinutes(start.walk));
+    const pq = [[dist.get(startKey), startKey, start.name, -1,
+      start.stop]];
+    let goalKey = null;
+    while (pq.length) {
+      let bi = 0;
+      for (let i = 1; i < pq.length; i++)
+        if (pq[i][0] < pq[bi][0]) bi = i;
+      const [cost, key, station, route, stopIdx] =
+        pq.splice(bi, 1)[0];
+      if (cost > (dist.get(key) == null ? Infinity : dist.get(key)))
+        continue;
+      if (route !== -1 && goals.has(station)) {
+        goalKey = key; break;
+      }
+      for (const e of adj.get(station) || []) {
+        const boarding = e.route !== route;
+        const tWalk = boarding && route !== -1
+          ? haversine(stopLat(stopIdx), stopLng(stopIdx),
+              stopLat(e.fromStop), stopLng(e.fromStop)) : 0;
+        const nc = cost + e.ride +
+          (boarding ? WAIT_EST[3] + walkMinutes(tWalk) : 0);
+        const nKey = e.to + '|' + e.route;
+        if (nc < (dist.get(nKey) == null ? Infinity
+            : dist.get(nKey))) {
+          dist.set(nKey, nc);
+          prev.set(nKey, { key, edge: e, tWalk });
+          pq.push([nc, nKey, e.to, e.route, e.toStop]);
+        }
+      }
+    }
+    if (!goalKey) continue;
+    const edges = [];
+    for (let k = goalKey; prev.has(k); k = prev.get(k).key)
+      edges.unshift(prev.get(k));
+    if (!edges.length) continue;
+    const legs = [], transferWalks = [];
+    for (const { edge, tWalk } of edges) {
+      const last = legs[legs.length - 1];
+      if (last && last.route === edge.route &&
+          last.alightPos === edge.fromPos) {
+        last.alightStop = edge.toStop;
+        last.alightPos = edge.toPos;
+        last.rideMin += edge.ride;
+      } else {
+        if (legs.length) transferWalks.push(tWalk || 0);
+        legs.push({ route: edge.route, boardStop: edge.fromStop,
+          boardPos: edge.fromPos, alightStop: edge.toStop,
+          alightPos: edge.toPos, rideMin: edge.ride,
+          waitMin: WAIT_EST[3] });
+      }
+    }
+    const goal = goals.get(stopName(legs[legs.length - 1]
+      .alightStop));
+    const walk2 = goal ? goal.walk : 0;
+    const base = walkMinutes(start.walk) +
+      legs.reduce((sum, l) => sum + l.waitMin + l.rideMin, 0) +
+      transferWalks.reduce((sum, w) => sum + walkMinutes(w), 0) +
+      walkMinutes(walk2);
+    const o = { legs, walk1: start.walk, walk2,
+      transferWalk: transferWalks.reduce((a, b) => a + b, 0),
+      transferWalks, total: base, _pureMtr: true,
+      _mtrOnlyWalk: true };
+    if (opts && opts.timed) {
+      const ev = opts.timed.mode === 'arrive'
+        ? evaluateArriveBy(o, opts.timed.atMs)
+        : evaluateTimedOption(o, opts.timed.atMs);
+      if (ev) out.push({ ...ev, _pureMtr: true,
+        _mtrOnlyWalk: true });
+    } else {
+      o._serviceNow = FREQ
+        ? optionServiceNow(o,
+            (opts && opts.nowMs != null) ? opts.nowMs : Date.now())
+        : null;
+      applyScheduledWait(o,
+        (opts && opts.nowMs != null) ? opts.nowMs : Date.now());
+      out.push(o);
+    }
+  }
+  out.sort((a, b) => (a.arrivalMs != null ? a.arrivalMs : a.total) -
+    (b.arrivalMs != null ? b.arrivalMs : b.total));
+  return out.slice(0, 4);
+}
 function planJourneyDiverse(origin, dest, modes, opts) {
   const main = planJourney(origin, dest, modes, opts);
   let out = main;
-  if (modes && modes.has(3) && modes.size >= 2) {
-    const mtrOnly = planJourney(origin, dest, new Set([3]),
-      { ...(opts || {}), maxResults: 6 });
-    if (mtrOnly.length) {
+  if (modes && modes.has(3)) {
+    const extra = [];
+    if (modes.size >= 2)
+      extra.push(...planJourney(origin, dest, new Set([3]),
+        { ...(opts || {}), maxResults: 6 }));
+    extra.push(...walkMtrOptions(origin, dest, opts));
+    if (extra.length) {
       const keyOf = o => o.legs.map(l => routeMode(l.route) + '|' +
         routeCode(l.route) + '|' + stopName(l.boardStop) + '|' +
         stopName(l.alightStop)).join('>');
       const seen = new Set(main.map(keyOf));
       out = [...main];
-      for (const o of mtrOnly)
+      for (const o of extra)
         if (!seen.has(keyOf(o))) { seen.add(keyOf(o)); out.push(o); }
     }
   }
@@ -6079,7 +6334,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.04';
+const APP_VERSION = '3.05';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6268,6 +6523,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.05', '等車時間計入總時間，純港鐵搭法唔再漏：米同 Google 地圖對比長沙灣去羅湖，發現 86A 寫住「下一班 55 分鐘」但總時間只係 70 分鐘、到達時間仲早過開車，根本唔合理；Google 最快嘅步行去長沙灣站轉荃灣綫、觀塘綫、東鐵綫，米等車又冇顯示。而家總時間會用真實等車時間計：先用班次頻率估下一班幾時到，即時班次到咗再更新，下一班要等成粒鐘嘅搭法會排返後面，唔會扮快；步行去港鐵站、全程港鐵（可以轉兩次車）嘅搭法而家會生成同保留顯示；東鐵、屯馬、東涌、機場快綫車程按本身速度計，唔再一律當市區綫咁慢。多謝米影相俾我對比🙏',
+    '等车时间计入总时间，纯港铁搭法不再漏：米和 Google 地图对比长沙湾去罗湖，发现 86A 写着「下一班 55 分钟」但总时间只是 70 分钟、到达时间还早过开车，根本不合理；Google 最快的步行去长沙湾站转荃湾线、观塘线、东铁线，米等车又没有显示。现在总时间会用真实等车时间计：先用班次频率估下一班何时到，即时班次到了再更新，下一班要等一小时的搭法会排回后面，不会扮快；步行去港铁站、全程港铁（可以转两次车）的搭法现在会生成和保留显示；东铁、屯马、东涌、机场快线车程按本身速度计，不再一律当市区线那么慢。多谢米拍照给我对比🙏',
+    'Waiting time now counts in the total, and pure-MTR journeys are no longer missing: Mai compared Cheung Sha Wan to Lo Wu with Google Maps and found 86A saying “next bus 55 minutes” yet totalling 70 minutes, arriving before it even departed; Google’s fastest — walk to Cheung Sha Wan station, Tsuen Wan Line, Kwun Tong Line, East Rail — was not shown at all. Totals now use the real first-leg wait, first from the frequency grid and then from live departures, so a bus an hour away ranks honestly behind sooner options instead of pretending to be fast. Walk-to-station all-MTR journeys (up to two interchanges) are now generated and kept visible, and East Rail / Tuen Ma / Tung Chung / Airport Express ride times use their own faster speeds. Thanks Mai for the comparison screenshots 🙏'],
   ['v3.04', '每日 8 句經文，節日經文撳完接日常：米話一開頭節日經文好好，想撳「下一句」完晒節日經文之後，仲有多 8 句日常經文，節日經文不變，每日日常 8 句隨機變，最好一年 365 日都唔同。而家聖誕、復活節、新年、農曆新年照舊節日經文排頭，撳完就接嗰日嘅 8 句日常經文；平日就係嗰 8 句，展開會寫明「今日經文第幾／共幾句」，撳到最後一句，掣會變「返第一句」。經文庫由 32 句擴大到 178 句（出門、平安、等候、鼓勵、感恩、力量主題，全部短句附出處，繁／簡／英齊）。老實講：未夠 365 句獨一無二，第一句會隔 178 日先重複；但每日 8 句嘅組合按日期抽選，同一日人人一樣、每日都唔同組，全年唔會撞組。經文位置、展開收起同一個位、關閉選擇全部照舊，唔想睇可以喺設定關咗佢，尊重唔同信仰。多謝米俾意見🙏',
     '每日 8 句经文，节日经文点完接日常：米说一开头节日经文很好，想点「下一句」完晒节日经文之后，还有多 8 句日常经文，节日经文不变，每日日常 8 句随机变，最好一年 365 日都不同。现在圣诞、复活节、新年、农历新年照旧节日经文排头，点完就接那日的 8 句日常经文；平日就是那 8 句，展开会写明「今日经文第几／共几句」，点到最后一句，按钮会变「回第一句」。经文库由 32 句扩大到 178 句（出门、平安、等候、鼓励、感恩、力量主题，全部短句附出处，繁／简／英齐）。老实讲：未够 365 句独一无二，第一句会隔 178 日才重复；但每日 8 句的组合按日期抽选，同一日人人一样、每日都不同组，全年不会撞组。经文位置、展开收起同一个位、关闭选择全部照旧，不想看可以在设置关掉它，尊重不同信仰。谢谢米给意见🙏',
     'Eight daily verses, festival verses flowing into everyday ones: Mai liked the festival verse first and asked that after tapping through the festival verses there be 8 more everyday verses — festival verses unchanged, the daily 8 changing every day, ideally different all 365 days. Christmas, Easter, New Year and Lunar New Year still lead with their festival verses, then Next verse continues into that day’s 8 daily verses; on ordinary days the 8 are the sequence. Expanded view shows “Verse X of Y today”, and on the last verse the button becomes “Back to first”. The verse pool grows from 32 to 178 short verses (going out, peace, waiting, encouragement, gratitude, strength — always with reference, in Traditional, Simplified and English). Honestly: not yet 365 unique verses, so the first verse repeats after 178 days; but each day’s set of 8 is drawn by date — the same for everyone that day, a different set every day, never repeating a set within the year. Position, same-spot expand/collapse and close choices are unchanged; turn it off in Settings if you prefer — every faith respected. Thank you for the idea 🙏'],
@@ -6454,7 +6712,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6476,6 +6734,8 @@ if (typeof module !== 'undefined' && module.exports) {
     optionIsDirect, fastestDirectOption, ensureDirectOption,
     optionServiceNow, demoteNoServiceNow,
     optionIsFeederMtr, fastestFeederOption, transferWalkAt,
+    adjustOptionWait, applyScheduledWait, applyLiveWait,
+    optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
@@ -8569,7 +8829,9 @@ function journeySummaryHtml(o, timed) {
   const departMs = timed ? o.departMs : now;
   const arrivalMs = timed ? o.arrivalMs : now + o.total * 60000;
   const first = o.legs[0];
-  const eta = o._firstEtas && o._firstEtas[0];
+  const eta = o._firstEtas && (o._firstEtas.find(e => e &&
+    e.mins != null && e.mins >= walkMinutes(o.walk1) - 1) ||
+    o._firstEtas[0]);
   const boardMs = timed && first.boardMs ? first.boardMs
     : eta && eta.mins != null ? now + eta.mins * 60000
     : now + (walkMinutes(o.walk1) + first.waitMin) * 60000;
@@ -8650,6 +8912,11 @@ async function checkFirstLegLive(options) {
     const st = liveEtaState(etas);
     if (o._liveFirst !== st) changed = true;
     o._liveFirst = st; o._firstEtas = etas;
+    /* v3.05: actual live wait replaces the estimate in the
+       total, so arrival time and ranking tell the truth. */
+    const before = o.total;
+    if (applyLiveWait(o, etas) && Math.abs(o.total - before) > 0.5)
+      changed = true;
   });
   return changed;
 }
@@ -11208,7 +11475,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.04-web.1' +
+    foot.textContent = '米等車網站版 v3.05-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -12978,7 +13245,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.04-web.1';
+    supportVer.textContent = '米等車網站版 v3.05-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
