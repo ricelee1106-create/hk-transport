@@ -2755,8 +2755,15 @@ function orderShownOptions(shown, opts) {
       if (ta[i] !== tb[i]) return ta[i] - tb[i];
     // v3.17 無障礙模式： step-free preference inside every tier,
     // criterion order breaks ties. Off = unchanged order.
-    if (o.accessMode)
-      return optionAccessInfo(b).score - optionAccessInfo(a).score;
+    if (o.accessMode) {
+      const d = optionAccessInfo(b).score -
+        optionAccessInfo(a).score;
+      if (d) return d;
+    }
+    /* v3.20 深夜安全： safety-preferred first only while the
+       toggle is on; fastest stays shown + labelled ⚡. */
+    if (o.nightMode)
+      return nightSafetyInfo(b).score - nightSafetyInfo(a).score;
     return 0; // stable: criterion order from sortOptions stands
   });
 }
@@ -2821,6 +2828,11 @@ function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
     const mtr = sorted.find(o => optionHasMtr(o) &&
       o.total <= fastest + 20 && !required.includes(o));
     if (mtr) { mtr._mtrPick = true; required.push(mtr); }
+  }
+  if (opts && opts.nightMode) {
+    const picks = markNightPicks(sorted);
+    for (const req of [picks.night, picks.fastest])
+      if (req && !required.includes(req)) required.push(req);
   }
   for (const req of required) {
     if (shown.includes(req)) continue;
@@ -2958,6 +2970,20 @@ function prioritizeLiveOptions(sorted, limit, opts) {
     if (!wasShown && hideNoLive && pureMtr._liveFirst === false &&
         hiddenNoLive > 0)
       hiddenNoLive--;
+  }
+  if (opts && opts.nightMode && shown.length) {
+    const picks = markNightPicks(sorted);
+    for (const req of [picks.night, picks.fastest]) {
+      if (!req || shown.includes(req)) continue;
+      if (shown.length < limit) { shown.push(req); continue; }
+      let idx = shown.length - 1;
+      while (idx > 0 && (shown[idx]._fastestDirect ||
+             shown[idx]._walkFirst ||
+             shown[idx]._minibusFeederPick ||
+             shown[idx]._nightPick ||
+             shown[idx]._fastestOverall)) idx--;
+      if (idx > 0) shown[idx] = req;
+    }
   }
   return { shown: orderShownOptions(shown, opts), hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
@@ -7939,6 +7965,15 @@ const I18N_PHRASES_V319 = [
 ['🎓 新用戶導覽','🎓 新用户导览','🎓 New-user tour'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V319);
+/* v3.20 night safety / gateway card titles */
+const I18N_PHRASES_V320 = [
+['🌙 深夜安全搭法','🌙 深夜安全路线','🌙 Night-safety journeys'],
+['✈️ 機場／口岸','✈️ 机场／口岸','✈️ Airport / border'],
+['✈️ 機場／口岸專頁','✈️ 机场／口岸专页','✈️ Airport & border crossings'],
+['🌙 深夜安全','🌙 深夜安全','🌙 Night safety'],
+['⚡ 最快','⚡ 最快','⚡ Fastest'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V320);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8677,7 +8712,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.19';
+const APP_VERSION = '3.20';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9334,7 +9369,213 @@ function shouldShowTour(evidence) {
   return true;
 }
 
+/* --- v3.20 item 10: 深夜安全搭法 (pure) ---
+   Night-safety preference: major/interchange stations and
+   shorter walking legs rank first. Honest limits, said in the
+   UI: there is NO street-lighting data — this is an estimate
+   from station type + walking distance only. The faster
+   option is never hidden: guarantees (direct / MTR / feeder)
+   still apply, the fastest card is labelled ⚡ 最快， and the
+   safety-preferred card carries 🌙 深夜安全. Ordering rule:
+   safety-first only while the toggle is on (or auto-suggested
+   22:00-06:00 and accepted); off = shortest-first as before. */
+function isNightHours(ms) {
+  const h = new Date(ms == null ? Date.now() : ms).getHours();
+  return h >= 22 || h < 6;
+}
+/* stored: 'on' | 'off' | '' (unset = auto-suggest at night) */
+function nightSafetyState(stored, ms) {
+  const night = isNightHours(ms);
+  return { on: stored === 'on', night,
+    suggest: stored !== 'on' && stored !== 'off' && night };
+}
+function nightSafetyInfo(option) {
+  if (!option || option._walkOnly || !option.legs.length) {
+    const walkM = option ? Math.round(option._walkDist ||
+      optionWalkM(option)) : 0;
+    return { score: -1000 - walkM, walkM, maxWalkM: walkM,
+      mtrLegs: 0, interchangeStops: 0, transfers: 0,
+      label: '🌙 步行直達（深夜留意路面）' };
+  }
+  const walkM = Math.round(optionWalkM(option));
+  const maxWalkM = Math.round(Math.max(option.walk1 || 0,
+    option.transferWalk || 0, option.walk2 || 0));
+  let mtrLegs = 0, interchangeStops = 0;
+  const linesByStation = (typeof DATA !== 'undefined' && DATA)
+    ? mtrLinesByStation() : null;
+  for (const leg of option.legs) {
+    if (routeMode(leg.route) !== 3) continue;
+    mtrLegs++;
+    if (linesByStation) {
+      for (const stopIdx of [leg.boardStop, leg.alightStop]) {
+        const lines = linesByStation.get(stopName(stopIdx)) || [];
+        if (lines.length > 1) interchangeStops++;
+      }
+    }
+  }
+  const transfers = option.legs.length - 1;
+  /* Higher = safer-feeling at night: MTR + interchange stations
+     up, total walk + longest single walk + transfers down. */
+  const score = mtrLegs * 120 + interchangeStops * 45 -
+    walkM * 0.35 - maxWalkM * 0.55 - transfers * 35;
+  const label = mtrLegs
+    ? '🌙 深夜安全：港鐵' +
+      (interchangeStops ? '轉車大站' : '站') +
+      '＋步行約 ' + walkM + ' 米'
+    : '🌙 深夜安全：步行約 ' + walkM + ' 米（最長一段約 ' +
+      maxWalkM + ' 米）';
+  return { score, walkM, maxWalkM, mtrLegs, interchangeStops,
+    transfers, label };
+}
+/* Mark _nightPick (best safety score among sensible running
+   options) and _fastestOverall; returns {night, fastest}. */
+function markNightPicks(options) {
+  const pool = (options || []).filter(o => o && !o._absurdWalk &&
+    o._serviceNow !== false);
+  let night = null, fastest = null;
+  for (const o of pool) {
+    if (!fastest || o.total < fastest.total) fastest = o;
+    if (o._walkOnly && !o._walkFirst) continue;
+    if (!night ||
+        nightSafetyInfo(o).score > nightSafetyInfo(night).score)
+      night = o;
+  }
+  (options || []).forEach(o => {
+    o._nightPick = o === night;
+    o._fastestOverall = o === fastest;
+  });
+  return { night, fastest };
+}
+const NIGHT_STRINGS = {
+  tc: { title: '🌙 深夜安全搭法',
+    toggle: '深夜安全模式（夜晚優先大站／短步行）',
+    intro: '開咗之後，搭法會優先排港鐵轉車大站同其他大站、步行路段較短嘅選擇，卡面有「🌙 深夜安全」標籤；最快嗰個照樣顯示並標明「⚡ 最快」，唔會收埋。老實講：我哋冇街燈／路面照明資料，呢個只係按車站類型同步行距離嘅估計，唔代表條路一定光或者安全，請以現場環境為準。夜晚 10 點至朝早 6 點會自動建議開，你可以隨時關。',
+    suggest: '🌙 而家係深夜，要唔要開「深夜安全搭法」？優先大站同短步行，最快嗰個照樣顯示。',
+    suggestOn: '開深夜安全', suggestOff: '唔使，照最快排',
+    banner: '🌙 深夜安全模式開咗：優先大站／短步行（按車站類型同步行距離估計，冇街燈資料）；⚡ 最快嗰個照樣喺度，冇收埋。',
+    badge: '🌙 深夜安全', fastest: '⚡ 最快' },
+  sc: { title: '🌙 深夜安全路线',
+    toggle: '深夜安全模式（夜晚优先大站／短步行）',
+    intro: '开了之后，路线会优先排港铁转车大站和其他大站、步行路段较短的选择，卡面有「🌙 深夜安全」标签；最快那个照样显示并标明「⚡ 最快」，不会收起。老实讲：我们没有街灯／路面照明资料，这个只是按车站类型和步行距离的估计，不代表条路一定光或者安全，请以现场环境为准。夜晚 10 点至早上 6 点会自动建议开，你可以随时关。',
+    suggest: '🌙 现在是深夜，要不要开「深夜安全路线」？优先大站和短步行，最快那个照样显示。',
+    suggestOn: '开深夜安全', suggestOff: '不用，照最快排',
+    banner: '🌙 深夜安全模式开了：优先大站／短步行（按车站类型和步行距离估计，没有街灯资料）；⚡ 最快那个照样在这里，没有收起。',
+    badge: '🌙 深夜安全', fastest: '⚡ 最快' },
+  en: { title: '🌙 Night-safety journeys',
+    toggle: 'Night-safety mode (major stations / shorter walks at night)',
+    intro: 'When on, journeys prefer MTR interchange and other major stations with shorter walking legs, labelled “🌙 Night safety”. The fastest option is still shown and labelled “⚡ Fastest” — never hidden. Honestly: we have no street-lighting data, so this is an estimate from station type and walking distance only; it does not promise a lit or safe street — judge conditions on the spot. Suggested automatically 10pm–6am; turn it off any time.',
+    suggest: '🌙 It is late — turn on Night-safety journeys? Major stations and shorter walks first; the fastest option stays visible.',
+    suggestOn: 'Turn on night safety', suggestOff: 'No, fastest first',
+    banner: '🌙 Night-safety mode on: major stations / shorter walks first (estimated from station type and walking distance — no lighting data). The ⚡ fastest option is still here, never hidden.',
+    badge: '🌙 Night safety', fastest: '⚡ Fastest' }
+};
+
+/* --- v3.20 item 11: 機場／口岸專頁 (pure) ---
+   Four gateways; tap = journey from current location (origin
+   detected fresh, destination fixed — never the reverse).
+   Last-train notes come from the existing frequency data and
+   are labelled estimates. Border opening hours are NOT
+   invented: notes tell users to check the Immigration
+   Department / operator for the day. */
+const GATEWAYS = [
+  { key: 'airport', icon: '✈️',
+    name: '香港國際機場', nameSc: '香港国际机场',
+    nameEn: 'Hong Kong International Airport',
+    lat: 22.31617, lng: 113.93595, station: '機場站',
+    note: {
+      tc: '機場快綫直達機場站；巴士 A 線同 E 線都到。去機場請按航空公司建議預早到達，尾班時間係按班次頻率估計，出發前請核對港鐵公布。',
+      sc: '机场快线直达机场站；巴士 A 线和 E 线都到。去机场请按航空公司建议预早到达，末班时间是按班次频率估计，出发前请核对港铁公布。',
+      en: 'Airport Express runs direct to Airport Station; A- and E-route buses also serve the airport. Arrive as early as your airline advises. Last-train times are frequency estimates — check MTR announcements before leaving.' } },
+  { key: 'lohu', icon: '🚆',
+    name: '羅湖', nameSc: '罗湖', nameEn: 'Lo Wu',
+    lat: 22.528, lng: 114.113, station: '羅湖站',
+    note: {
+      tc: '東鐵綫羅湖站過關去深圳羅湖口岸。過關需要有效旅遊證件；口岸開放時間同通關安排以入境事務處公布為準，唔好靠估計時間趕尾班。',
+      sc: '东铁线罗湖站过关去深圳罗湖口岸。过关需要有效旅游证件；口岸开放时间和通关安排以入境事务处公布为准，不要靠估计时间赶末班。',
+      en: 'East Rail to Lo Wu Station for the Lo Wu border crossing into Shenzhen. Valid travel documents required; border opening hours and clearance arrangements follow the Immigration Department — do not rely on estimated times for the last train.' } },
+  { key: 'lokmachau', icon: '🚆',
+    name: '落馬洲', nameSc: '落马洲', nameEn: 'Lok Ma Chau',
+    lat: 22.5149, lng: 114.0658, station: '落馬洲站',
+    note: {
+      tc: '東鐵綫落馬洲站過關去深圳福田口岸。過關需要有效旅遊證件；口岸開放時間同通關安排以入境事務處公布為準，尾班時間係估計，請預鬆時間。',
+      sc: '东铁线落马洲站过关去深圳福田口岸。过关需要有效旅游证件；口岸开放时间和通关安排以入境事务处公布为准，末班时间是估计，请预留时间。',
+      en: 'East Rail to Lok Ma Chau Station for the Futian border crossing into Shenzhen. Valid travel documents required; opening hours follow the Immigration Department. Last-train times are estimates — allow extra time.' } },
+  { key: 'hzmb', icon: '🌉',
+    name: '港珠澳大橋香港口岸', nameSc: '港珠澳大桥香港口岸',
+    nameEn: 'Hong Kong-Zhuhai-Macao Bridge Hong Kong Port',
+    lat: 22.31807, lng: 113.95132, station: '',
+    note: {
+      tc: '巴士去港珠澳大橋香港口岸旅檢大樓，再轉金巴去珠海／澳門。金巴班次、口岸開放時間同證件要求以營辦商同入境事務處公布為準；㩒入查搭法睇巴士點去。',
+      sc: '巴士去港珠澳大桥香港口岸旅检大楼，再转金巴去珠海／澳门。金巴班次、口岸开放时间和证件要求以营办商和入境事务处公布为准；点入查路线看巴士怎么去。',
+      en: 'Bus to the HZMB Hong Kong Port passenger building, then the shuttle bus to Zhuhai/Macao. Shuttle times, port opening hours and document requirements follow the operator and the Immigration Department — tap to plan the bus journey.' } }
+];
+const GATEWAY_STRINGS = {
+  tc: { title: '✈️ 機場／口岸', head: '✈️ 機場／口岸專頁',
+    intro: '㩒一個目的地，即刻偵測你而家位置查點去。尾班車時間按班次頻率估計，口岸開放時間以入境事務處／營辦商公布為準。',
+    go: '由我而家位置去 ›',
+    lastTrain: (line, from, time) => '🌙 ' + line + '由' + from +
+      '尾班約 ' + time + '（按班次頻率估計）',
+    noLast: '尾班時間請查營辦商公布，呢度唔估。',
+    homeBtn: '✈️ 機場／口岸' },
+  sc: { title: '✈️ 机场／口岸', head: '✈️ 机场／口岸专页',
+    intro: '点一个目的地，即刻侦测你现在位置查怎么去。末班车时间按班次频率估计，口岸开放时间以入境事务处／营办商公布为准。',
+    go: '由我现在位置去 ›',
+    lastTrain: (line, from, time) => '🌙 ' + line + '由' + from +
+      '末班约 ' + time + '（按班次频率估计）',
+    noLast: '末班时间请查营办商公布，这里不估。',
+    homeBtn: '✈️ 机场／口岸' },
+  en: { title: '✈️ Airport / border', head: '✈️ Airport & border crossings',
+    intro: 'Tap a destination and we detect where you are now and plan the journey. Last-train times are frequency estimates; border opening hours follow the Immigration Department / operator.',
+    go: 'Go from where I am ›',
+    lastTrain: (line, from, time) => '🌙 Last ' + line + ' from ' +
+      from + ' about ' + time + ' (frequency estimate)',
+    noLast: 'Check the operator for last departures — not estimated here.',
+    homeBtn: '✈️ Airport / border' }
+};
+function gatewayByKey(key) {
+  return GATEWAYS.find(g => g.key === key) || null;
+}
+function gatewayPlace(g, lang) {
+  return { name: g.name, nameEn: g.nameEn, lat: g.lat, lng: g.lng };
+}
+/* Last MTR departure towards the gateway station, from the
+   bundled frequency data (estimate). Finds the MTR direction
+   whose terminus is the gateway station and reads its last
+   departure from its city terminus. Null when no data — the UI
+   then says check the operator, never guesses. */
+function gatewayLastTrain(gateway, nowMs) {
+  if (!gateway || !gateway.station ||
+      typeof DATA === 'undefined' || !DATA) return null;
+  const ready = nowMs == null ? Date.now() : nowMs;
+  let best = null;
+  DATA.routes.forEach((route, r) => {
+    if (route[0] !== 3) return;
+    const stops = route[4];
+    if (!stops.length) return;
+    /* Gateway station may be the terminus （羅湖/落馬洲） or
+       just before it （機場站 before 博覽館）: any direction
+       that calls there after its origin counts. */
+    const alightPos = stops.findIndex(
+      idx => DATA.stops[idx][2] === gateway.station);
+    /* Towards the gateway only: station at/near the terminus
+       end, never the citybound direction calling there early. */
+    if (alightPos < stops.length - 2) return;
+    let info = null;
+    try {
+      info = lastServiceInfo(r, 0, alightPos, ready);
+    } catch (e) { info = null; }
+    if (info && info.lastMs && (!best || info.lastMs > best.lastMs))
+      best = { route: r, line: route[1],
+        from: DATA.stops[stops[0]][2], lastMs: info.lastMs,
+        state: info.state };
+  });
+  return best;
+}
+
 const CHANGELOG = [
+  ['v3.20', '深夜安全搭法＋機場／口岸專頁：米揀咗兩樣優化。第一，「🌙 深夜安全搭法」：設定可以開關，夜晚 10 點至朝早 6 點查搭法會自動建議開；開咗之後搭法優先排港鐵轉車大站同其他大站、步行路段較短嘅選擇，卡面有「🌙 深夜安全」標籤，最快嗰個照樣顯示並標明「⚡ 最快」，直達／港鐵／小巴接駁保證照舊，唔會收埋任何選擇。老實講明：我哋冇街燈／路面照明資料，呢個只係按車站類型同步行距離嘅估計，唔代表條路一定光或者安全，請以現場環境為準。第二，「✈️ 機場／口岸」專頁：首頁同設定都有入口，香港國際機場、羅湖、落馬洲、港珠澳大橋香港口岸一頁睇晒，㩒一個即刻偵測你而家位置查點去；機場快綫同東鐵綫尾班時間按班次頻率估計並標明，口岸開放時間同證件要求老實寫明以入境事務處／營辦商公布為準，唔會估通關時間。',
+    '深夜安全路线＋机场／口岸专页：米选了两样优化。第一，「🌙 深夜安全路线」：设置可以开关，夜晚 10 点至早上 6 点查路线会自动建议开；开了之后路线优先排港铁转车大站和其他大站、步行路段较短的选择，卡面有「🌙 深夜安全」标签，最快那个照样显示并标明「⚡ 最快」，直达／港铁／小巴接驳保证照旧，不会收起任何选择。老实讲明：我们没有街灯／路面照明资料，这个只是按车站类型和步行距离的估计，不代表条路一定光或者安全，请以现场环境为准。第二，「✈️ 机场／口岸」专页：首页和设置都有入口，香港国际机场、罗湖、落马洲、港珠澳大桥香港口岸一页看完，点一个即刻侦测你现在位置查怎么去；机场快线和东铁线末班时间按班次频率估计并标明，口岸开放时间和证件要求老实写明以入境事务处／营办商公布为准，不会估通关时间。',
+    'Night-safety journeys plus an Airport & border page — two of Mai’s picks. First, “🌙 Night-safety journeys”: a Settings toggle, suggested automatically when you search between 10pm and 6am. When on, journeys prefer MTR interchange and other major stations with shorter walking legs, labelled “🌙 Night safety”; the fastest option is still shown and labelled “⚡ Fastest”, and the direct / MTR / minibus-feeder guarantees still apply — nothing is hidden. Said plainly: we have no street-lighting data, so this is an estimate from station type and walking distance only and does not promise a lit or safe street; judge conditions on the spot. Second, an “✈️ Airport / border” page from Home and Settings: Hong Kong International Airport, Lo Wu, Lok Ma Chau and the HZMB Hong Kong Port on one page — tap one and we detect where you are now and plan the journey. Airport Express and East Rail last-train times are labelled frequency estimates, and border opening hours and document requirements honestly point to the Immigration Department / operator rather than guessing clearance times.'],
   ['v3.19', '收藏備份／還原＋一鍵截圖求助＋新用戶導覽：米揀咗三樣優化。第一，設定新加「💾 收藏備份／還原」：收藏路線、收藏目的地、收藏行程、分組同設定（主題／語言／字體／經文／無障礙等）可以備份做一個檔案或者一段文字碼，換機或者重裝之後貼返入嚟就還原到；還原可以揀合併（保留而家嘅，加埋備份嘅）或者取代，備份碼打錯或者唔完整會清楚話你知，唔會亂還原。唔包括 GPS 位置、付款資料、車費月結記錄同搜尋歷史，備份只喺你手上，唔會上傳。第二，「🆘 一鍵截圖求助」：㩒一個掣生成求助圖加文字，經系統分享俾家人或者開發者，入面有 App 版本、你而家喺邊一頁、最近查嘅搭法／路線同意見電郵；預設唔包括位置，要俾家人知你喺邊，先自己剔格加入，位置唔會儲存。第三，新用戶第一次開 App 會有三步大字導覽（查車／收藏／分享），隨時跳過；用開嘅朋友唔會俾佢阻住，想重溫可以喺設定「🎓 新用戶導覽」再睇。',
     '收藏备份／还原＋一键截图求助＋新用户导览：米选了三样优化。第一，设置新加「💾 收藏备份／还原」：收藏路线、收藏目的地、收藏行程、分组和设置（主题／语言／字体／经文／无障碍等）可以备份成一个档案或者一段文字码，换机或者重装之后贴回来就还原到；还原可以选合并（保留现在的，加上备份的）或者取代，备份码打错或者不完整会清楚告诉你，不会乱还原。不包括 GPS 位置、付款资料、车费月结记录和搜寻历史，备份只在你手上，不会上传。第二，「🆘 一键截图求助」：点一个按钮生成求助图加文字，经系统分享给家人或者开发者，里面有 App 版本、你现在在哪一页、最近查的路线和意见电邮；默认不包括位置，要给家人知你在哪里，先自己勾格加入，位置不会储存。第三，新用户第一次开 App 会有三步大字导览（查车／收藏／分享），随时跳过；用开的朋友不会被它阻住，想重温可以在设置「🎓 新用户导览」再看。',
     'Backup & restore, one-tap help card and a new-user tour — three of Mai’s picks. First, Settings gains “💾 Backup & restore favourites”: favourite routes, saved destinations, saved journeys, groups and settings (theme, language, font size, verse, accessibility and more) back up to a file or a text code, and paste back after changing phones or reinstalling. Restore can merge (keep mine, add the backup) or replace, and a mistyped or incomplete code is reported clearly — never restored blindly. GPS location, payment data, the fare log and search history are not included, and the backup stays with you, never uploaded. Second, “🆘 One-tap help card”: one tap makes a help image plus text to share with family or the developer — app version, which screen you are on, your last journey/route and the feedback email. Location is excluded by default; tick the box yourself only if you want family to see where you are, and it is never stored. Third, first-time users get a three-step large-text tour (find a ride / favourites / share), skippable any time; existing users are never blocked, and the tour can be replayed from Settings.'],
@@ -9566,7 +9807,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -9656,6 +9897,9 @@ if (typeof module !== 'undefined' && module.exports) {
     parseBackupInput, backupCounts, mergeBackup, BACKUP_STRINGS,
     HELP_STRINGS, HELP_TAB_NAMES, helpCardData, helpShareText,
     TOUR_STEPS, TOUR_STRINGS, shouldShowTour,
+    isNightHours, nightSafetyState, nightSafetyInfo, markNightPicks,
+    NIGHT_STRINGS, GATEWAYS, GATEWAY_STRINGS, gatewayByKey,
+    gatewayPlace, gatewayLastTrain,
     get DATA() { return DATA; },
     get trafficSegCount() { return trafficSegs.length; }
   };
@@ -9945,7 +10189,8 @@ const SET_SECTION_KEYS = [
   ['意見收集箱', 'feedback'], ['每日經文', 'verse'],
   ['分享俾朋友', 'share'], ['最近更新', 'changelog'],
   ['節日交通', 'festival'], ['收藏備份', 'backup'],
-  ['截圖求助', 'help'], ['新用戶導覽', 'tour']
+  ['截圖求助', 'help'], ['新用戶導覽', 'tour'],
+  ['深夜安全', 'night'], ['機場／口岸', 'gateway']
 ];
 function settingsSummary(key) {
   try {
@@ -9986,6 +10231,9 @@ function settingsSummary(key) {
     if (key === 'backup') return '換機唔使重新收藏';
     if (key === 'help') return '俾家人／開發者睇';
     if (key === 'tour') return '三步大字導覽';
+    if (key === 'night')
+      return store.get('nightSafety') === 'on' ? '開咗' : '夜晚自動建議';
+    if (key === 'gateway') return '機場／羅湖／落馬洲／港珠澳';
   } catch (e) { /* summary is decorative; never break settings */ }
   return '';
 }
@@ -10237,6 +10485,18 @@ if (!Array.isArray(state.favDests)) {
   state.favDests = sortDestinations(state.favDests);
 }
 state.favDests.forEach(d => registerPlaceNames(d.place));
+/* v3.19 tour evidence captured at load, BEFORE init writes
+   default theme/lang into the store (which would make every
+   brand-new user look like a returning one). */
+const TOUR_EVIDENCE_AT_LOAD = {
+  tourSeen: store.get('tourSeen') === '1',
+  hasFavourites: !!(state.favs && state.favs.length),
+  hasDestinations: !!(state.favDests && state.favDests.length),
+  hasRecents: !!(state.recents && state.recents.length),
+  hasHistory: !!(state.placeHistory && state.placeHistory.length),
+  hasSettings: !!(store.get('lang') || store.get('theme') ||
+    store.get('fontSize'))
+};
 /* v3.16 migration: existing favourites/destinations become
    未分組 with order preserved; nothing lost, nothing auto-sorted. */
 state.favGroups = normalizeFavGroups(state.favGroups);
@@ -12092,7 +12352,7 @@ function journeySummaryHtml(o, timed) {
     '<span class="j-seq">' + seqHtml + '</span>' +
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
-    '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) +
+    '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) + nightTagHtml(o) +
     optionLastServiceHtml(o, timed) + optionFirstServiceHtml(o, timed) +
     optionServiceGapHtml(o, timed) +
     (accessModeOn()
@@ -12283,13 +12543,15 @@ function renderInlineJourneyBox() {
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
   const accessMode = accessModeOn();
+  const nightMode = nightSafetyOn();
   let sorted = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(pool, state.sortMode, state.fareType))
     : sortOptions(pool, state.sortMode, state.fareType), state.jModePref));
   if (accessMode) sorted = accessibleSort(sorted);
   const orderOpts = { sortMode: state.sortMode,
     fareType: state.fareType, pref: state.jModePref, raining,
-    accessMode };
+    accessMode, nightMode };
+  if (nightMode) markNightPicks(sorted);
   const prevSelOpt = cached.options && cached.options[cached.sel];
   let options, hiddenNoLive = 0;
   if (cached.liveChecked) {
@@ -12331,6 +12593,7 @@ function renderInlineJourneyBox() {
           : '按總時間由短至長排；暫無即時班次會標明，唔會扮有車。')
       : '') + '</p>' +
     modePrefChipsHtml() +
+    nightBannerHtml() +
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
     (options.length
       ? options.map((o, i) => inlineJourneyCardHtml(o, cached.from, to, i)).join('')
@@ -12339,6 +12602,7 @@ function renderInlineJourneyBox() {
     '<button id="btn-inline-all" class="btn primary big">睇晒所有搭法 ›</button>' +
     '<h2 class="inline-journey-head">📍 「' + esc(to.name) + '」附近嘅車</h2>';
   wireModePrefChips(box, renderInlineJourneyBox);
+  wireNightBanner(box, renderInlineJourneyBox);
   wireJourneyMapPanel(box, 'inline', options, cached.from, to,
     () => cached.sel, i => { cached.sel = i; }, 'data-inline-card');
   box.querySelectorAll('[data-inline-share]').forEach(b =>
@@ -12913,13 +13177,15 @@ function renderJourneyResults() {
   const raining = rainActive(state.weather) &&
     store.get('rainBoost') !== '0';
   const accessMode = accessModeOn();
+  const nightMode = nightSafetyOn();
   let ranked = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(options, state.sortMode, state.fareType))
     : sortOptions(options, state.sortMode, state.fareType), state.jModePref));
   if (accessMode) ranked = accessibleSort(ranked);
   const orderOpts = { sortMode: state.sortMode,
     fareType: state.fareType, pref: state.jModePref, raining,
-    accessMode };
+    accessMode, nightMode };
+  if (nightMode) markNightPicks(ranked);
   /* v3.07: live re-sort must not yank the reader — remember which
      cards are expanded, which is selected and where the page is
      scrolled, then restore after the re-render. Only when this
@@ -12980,6 +13246,7 @@ function renderJourneyResults() {
           : '。按總時間由短至長排；暫無即時班次會標明，唔會扮有車')
       : '') +
     '</p>' +
+    nightBannerHtml() +
     (raining ? '<div class="rain-banner">' + T('rainPick') +
       '（天文台有雨／暴雨警告，搭法按少步行＋港鐵優先排；' +
       '可以喺設定關閉）</div>' : '') +
@@ -13020,6 +13287,7 @@ function renderJourneyResults() {
   ).join('') +
     journeyMapPanelHtml('journey', sorted, state.jMapSel);
   wireModePrefChips(box, renderJourneyResults);
+  wireNightBanner(box, renderJourneyResults);
   wireJourneyMapPanel(box, 'journey', sorted, from, to,
     () => state.jMapSel, i => { state.jMapSel = i; }, 'data-j-card');
   const note = (idx, text) => {
@@ -14851,7 +15119,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.19-web.1' +
+    foot.textContent = '米等車網站版 v3.20-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -15257,6 +15525,11 @@ function applyLanguage(lang) {
   if (typeof renderBackupCard === 'function') renderBackupCard();
   if (typeof renderHelpCard === 'function') renderHelpCard();
   if (typeof renderTourCard === 'function') renderTourCard();
+  if (typeof renderNightCard === 'function') renderNightCard();
+  if (typeof renderGatewayCard === 'function') renderGatewayCard();
+  const gwBtn = $('#btn-home-gateway');
+  if (gwBtn) gwBtn.textContent =
+    (GATEWAY_STRINGS[lang] || GATEWAY_STRINGS.tc).homeBtn;
   if (!i18nObserver && typeof MutationObserver !== 'undefined') {
     i18nObserver = new MutationObserver(muts => {
       if (i18nApplying || curLang() === 'tc') return;
@@ -16826,6 +17099,12 @@ window.__back = () => {
   if (!$('#support-overlay').classList.contains('hidden')) {
     $('#support-overlay').classList.add('hidden'); return 'handled';
   }
+  const gwOv = $('#gateway-overlay');
+  if (gwOv && !gwOv.classList.contains('hidden')) {
+    gwOv.classList.add('hidden'); return 'handled';
+  }
+  const tourOv = $('#tour-overlay');
+  if (tourOv) { closeTour(); return 'handled'; }
   const festOv = $('#festival-overlay');
   if (festOv && !festOv.classList.contains('hidden')) {
     festOv.classList.add('hidden'); return 'handled';
@@ -17335,15 +17614,7 @@ function initV319() {
   renderBackupCard();
   renderHelpCard();
   renderTourCard();
-  const evidence = {
-    tourSeen: store.get('tourSeen') === '1',
-    hasFavourites: !!(state.favs && state.favs.length),
-    hasDestinations: !!(state.favDests && state.favDests.length),
-    hasRecents: !!(state.recents && state.recents.length),
-    hasHistory: !!(state.placeHistory && state.placeHistory.length),
-    hasSettings: !!(store.get('lang') || store.get('theme') ||
-      store.get('fontSize'))
-  };
+  const evidence = TOUR_EVIDENCE_AT_LOAD;
   if (shouldShowTour(evidence)) {
     /* Slight delay so first paint/home is visible behind it;
        skippable at once, never a hard block. */
@@ -17351,6 +17622,149 @@ function initV319() {
   } else if (!evidence.tourSeen) {
     store.set('tourSeen', '1'); // returning user: never show later
   }
+}
+
+/* --- v3.20 items 10/11 UI: night safety + gateway page --- */
+function nightSafetyOn() {
+  return nightSafetyState(store.get('nightSafety')).on;
+}
+function nightBannerHtml() {
+  const L = NIGHT_STRINGS[curLang()] || NIGHT_STRINGS.tc;
+  const st = nightSafetyState(store.get('nightSafety'));
+  if (st.on)
+    return '<div class="night-banner" data-no-i18n="1">' +
+      esc(L.banner) + '</div>';
+  if (st.suggest)
+    return '<div class="night-banner suggest" data-no-i18n="1">' +
+      '<span>' + esc(L.suggest) + '</span>' +
+      '<span class="night-banner-actions">' +
+      '<button type="button" class="btn small primary" ' +
+      'data-night-on="1">' + esc(L.suggestOn) + '</button>' +
+      '<button type="button" class="btn small" ' +
+      'data-night-off="1">' + esc(L.suggestOff) +
+      '</button></span></div>';
+  return '';
+}
+function wireNightBanner(box, rerender) {
+  if (!box) return;
+  box.querySelectorAll('[data-night-on]').forEach(b =>
+    b.addEventListener('click', () => {
+      store.set('nightSafety', 'on');
+      renderNightCard();
+      rerender();
+    }));
+  box.querySelectorAll('[data-night-off]').forEach(b =>
+    b.addEventListener('click', () => {
+      store.set('nightSafety', 'off');
+      renderNightCard();
+      rerender();
+    }));
+}
+const nightTagHtml = o => {
+  if (!nightSafetyOn()) return '';
+  const L = NIGHT_STRINGS[curLang()] || NIGHT_STRINGS.tc;
+  return (o._nightPick
+      ? ' <span class="night-tag">' + esc(L.badge) + '</span>' : '') +
+    (o._fastestOverall && !o._nightPick
+      ? ' <span class="fastest-tag">' + esc(L.fastest) + '</span>'
+      : '');
+};
+function renderNightCard() {
+  const box = $('#night-body');
+  if (!box) return;
+  const L = NIGHT_STRINGS[curLang()] || NIGHT_STRINGS.tc;
+  box.setAttribute('data-no-i18n', '1');
+  box.innerHTML =
+    '<label class="check-row"><input type="checkbox" ' +
+    'id="night-toggle"' + (nightSafetyOn() ? ' checked' : '') +
+    '> ' + esc(L.toggle) + '</label>' +
+    '<p class="hint">' + esc(L.intro) + '</p>';
+  $('#night-toggle').addEventListener('change', e => {
+    store.set('nightSafety', e.target.checked ? 'on' : 'off');
+    updateSettingsSummaries();
+    if (state.jOptions) renderJourneyResults();
+    if (state.inlineJourney) renderInlineJourneyBox();
+  });
+}
+/* Gateway page overlay (like festival page). */
+function gatewayName(g, lang) {
+  return lang === 'en' ? g.nameEn
+    : lang === 'sc' ? g.nameSc : g.name;
+}
+function renderGatewayPage() {
+  const body = $('#gateway-body');
+  if (!body) return;
+  const lang = curLang();
+  const L = GATEWAY_STRINGS[lang] || GATEWAY_STRINGS.tc;
+  body.setAttribute('data-no-i18n', '1');
+  body.innerHTML =
+    '<div class="card"><p class="hint">' + esc(L.intro) +
+    '</p></div>' +
+    GATEWAYS.map(g => {
+      const last = gatewayLastTrain(g, Date.now());
+      const lastText = last
+        ? L.lastTrain(lang === 'en'
+            ? translateUiText(last.line, 'en')
+            : lang === 'sc' ? translateUiText(last.line, 'sc')
+            : last.line,
+          lang === 'en' ? translateUiText(last.from, 'en')
+            : lang === 'sc' ? translateUiText(last.from, 'sc')
+            : last.from,
+          clockText(last.lastMs))
+        : L.noLast;
+      return '<div class="card gateway-card">' +
+        '<h2 class="gateway-name">' + g.icon + ' ' +
+        esc(gatewayName(g, lang)) + '</h2>' +
+        '<p class="hint">' + esc(g.note[lang] || g.note.tc) + '</p>' +
+        '<p class="hint gateway-last">' + esc(lastText) + '</p>' +
+        '<div class="btn-row"><button type="button" ' +
+        'class="btn primary gateway-go" data-gateway="' + g.key +
+        '">' + esc(L.go) + '</button></div></div>';
+    }).join('');
+  body.querySelectorAll('[data-gateway]').forEach(b =>
+    b.addEventListener('click', () => {
+      const g = gatewayByKey(b.dataset.gateway);
+      if (!g) return;
+      closeGatewayPage();
+      /* Fresh detect as origin, gateway as destination —
+         origin/destination separation preserved. */
+      goToDestination({ id: 'gateway-' + g.key, label: g.name,
+        place: gatewayPlace(g, lang) });
+    }));
+}
+function openGatewayPage() {
+  renderGatewayPage();
+  const ov = $('#gateway-overlay');
+  if (ov) ov.classList.remove('hidden');
+}
+function closeGatewayPage() {
+  const ov = $('#gateway-overlay');
+  if (ov) ov.classList.add('hidden');
+}
+function renderGatewayCard() {
+  const box = $('#gateway-settings-body');
+  if (!box) return;
+  const L = GATEWAY_STRINGS[curLang()] || GATEWAY_STRINGS.tc;
+  box.setAttribute('data-no-i18n', '1');
+  box.innerHTML =
+    '<p class="hint">' + esc(L.intro) + '</p>' +
+    '<div class="btn-row"><button type="button" ' +
+    'class="btn primary" id="btn-gateway-open">' +
+    esc(L.head) + '</button></div>';
+  $('#btn-gateway-open').addEventListener('click', openGatewayPage);
+}
+function initV320() {
+  renderNightCard();
+  renderGatewayCard();
+  const homeBtn = $('#btn-home-gateway');
+  if (homeBtn) {
+    const L = GATEWAY_STRINGS[curLang()] || GATEWAY_STRINGS.tc;
+    homeBtn.textContent = L.homeBtn;
+    homeBtn.setAttribute('data-no-i18n', '1');
+    homeBtn.addEventListener('click', openGatewayPage);
+  }
+  const back = $('#btn-gateway-back');
+  if (back) back.addEventListener('click', closeGatewayPage);
 }
 
 async function init() {
@@ -17378,6 +17792,7 @@ async function init() {
   applyNewYear();
   initSettingsCollapse();
   initV319();
+  initV320();
   initV217();
   renderDataStatus();
   initOfflineStatus();
@@ -17801,7 +18216,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.19-web.1';
+    supportVer.textContent = '米等車網站版 v3.20-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
