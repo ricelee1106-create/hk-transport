@@ -8004,6 +8004,19 @@ const I18N_PHRASES_V324 = [
 ['App 內地圖底圖：地政總署（高德地圖要申請開發者 key，先至可以轉）。','App 内地图底图：地政总署（高德地图要申请开发者 key，才可以转）。','In-app basemap: Lands Department (Amap needs a developer key before it can switch).'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V324);
+/* v3.25 OpenStreetMap basemap (Amap needs mainland phone Mai lacks) */
+const I18N_PHRASES_V325 = [
+['地圖底圖','地图底图','Map basemap'],
+['OpenStreetMap（預設）','OpenStreetMap（预设）','OpenStreetMap (default)'],
+['地政總署','地政总署','Lands Department'],
+['地圖：OpenStreetMap。','地图：OpenStreetMap。','Map: OpenStreetMap.'],
+['App 內地圖底圖：OpenStreetMap。','App 内地图底图：OpenStreetMap。','In-app basemap: OpenStreetMap.'],
+['App 內地圖底圖：地政總署。','App 内地图底图：地政总署。','In-app basemap: Lands Department.'],
+['底圖可以揀 OpenStreetMap（預設，街道標籤齊）或者地政總署（官方地圖）。OpenStreetMap 圖磚載入唔到嗰陣會自動退回地政總署。選擇會記喺呢部機，重新開地圖生效。',
+ '底图可以选 OpenStreetMap（预设，街道标签齐）或者地政总署（官方地图）。OpenStreetMap 图砖载入不到时会自动退回地政总署。选择会记在这部机，重新开地图生效。',
+ 'Choose the basemap: OpenStreetMap (default, full street labels) or Lands Department (official map). If OpenStreetMap tiles fail to load, maps fall back to Lands Department automatically. Your choice is remembered on this device and applies when maps reopen.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V325);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8742,7 +8755,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.24';
+const APP_VERSION = '3.25';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8816,9 +8829,19 @@ const googleMapsOpen = () => currentMapOpenMode() === 'google';
    Amap terms before enabling on a public site. */
 const AMAP_CONFIG = { key: '', securityJsCode: '', convertCoords: true };
 function amapConfigured() { return !!(AMAP_CONFIG.key && AMAP_CONFIG.securityJsCode); }
-function mapBaseProvider() { return amapConfigured() ? 'amap' : 'landsd'; }
+/* v3.25: basemap choice — OpenStreetMap default (Amap needs a
+   mainland phone for real-name signup, which Mai does not have;
+   Amap code above stays dormant), Lands Department optional. */
+const BASEMAPS = ['osm', 'landsd'];
+function basemapOf(v) { return v === 'landsd' ? 'landsd' : 'osm'; }
+function currentBasemap() {
+  try { return basemapOf(store.get('basemapProvider')); }
+  catch (e) { return 'osm'; }
+}
+function mapBaseProvider() { return currentBasemap(); }
 function mapProviderNote() {
-  return mapBaseProvider() === 'amap' ? '地圖：高德地圖。' : '地圖：地政總署。';
+  return mapBaseProvider() === 'landsd'
+    ? '地圖：地政總署。' : '地圖：OpenStreetMap。';
 }
 /* Amap uses GCJ-02; our stop/GPS coordinates are WGS84. Standard
    forward transform (Krasovsky ellipsoid), deterministic. */
@@ -9049,7 +9072,8 @@ const BACKUP_KIND = 'mai-dang-che-backup';
 const BACKUP_SETTING_KEYS = ['theme', 'lang', 'fontSize', 'verseOff',
   'accessMode', 'fareType', 'sortMode', 'jModePref', 'leadMin',
   'rainBoost', 'commuteOff', 'smartSuggestOff', 'getOffVibrate',
-  'routeSearchMode', 'dataAutoCheck', 'nightSafety', 'mapOpenMode'];
+  'routeSearchMode', 'dataAutoCheck', 'nightSafety', 'mapOpenMode',
+  'basemapProvider'];
 const BACKUP_SETTING_VALUES = {
   lang: ['tc', 'sc', 'en'],
   fontSize: ['standard', 'large', 'xl'],
@@ -9062,7 +9086,8 @@ const BACKUP_SETTING_VALUES = {
   smartSuggestOff: ['0', '1'], getOffVibrate: ['0', '1'],
   routeSearchMode: ['code', 'text'], dataAutoCheck: ['0', '1'],
   nightSafety: ['on', 'off', ''],
-  mapOpenMode: ['inapp', 'google']
+  mapOpenMode: ['inapp', 'google'],
+  basemapProvider: ['osm', 'landsd']
 };
 function backupCleanStr(v, max) {
   return typeof v === 'string' ? v.trim().slice(0, max || 120) : '';
@@ -9717,6 +9742,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.25', 'App 內地圖轉 OpenStreetMap 底圖：高德地圖登記要用內地電話，米冇，所以改用 OpenStreetMap。所有 App 內地圖（路線詳情分站、步行地圖同彈窗、附近／車站、搭法地圖）底圖一齊轉 OpenStreetMap，街道標籤齊，風格接近 Google 地圖，免費唔使登記，標明 © OpenStreetMap contributors。設定「地圖開啟方式」下面新加「地圖底圖」可以揀返地政總署官方地圖，選擇記喺部機；OpenStreetMap 圖磚載入唔到嗰陣會自動退回地政總署，唔會空白。所有「用 Google 地圖開」掣同地圖開啟方式完全不變。',
+    'App 内地图转 OpenStreetMap 底图：高德地图登记要用内地电话，米没有，所以改用 OpenStreetMap。所有 App 内地图（路线详情分站、步行地图和弹窗、附近／车站、路线地图）底图一起转 OpenStreetMap，街道标签齐，风格接近 Google 地图，免费不用登记，标明 © OpenStreetMap contributors。设置「地图打开方式」下面新加「地图底图」可以选回地政总署官方地图，选择记在机上；OpenStreetMap 图砖载入不到时会自动退回地政总署，不会空白。所有「用 Google 地图打开」按钮和地图打开方式完全不变。',
+    'In-app maps switch to OpenStreetMap — Amap signup needs a mainland phone number, which Mai does not have, so OpenStreetMap it is. Every in-app map (route-detail stops, walking map and popup, nearby/station, journey) now uses OpenStreetMap basemap tiles with full street labels in a Google-Maps-like style, free with no signup, credited © OpenStreetMap contributors. Settings gains a Map basemap choice under How maps open to switch back to the official Lands Department map, remembered on this device; if OpenStreetMap tiles fail to load, maps fall back to Lands Department automatically instead of going blank. Every “Open in Google Maps” button and the how-maps-open setting are unchanged.'],
   ['v3.24', 'App 內地圖準備轉高德地圖：米問路線分站地圖可唔可以轉高德地圖，轉到就所有顯示地圖一齊轉，Google 地圖掣維持不變。查證結果：高德地圖 JS API 要開發者實名帳戶同專屬 key（免費個人配額只限非商業用途），唔可以直接拎佢啲圖磚嚟用。今次先將所有 App 內地圖（路線詳情、步行地圖同彈窗、附近／車站、搭法地圖）統一經同一個地圖層顯示，並寫好高德接入同座標轉換（香港車站 WGS84 座標轉高德 GCJ-02）：申請到 key 填入設定，所有地圖即刻一齊轉高德；未有 key 之前，老實照舊用地政總署地圖，唔會扮轉咗。所有「用 Google 地圖開」掣同設定「地圖開啟方式」完全不變。設定「地圖開啟方式」下面會寫明而家底圖係邊間。',
     'App 内地图准备转高德地图：米问路线分站地图可不可以转高德地图，转到就所有显示地图一起转，Google 地图按钮维持不变。查证结果：高德地图 JS API 要开发者实名帐户和专属 key（免费个人配额只限非商业用途），不可以直接拿它的图砖来用。这次先将所有 App 内地图（路线详情、步行地图和弹窗、附近／车站、路线地图）统一经同一个地图层显示，并写好高德接入和坐标转换（香港车站 WGS84 坐标转高德 GCJ-02）：申请到 key 填入设置，所有地图即刻一起转高德；未有 key 之前，老实照旧用地政总署地图，不会扮转了。所有「用 Google 地图打开」按钮和设置「地图打开方式」完全不变。设置「地图打开方式」下面会写明现在底图是哪间。',
     'In-app maps ready for Amap — Mai asked whether the route stop map can switch to Amap, and if so every displayed map should switch together while the Google Maps buttons stay. Checked: the Amap JS API needs a real-name developer account and its own key (the free personal quota is non-commercial only), and its tiles may not simply be lifted. So this version routes every in-app map (route detail, walking map and popup, nearby/station, journey) through one map layer with the Amap integration and coordinate conversion (Hong Kong stop WGS84 to Amap GCJ-02) written and tested: once a key is applied for and filled in, all maps switch to Amap together; until then they honestly stay on Lands Department maps. Every “Open in Google Maps” button and the How-maps-open setting are unchanged, and Settings now states which basemap is in use.'],
@@ -9963,7 +9991,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10033,6 +10061,7 @@ if (typeof module !== 'undefined' && module.exports) {
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
     MAP_OPEN_MODES, mapOpenModeOf, googlePinUrl, googleRouteStopsUrl,
     AMAP_CONFIG, amapConfigured, mapBaseProvider, wgs84ToGcj02, gcj02ToWgs84,
+    BASEMAPS, basemapOf, currentBasemap, mapProviderNote,
     LANDMARKS, landmarkHits, DISTRICT_EN, alightPrevStopNames,
     walkNavHtml, WALK_MAP_MIN_M,
     parseTdGmb, parseHolidays1823,
@@ -10186,14 +10215,23 @@ function applyMapOpenMode(key) {
   if (typeof updateSettingsSummaries === 'function')
     updateSettingsSummaries();
 }
-function initMapOpenMode() {
+function applyBasemap(key) {
+  const base = basemapOf(key);
+  store.set('basemapProvider', base);
+  $$('#basemap-seg button').forEach(b =>
+    b.classList.toggle('on', b.dataset.basemap === base));
   const baseNote = document.getElementById('map-base-note');
-  if (baseNote) baseNote.textContent = amapConfigured()
-    ? 'App 內地圖底圖：高德地圖。'
-    : 'App 內地圖底圖：地政總署（高德地圖要申請開發者 key，先至可以轉）。';
+  if (baseNote) baseNote.textContent = base === 'landsd'
+    ? 'App 內地圖底圖：地政總署。'
+    : 'App 內地圖底圖：OpenStreetMap。';
+}
+function initMapOpenMode() {
   applyMapOpenMode(currentMapOpenMode());
   $$('#map-open-seg button').forEach(b =>
     b.addEventListener('click', () => applyMapOpenMode(b.dataset.mapOpen)));
+  applyBasemap(currentBasemap());
+  $$('#basemap-seg button').forEach(b =>
+    b.addEventListener('click', () => applyBasemap(b.dataset.basemap)));
 }
 /* --- v3.01 daily verse, v3.02 collapsed one-line, v3.03 top of
    Home + same-spot toggle + close choices （米：放喺一開始上面，
@@ -13858,10 +13896,22 @@ async function updateDetailTraffic(routeIdx, boardPos, alightPos) {
 }
 
 /* --- 地圖模式 (Leaflet bundled; Lands Department basemap tiles) --- */
+/* v3.25: basemap tiles. OpenStreetMap default per OSM tile usage
+   policy: normal browsing only, no bulk/offline scraping, proper
+   attribution shown. Lands Department optional + automatic
+   fallback when OSM tiles fail. */
 const MAP_TILES = {
-  base: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
-  label: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
-  attribution: '© Map information from Lands Department'
+  osm: {
+    base: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    label: null, maxZoom: 19,
+    attribution: '© OpenStreetMap contributors'
+  },
+  landsd: {
+    base: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
+    label: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
+    maxZoom: 20,
+    attribution: '© Map information from Lands Department'
+  }
 };
 /* v3.24: unified in-app map layer. Every in-app map (route detail,
    walking inline + popup, nearby/station overlay, journey) is built
@@ -14083,18 +14133,7 @@ function mapFacade(provider, el, rawMap) {
 }
 async function createBaseMap(el, opts, onTileError) {
   opts = opts || {};
-  if (amapConfigured() && await ensureAmap()) {
-    try {
-      const raw = new window.AMap.Map(el, {
-        zoom: 15, zooms: [10, 20], viewMode: '2D',
-        scrollWheel: opts.scrollWheelZoom !== false,
-        doubleClickZoom: true, dragEnable: true, zoomEnable: true
-      });
-      if (opts.zoomControl !== false && window.AMap.ToolBar)
-        raw.addControl(new window.AMap.ToolBar({ position: 'LT' }));
-      return mapFacade('amap', el, raw);
-    } catch (e) { /* fall through to Lands Department */ }
-  }
+  /* Amap dormant (needs mainland phone); OSM/LandsD Leaflet below */
   if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
     await ensureLeaflet();
   if (typeof L === 'undefined') return null;
@@ -14102,26 +14141,46 @@ async function createBaseMap(el, opts, onTileError) {
     zoomControl: opts.zoomControl !== false,
     scrollWheelZoom: opts.scrollWheelZoom !== false
   });
-  const base = L.tileLayer(MAP_TILES.base, {
-    minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-  });
-  if (onTileError) {
-    let tileErrors = 0;
-    base.on('tileerror', () => { if (++tileErrors === 4) onTileError(); });
-  }
-  base.addTo(raw);
-  L.tileLayer(MAP_TILES.label, {
-    minZoom: 10, maxZoom: 20, attribution: ''
-  }).addTo(raw);
-  const logo = L.control({ position: 'bottomleft' });
-  logo.onAdd = () => {
-    const div = L.DomUtil.create('div', 'landsd-logo');
-    div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
-      'style="height:' + (opts.logoHeight || 30) +
-      'px;background:#fff;border-radius:4px;padding:2px">';
-    return div;
+  const addTiles = provider => {
+    const t = MAP_TILES[provider];
+    const layers = [L.tileLayer(t.base, {
+      minZoom: 10, maxZoom: t.maxZoom, attribution: t.attribution
+    }).addTo(raw)];
+    if (t.label) layers.push(L.tileLayer(t.label, {
+      minZoom: 10, maxZoom: t.maxZoom, attribution: ''
+    }).addTo(raw));
+    return layers;
   };
-  logo.addTo(raw);
+  const addLandsLogo = () => {
+    const logo = L.control({ position: 'bottomleft' });
+    logo.onAdd = () => {
+      const div = L.DomUtil.create('div', 'landsd-logo');
+      div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
+        'style="height:' + (opts.logoHeight || 30) +
+        'px;background:#fff;border-radius:4px;padding:2px">';
+      return div;
+    };
+    logo.addTo(raw);
+  };
+  let provider = currentBasemap();
+  let layers = addTiles(provider);
+  if (provider === 'landsd') addLandsLogo();
+  let tileErrors = 0, fellBack = false;
+  layers[0].on('tileerror', () => {
+    if (++tileErrors < 4) return;
+    if (provider === 'osm' && !fellBack) {
+      /* OSM tiles failing: fall back to Lands Department */
+      fellBack = true;
+      layers.forEach(l => raw.removeLayer(l));
+      provider = 'landsd';
+      layers = addTiles(provider);
+      addLandsLogo();
+      tileErrors = 0;
+      layers[0].on('tileerror', () => {
+        if (++tileErrors === 4 && onTileError) onTileError();
+      });
+    } else if (onTileError) onTileError();
+  });
   return mapFacade('leaflet', el, raw);
 }
 
@@ -15601,7 +15660,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.24-web.1' +
+    foot.textContent = '米等車網站版 v3.25-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18710,7 +18769,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.24-web.1';
+    supportVer.textContent = '米等車網站版 v3.25-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
