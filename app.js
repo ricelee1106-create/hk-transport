@@ -6388,7 +6388,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.08';
+const APP_VERSION = '3.09';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6591,6 +6591,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.09', '常用路線下一班版面修好：米影相話我知，首頁「常用路線下一班」6 號車嗰行亂晒，「往尖沙咀碼頭・興華街上車」俾擠到一個字一行直落，等車時間牌又疊住。原因係嗰行冇換行，等車牌佔晒闊度，目的地文字冇位。而家路線牌同目的地喺第一行正常顯示，等車時間牌搬去第二行自己一排，窄機同特大字都唔會再直排或者重疊；順便檢查埋收藏、附近同路線結果嗰啲行，同一類擠壓一齊修好。多謝米影相俾意見🙏',
+    '常用路线下一班版面修好：米拍照告诉我，首页「常用路线下一班」6 号车那行乱晒，「往尖沙咀码头・兴华街上车」被挤到一个字一行直落，等车时间牌又叠住。原因是那行没有换行，等车牌占晒宽度，目的地文字没有位。现在路线牌和目的地在第一行正常显示，等车时间牌搬去第二行自己一排，窄机和特大字都不会再直排或者重叠；顺便检查埋收藏、附近和路线结果那些行，同一类挤压一齐修好。谢谢米拍照给意见🙏',
+    'Favourite-route next departures layout fixed: Mai photographed Home — the route 6 row under “Next departures on favourite routes” was a mess, “to Tsim Sha Tsui Ferry Pier · board at Hing Wah Street” squeezed into one character per line with the waiting-time chips overlapping. The row never wrapped, so the chips took the whole width and left the destination no room. Route badge and destination now sit properly on the first line and the waiting-time chips get their own line below; narrow phones and the largest font size no longer go vertical or overlap. Favourites, Nearby and route-result rows were audited for the same squeeze and guarded too. Thank you for the photo 🙏'],
   ['v3.08', '嚴重提示可以收起：米影相話我知，聖誕日首頁「嚴重服務／天氣提示」紅色大卡（強烈季候風信號）佔咗半個畫面，提示完想有收起選項。而家展開嗰陣右上角有「收起 ▴」，㩒完收成一行紅色摘要（例「⚠️ 強烈季候風信號生效中」），唔阻查車；「展開 ▸」同「收起 ▴」係右邊同一個位，㩒完唔會跳。收起咗會記喺呢部機，重新開 App 都係一行；但如果有新嘅嚴重提示或者升級（例如多咗八號風球），會自動重新展開提醒你，唔會收埋唔知。展開嗰陣「🧭 搵替代搭法」照舊喺度。多謝米影相俾意見🙏',
     '严重提示可以收起：米拍照告诉我，圣诞日首页「严重服务／天气提示」红色大卡（强烈季候风信号）占了半个画面，提示完想有收起选项。现在展开时右上角有「收起 ▴」，点完收成一行红色摘要（例「⚠️ 强烈季候风信号生效中」），不阻查车；「展开 ▸」和「收起 ▴」是右边同一个位，点完不会跳。收起了会记在这部机，重新开 App 都是一行；但如果有新的严重提示或者升级（例如多了八号风球），会自动重新展开提醒你，不会收埋不知。展开时「🧭 找替代路线」照旧在那里。谢谢米拍照给意见🙏',
     'Major alert can be collapsed: Mai photographed Home on Christmas Day — the big red “Major service / weather alert” card (Strong Monsoon Signal) took half the screen, and he asked for a collapse option once read. Expanded, it now has “Collapse ▴” at the top right; tapping tucks it into one red summary line (e.g. “⚠️ Strong Monsoon Signal in force”) so search is unblocked, and Expand ▸ / Collapse ▴ share the same spot on the right so the control never jumps. Collapsing is remembered on this device across reloads — but a new or escalated alert (say a No. 8 signal joining) re-expands automatically, so nothing serious stays hidden. “🧭 Find an alternative journey” remains in the expanded card. Thank you for the photo 🙏'],
@@ -6789,7 +6792,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11594,7 +11597,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.08-web.1' +
+    foot.textContent = '米等車網站版 v3.09-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -13399,7 +13402,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.08-web.1';
+    supportVer.textContent = '米等車網站版 v3.09-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');

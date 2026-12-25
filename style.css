@@ -830,6 +830,27 @@ html[data-font="xl"] body.route-keypad-open #route-nearby{max-height:calc(100dvh
 .home-dest-eta{font-size:calc(15px*var(--fs,1));font-weight:700;opacity:.95}
 html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 
+/* v3.09 home common routes layout (米 photo 2026-12-25 12:05:
+   route 6 row 「往尖沙咀碼頭・興華街上車」 rendered one
+   character per line, ETA chips overlapping — 「常用路線下一班
+   亂晒」). Root cause: .home-common-row was a single nowrap
+   flex line; the ETA chip row (3 chips + 原定班次 labels) took
+   its full content width and .home-common-dest (flex:1,
+   min-width:0) was squeezed to one character wide. Fix: row
+   wraps, badge fixed, destination keeps a real basis, ETA chips
+   move to their own full-width line below. Chips never break
+   their own text vertically. Same guards for result-card /
+   stop / leg rows audited at 320/360/412px + 特大. */
+.home-common-row{flex-wrap:wrap}
+.home-common-row .badge{flex:none}
+.home-common-dest{flex:1 1 150px;min-width:0;overflow-wrap:break-word}
+.home-common-row .eta-row{flex:1 1 100%;min-width:0;margin-top:2px}
+.eta-chip,.eta-rmk,.freq-chip{white-space:nowrap}
+.rc-top .badge{flex:none}
+.rc-dest{flex:1 1 140px}
+.leg-body{min-width:0}
+.stop-name{min-width:0}
+
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}
 .web-banner.warn{background:#FFF4E5;color:#7A4A00;border-color:#F0D3A0}
