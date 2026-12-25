@@ -973,6 +973,7 @@ html[data-font="xl"] .route-mode-seg button{font-size:calc(16px*var(--fs,1))}
 .fav-sec-head:has(.fav-group-head) .fav-collapse-btn{margin-top:12px}
 .fav-sec-sum{font-size:calc(14px*var(--fs,1));font-weight:600;opacity:.75;overflow-wrap:anywhere}
 .fav-sec-body{min-width:0}
+.amap-tip{background:#fff;color:#14231f;border:1px solid rgba(0,0,0,.25);border-radius:7px;padding:3px 7px;font-size:calc(13px*var(--fs,1));font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 
 /* web banners */
 .web-banner{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#E0F2F1;color:#065F46;font-size:14px;line-height:1.5;border:1px solid #A7D8C9}

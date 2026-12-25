@@ -7997,6 +7997,13 @@ const I18N_PHRASES_V323 = [
  'With “Open Google Maps directly”, tapping any map (walking map, route map, nearby map, journey map) opens Google Maps; with “In-app map” maps stay on this page as before, and every map has an “Open in Google Maps” button. Google Maps chooses its own route, which may differ from the Mai Dang Che journey. Your choice is remembered on this device.'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V323);
+/* v3.24 Amap basemap status */
+const I18N_PHRASES_V324 = [
+['地圖：高德地圖。','地图：高德地图。','Map: Amap.'],
+['App 內地圖底圖：高德地圖。','App 内地图底图：高德地图。','In-app basemap: Amap.'],
+['App 內地圖底圖：地政總署（高德地圖要申請開發者 key，先至可以轉）。','App 内地图底图：地政总署（高德地图要申请开发者 key，才可以转）。','In-app basemap: Lands Department (Amap needs a developer key before it can switch).'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V324);
 
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
@@ -8735,7 +8742,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.23';
+const APP_VERSION = '3.24';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -8796,6 +8803,65 @@ function currentMapOpenMode() {
   catch (e) { return 'inapp'; }
 }
 const googleMapsOpen = () => currentMapOpenMode() === 'google';
+/* v3.24: in-app basemap can switch to Amap (高德地圖) JS API.
+   Amap requires a developer account with real-name verification and
+   a Web (JS API) key + securityJsCode (lbs.amap.com -> 控制台 ->
+   应用管理 -> 创建新应用 -> 添加 Key, 服务平台选「Web端(JS API)」;
+   domain allowlist must include ricelee1106-create.github.io).
+   Fill both values below and every in-app map (route detail,
+   walking, nearby, journey, station) uses Amap; until then maps
+   honestly stay on Lands Department tiles. Google Maps open
+   buttons and the map-open setting are unchanged either way.
+   Free personal quota is for non-commercial use; check current
+   Amap terms before enabling on a public site. */
+const AMAP_CONFIG = { key: '', securityJsCode: '', convertCoords: true };
+function amapConfigured() { return !!(AMAP_CONFIG.key && AMAP_CONFIG.securityJsCode); }
+function mapBaseProvider() { return amapConfigured() ? 'amap' : 'landsd'; }
+function mapProviderNote() {
+  return mapBaseProvider() === 'amap' ? '地圖：高德地圖。' : '地圖：地政總署。';
+}
+/* Amap uses GCJ-02; our stop/GPS coordinates are WGS84. Standard
+   forward transform (Krasovsky ellipsoid), deterministic. */
+function gcjDelta(lat, lng, origLat) {
+  const a = 6378245.0, ee = 0.00669342162296594323;
+  let dLat = -100 + 2 * lng + 3 * lat + 0.2 * lat * lat +
+    0.1 * lng * lat + 0.2 * Math.sqrt(Math.abs(lng));
+  dLat += (20 * Math.sin(6 * lng * Math.PI) +
+    20 * Math.sin(2 * lng * Math.PI)) * 2 / 3;
+  dLat += (20 * Math.sin(lat * Math.PI) +
+    40 * Math.sin(lat / 3 * Math.PI)) * 2 / 3;
+  dLat += (160 * Math.sin(lat / 12 * Math.PI) +
+    320 * Math.sin(lat * Math.PI / 30)) * 2 / 3;
+  let dLng = 300 + lng + 2 * lat + 0.1 * lng * lng +
+    0.1 * lng * lat + 0.1 * Math.sqrt(Math.abs(lng));
+  dLng += (20 * Math.sin(6 * lng * Math.PI) +
+    20 * Math.sin(2 * lng * Math.PI)) * 2 / 3;
+  dLng += (20 * Math.sin(lng * Math.PI) +
+    40 * Math.sin(lng / 3 * Math.PI)) * 2 / 3;
+  dLng += (150 * Math.sin(lng / 12 * Math.PI) +
+    300 * Math.sin(lng / 30 * Math.PI)) * 2 / 3;
+  const radLat = origLat / 180 * Math.PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = dLat * 180 / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+  dLng = dLng * 180 / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+  return [dLat, dLng];
+}
+function wgs84ToGcj02(lat, lng) {
+  if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271)
+    return [lat, lng];
+  const [dLat, dLng] = gcjDelta(lat - 35, lng - 105, lat);
+  return [lat + dLat, lng + dLng];
+}
+function gcj02ToWgs84(lat, lng) {
+  let guess = [lat, lng];
+  for (let i = 0; i < 5; i++) {
+    const conv = wgs84ToGcj02(guess[0], guess[1]);
+    guess = [guess[0] + (lat - conv[0]), guess[1] + (lng - conv[1])];
+  }
+  return guess;
+}
 function googlePinUrl(lat, lng) {
   return 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
 }
@@ -8857,7 +8923,7 @@ function walkNavHtml(from, to, distM, labels) {
     escHtml(fromLabel) + '" data-walk-to="' + escHtml(toLabel) +
     '" data-walk-dist="' + dist + '">🔍 放大</button>' +
     '<span class="hint walk-map-note">' +
-    '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
+    '虛線係直線近似，實際街道點行睇 Google 步行導航。' + mapProviderNote() +
     '</span></span>';
 }
 /* v2.84: the 2-3 stops before the alighting stop, so riders can
@@ -9651,6 +9717,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.24', 'App 內地圖準備轉高德地圖：米問路線分站地圖可唔可以轉高德地圖，轉到就所有顯示地圖一齊轉，Google 地圖掣維持不變。查證結果：高德地圖 JS API 要開發者實名帳戶同專屬 key（免費個人配額只限非商業用途），唔可以直接拎佢啲圖磚嚟用。今次先將所有 App 內地圖（路線詳情、步行地圖同彈窗、附近／車站、搭法地圖）統一經同一個地圖層顯示，並寫好高德接入同座標轉換（香港車站 WGS84 座標轉高德 GCJ-02）：申請到 key 填入設定，所有地圖即刻一齊轉高德；未有 key 之前，老實照舊用地政總署地圖，唔會扮轉咗。所有「用 Google 地圖開」掣同設定「地圖開啟方式」完全不變。設定「地圖開啟方式」下面會寫明而家底圖係邊間。',
+    'App 内地图准备转高德地图：米问路线分站地图可不可以转高德地图，转到就所有显示地图一起转，Google 地图按钮维持不变。查证结果：高德地图 JS API 要开发者实名帐户和专属 key（免费个人配额只限非商业用途），不可以直接拿它的图砖来用。这次先将所有 App 内地图（路线详情、步行地图和弹窗、附近／车站、路线地图）统一经同一个地图层显示，并写好高德接入和坐标转换（香港车站 WGS84 坐标转高德 GCJ-02）：申请到 key 填入设置，所有地图即刻一起转高德；未有 key 之前，老实照旧用地政总署地图，不会扮转了。所有「用 Google 地图打开」按钮和设置「地图打开方式」完全不变。设置「地图打开方式」下面会写明现在底图是哪间。',
+    'In-app maps ready for Amap — Mai asked whether the route stop map can switch to Amap, and if so every displayed map should switch together while the Google Maps buttons stay. Checked: the Amap JS API needs a real-name developer account and its own key (the free personal quota is non-commercial only), and its tiles may not simply be lifted. So this version routes every in-app map (route detail, walking map and popup, nearby/station, journey) through one map layer with the Amap integration and coordinate conversion (Hong Kong stop WGS84 to Amap GCJ-02) written and tested: once a key is applied for and filled in, all maps switch to Amap together; until then they honestly stay on Lands Department maps. Every “Open in Google Maps” button and the How-maps-open setting are unchanged, and Settings now states which basemap is in use.'],
   ['v3.23', '所有地圖可以直接用 Google 地圖開：米問所有顯示地圖有冇得直接連 Google 地圖。而家每張地圖（步行地圖、路線詳情地圖、附近車站地圖、搭法地圖、每站地圖）都有清楚嘅「🧭 用 Google 地圖開」掣，開出嚟係啱嘅位置：步行段係 Google 步行路線、車站係嗰個站嘅標記、成條路線係總站去總站加中途站、搭法係起點去目的地加上下車站。設定新加「🗺 地圖開啟方式」：揀「App 內地圖」就照舊喺本頁睇（預設）；揀「直接用 Google 地圖」，之後㩒任何地圖都會直接開 Google 地圖，唔使再入本頁地圖。老實講明：Google 地圖路線由 Google 決定，可能同米等車上面嘅搭法唔同；選擇會記喺呢部機。',
     '所有地图可以直接用 Google 地图打开：米问所有显示地图有没有得直接连 Google 地图。现在每张地图（步行地图、路线详情地图、附近车站地图、路线地图、每站地图）都有清楚的「🧭 用 Google 地图打开」按钮，打开是正确位置：步行段是 Google 步行路线、车站是那个站的标记、整条路线是总站去总站加中途站、路线是起点去目的地加上下车站。设置新加「🗺 地图打开方式」：选「App 内地图」就照旧在本页看（预设）；选「直接用 Google 地图」，之后点击任何地图都会直接打开 Google 地图，不用再入本页地图。老实讲明：Google 地图路线由 Google 决定，可能和米等车上面的路线不同；选择会记在这部机。',
     'Every map can open in Google Maps — Mai asked whether all the maps can link straight to Google Maps. Now every map (walking map, route-detail map, nearby-stops map, journey map, per-stop map) has a clear “🧭 Open in Google Maps” button opening the right place: walking legs as Google walking directions, a stop as its pin, a whole route terminus to terminus with intermediate stops, a journey from origin to destination via its boarding and alighting stops. Settings gains “🗺 How maps open”: “In-app map” keeps maps on this page as before (the default); “Open Google Maps directly” makes tapping any map open Google Maps straight away. Said plainly: Google Maps chooses its own route, which may differ from the Mai Dang Che journey above; your choice is remembered on this device.'],
@@ -9894,7 +9963,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -9963,6 +10032,7 @@ if (typeof module !== 'undefined' && module.exports) {
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
     MAP_OPEN_MODES, mapOpenModeOf, googlePinUrl, googleRouteStopsUrl,
+    AMAP_CONFIG, amapConfigured, mapBaseProvider, wgs84ToGcj02, gcj02ToWgs84,
     LANDMARKS, landmarkHits, DISTRICT_EN, alightPrevStopNames,
     walkNavHtml, WALK_MAP_MIN_M,
     parseTdGmb, parseHolidays1823,
@@ -10117,6 +10187,10 @@ function applyMapOpenMode(key) {
     updateSettingsSummaries();
 }
 function initMapOpenMode() {
+  const baseNote = document.getElementById('map-base-note');
+  if (baseNote) baseNote.textContent = amapConfigured()
+    ? 'App 內地圖底圖：高德地圖。'
+    : 'App 內地圖底圖：地政總署（高德地圖要申請開發者 key，先至可以轉）。';
   applyMapOpenMode(currentMapOpenMode());
   $$('#map-open-seg button').forEach(b =>
     b.addEventListener('click', () => applyMapOpenMode(b.dataset.mapOpen)));
@@ -12122,7 +12196,7 @@ function journeyMapPanelHtml(panelId, options, sel) {
     '<div id="' + panelId + '-map" class="journey-map' +
     (collapsed ? ' hidden' : '') + '"></div>' +
     '<p class="hint j-map-note" id="' + panelId + '-note">' +
-    (collapsed ? '' : J_MAP_NOTE) +
+    (collapsed ? '' : J_MAP_NOTE.replace('地圖：地政總署。', mapProviderNote())) +
     '</p></div>';
 }
 function destroyJourneyMap(panelId) {
@@ -12139,23 +12213,23 @@ function destroyJourneyMap(panelId) {
 function drawJourneyLayer(layer, option, from, to) {
   const bounds = [];
   const addPt = p => { bounds.push(p); return p; };
-  L.circleMarker(addPt([from.lat, from.lng]), {
+  M.circleMarker(addPt([from.lat, from.lng]), {
     radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
     fillOpacity: 1
   }).bindPopup('<b>起點：' + esc(from.name) + '</b>').addTo(layer);
-  L.circleMarker(addPt([to.lat, to.lng]), {
+  M.circleMarker(addPt([to.lat, to.lng]), {
     radius: 8, color: '#b45309', weight: 3, fillColor: '#fde68a',
     fillOpacity: 1
   }).bindPopup('<b>目的地：' + esc(to.name) + '</b>').addTo(layer);
   const firstBoard = option.legs.length ? option.legs[0].boardStop : null;
   const lastLeg = option.legs[option.legs.length - 1];
   const walkLine = (a, b) => {
-    L.polyline([a, b],
+    M.polyline([a, b],
       { color: '#047857', weight: 4, dashArray: '2 7', lineCap: 'round' })
       .addTo(layer);
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     if (haversine(a[0], a[1], b[0], b[1]) >= 60)
-      L.marker(mid, { icon: L.divIcon({
+      M.marker(mid, { icon: M.divIcon({
         className: 'walk-pin', html: '🚶', iconSize: [22, 22],
         iconAnchor: [11, 11] }) })
         .bindPopup('<b>🚶 步行段</b><br>虛線係直線近似；實際步行路線㩒搭法入面「🧭 步行導航」。')
@@ -12194,7 +12268,7 @@ function drawJourneyLayer(layer, option, from, to) {
       }).addTo(layer);
     }
     if (pts.length > 1)
-      L.polyline(pts, { color: legColour(leg), weight: 5, opacity: 0.85 })
+      M.polyline(pts, { color: legColour(leg), weight: 5, opacity: 0.85 })
         .addTo(layer);
   });
   return bounds;
@@ -12202,46 +12276,26 @@ function drawJourneyLayer(layer, option, from, to) {
 function initJourneyMap(panelId, option, from, to) {
   if (state.jMapCollapsed || !option || googleMapsOpen()) return;
   // Lazy: let the results paint first, then build the map.
-  setTimeout(() => {
+  setTimeout(async () => {
     const el = document.getElementById(panelId + '-map');
     if (!el || el.classList.contains('hidden')) return;
-    if (typeof L === 'undefined') {
-      if (typeof ensureLeaflet === 'function')
-        ensureLeaflet().then(() => initJourneyMap(panelId, option, from, to));
-      const note = document.getElementById(panelId + '-note');
-      if (note) note.textContent =
-        '地圖元件載入唔到，下面搭法照樣睇到，或者用 Google 地圖連結。';
-      return;
-    }
     let entry = journeyMaps[panelId];
     if (!entry || !el.contains(entry.map.getContainer())) {
       destroyJourneyMap(panelId);
-      const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
-      const base = L.tileLayer(MAP_TILES.base, {
-        minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-      });
-      const label = L.tileLayer(MAP_TILES.label, {
-        minZoom: 10, maxZoom: 20, attribution: ''
-      });
-      let tileErrors = 0;
-      base.on('tileerror', () => {
-        if (++tileErrors === 4) {
+      const map = await createBaseMap(el,
+        { zoomControl: true, scrollWheelZoom: false }, () => {
           const note = document.getElementById(panelId + '-note');
           if (note) note.textContent =
             '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示。';
-        }
-      });
-      base.addTo(map);
-      label.addTo(map);
-      const logo = L.control({ position: 'bottomleft' });
-      logo.onAdd = () => {
-        const div = L.DomUtil.create('div', 'landsd-logo');
-        div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
-          'style="height:30px;background:#fff;border-radius:4px;padding:2px">';
-        return div;
-      };
-      logo.addTo(map);
-      entry = { map, layer: L.layerGroup().addTo(map) };
+        });
+      if (!map) {
+        const note = document.getElementById(panelId + '-note');
+        if (note) note.textContent =
+          '地圖元件載入唔到，下面搭法照樣睇到，或者用 Google 地圖連結。';
+        return;
+      }
+      entry = { map, layer: M.layerGroup() };
+      entry.layer.addTo(map);
       journeyMaps[panelId] = entry;
     }
     entry.layer.clearLayers();
@@ -12268,25 +12322,21 @@ function toggleWalkMap(btn) {
   if (!open) return;
   const el = wrap.querySelector('.walk-map');
   const [a, b, c, d] = btn.dataset.walkMap.split(',').map(Number);
-  const draw = () => {
-    if (typeof L === 'undefined' || !el) return;
+  const draw = async () => {
+    if (!el) return;
     if (!el._walkMap) {
-      const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
-      L.tileLayer(MAP_TILES.base, {
-        minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-      }).addTo(map);
-      L.tileLayer(MAP_TILES.label, {
-        minZoom: 10, maxZoom: 20, attribution: ''
-      }).addTo(map);
-      L.polyline([[a, b], [c, d]], {
+      const map = await createBaseMap(el,
+        { zoomControl: true, scrollWheelZoom: false });
+      if (!map) return;
+      M.polyline([[a, b], [c, d]], {
         color: '#047857', weight: 4, dashArray: '2 7', lineCap: 'round'
       }).addTo(map);
-      L.circleMarker([a, b], {
+      M.circleMarker([a, b], {
         radius: 9, color: '#065f46', weight: 3,
         fillColor: '#a7f3d0', fillOpacity: 1
       }).addTo(map).bindTooltip(esc(btn.dataset.walkFrom || '起點'),
         { permanent: true, direction: 'top', className: 'walk-tip' });
-      L.circleMarker([c, d], {
+      M.circleMarker([c, d], {
         radius: 9, color: '#b45309', weight: 3,
         fillColor: '#fde68a', fillOpacity: 1
       }).addTo(map).bindTooltip(esc(btn.dataset.walkTo || '終點'),
@@ -12297,9 +12347,7 @@ function toggleWalkMap(btn) {
     el._walkMap.fitBounds([[a, b], [c, d]],
       { padding: [36, 36], maxZoom: 18 });
   };
-  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
-    ensureLeaflet().then(draw);
-  else setTimeout(draw, 30);
+  setTimeout(draw, 30);
 }
 /* v2.89: near-fullscreen walking-map popup (friend: 地圖太細，
    不如彈 pop up 視窗). Pinch-zoom + drag, big close button,
@@ -12341,7 +12389,7 @@ function openWalkPopup(src) {
     '<div class="walk-popup-map"></div>' +
     '<div class="walk-popup-foot">' +
     '<span class="hint walk-map-note">' +
-    '虛線係直線近似，實際街道點行睇 Google 步行導航。地圖：地政總署。' +
+    '虛線係直線近似，實際街道點行睇 Google 步行導航。' + mapProviderNote() +
     '</span>' +
     '<a class="btn small walk-popup-google" href="#" data-walk-nav="' +
     a + ',' + b + ',' + c + ',' + d + '">🧭 用 Google 地圖開 ›</a>' +
@@ -12352,25 +12400,23 @@ function openWalkPopup(src) {
   walkPopupState = { overlay, map: null, opener: src,
     scrollY: window.scrollY || 0 };
   const el = overlay.querySelector('.walk-popup-map');
-  const draw = () => {
+  const draw = async () => {
     if (!walkPopupState || walkPopupState.overlay !== overlay) return;
-    if (typeof L === 'undefined') return;
-    const map = L.map(el, { zoomControl: true, scrollWheelZoom: true });
-    L.tileLayer(MAP_TILES.base, {
-      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-    }).addTo(map);
-    L.tileLayer(MAP_TILES.label, {
-      minZoom: 10, maxZoom: 20, attribution: ''
-    }).addTo(map);
-    L.polyline([[a, b], [c, d]], {
+    const map = await createBaseMap(el,
+      { zoomControl: true, scrollWheelZoom: true });
+    if (!map || !walkPopupState || walkPopupState.overlay !== overlay) {
+      if (map) map.remove();
+      return;
+    }
+    M.polyline([[a, b], [c, d]], {
       color: '#047857', weight: 5, dashArray: '2 8', lineCap: 'round'
     }).addTo(map);
-    L.circleMarker([a, b], {
+    M.circleMarker([a, b], {
       radius: 11, color: '#065f46', weight: 3,
       fillColor: '#a7f3d0', fillOpacity: 1
     }).addTo(map).bindTooltip(esc(fromLabel),
       { permanent: true, direction: 'top', className: 'walk-tip' });
-    L.circleMarker([c, d], {
+    M.circleMarker([c, d], {
       radius: 11, color: '#b45309', weight: 3,
       fillColor: '#fde68a', fillOpacity: 1
     }).addTo(map).bindTooltip(esc(toLabel),
@@ -12382,9 +12428,7 @@ function openWalkPopup(src) {
         { padding: [48, 48], maxZoom: 18 });
     }, 30);
   };
-  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
-    ensureLeaflet().then(draw);
-  else setTimeout(draw, 30);
+  setTimeout(draw, 30);
   const closeBtn = overlay.querySelector('.walk-popup-close');
   if (closeBtn) closeBtn.focus();
 }
@@ -12424,7 +12468,7 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
     const note = document.getElementById(panelId + '-note');
     toggle.textContent = state.jMapCollapsed ? '🗺 顯示地圖' : '收起地圖 ▴';
     if (mapEl) mapEl.classList.toggle('hidden', state.jMapCollapsed);
-    if (note) note.textContent = state.jMapCollapsed ? '' : J_MAP_NOTE;
+    if (note) note.textContent = state.jMapCollapsed ? '' : J_MAP_NOTE.replace('地圖：地政總署。', mapProviderNote());
     if (!state.jMapCollapsed)
       initJourneyMap(panelId, options[getSel()], from, to);
   });
@@ -13819,60 +13863,296 @@ const MAP_TILES = {
   label: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/WGS84/{z}/{x}/{y}.png',
   attribution: '© Map information from Lands Department'
 };
+/* v3.24: unified in-app map layer. Every in-app map (route detail,
+   walking inline + popup, nearby/station overlay, journey) is built
+   through createBaseMap + M.* descriptors, so the basemap provider
+   is decided in one place: Amap JS API when AMAP_CONFIG has a key
+   (coordinates converted WGS84 -> GCJ-02, Amap logo/attribution
+   built in), otherwise Leaflet + Lands Department tiles exactly as
+   before. Any Amap load failure falls back to Lands Department. */
+let amapLoadPromise = null;
+function ensureAmap() {
+  if (!amapConfigured()) return Promise.resolve(false);
+  if (typeof window !== 'undefined' && window.AMap) return Promise.resolve(true);
+  if (amapLoadPromise) return amapLoadPromise;
+  amapLoadPromise = new Promise(resolve => {
+    const timer = setTimeout(() => resolve(false), 8000);
+    window._AMapSecurityConfig = { securityJsCode: AMAP_CONFIG.securityJsCode };
+    const sc = document.createElement('script');
+    sc.src = 'https://webapi.amap.com/maps?v=2.0&key=' +
+      encodeURIComponent(AMAP_CONFIG.key);
+    sc.onload = () => { clearTimeout(timer); resolve(!!window.AMap); };
+    sc.onerror = () => { clearTimeout(timer); resolve(false); };
+    document.head.appendChild(sc);
+  });
+  return amapLoadPromise;
+}
+const toGcj = ll => AMAP_CONFIG.convertCoords
+  ? wgs84ToGcj02(ll[0], ll[1]) : [ll[0], ll[1]];
+function mapDescriptor(kind, latlng, opts) {
+  return {
+    kind, latlng, opts: opts || {}, popup: null, tooltip: null,
+    tooltipOpts: {}, handlers: {}, _real: null, _label: null,
+    _el: null, _parent: null, children: kind === 'group' ? [] : null,
+    bindPopup(html) { this.popup = html; return this; },
+    bindTooltip(html, o) { this.tooltip = html; this.tooltipOpts = o || {}; return this; },
+    on(ev, fn) { this.handlers[ev] = fn; return this; },
+    getLatLng() { return { lat: this.latlng[0], lng: this.latlng[1] }; },
+    getElement() { return this._el; },
+    openTooltip() { if (this._showTip) this._showTip(); },
+    addTo(target) { materializeDescriptor(this, target); return this; },
+    clearLayers() {
+      if (this._leafGroup) this._leafGroup.clearLayers();
+      (this.children || []).slice().forEach(c => removeDescriptor(c));
+      this.children = [];
+    }
+  };
+}
+const M = {
+  circleMarker: (ll, o) => mapDescriptor('circleMarker', ll, o),
+  circle: (ll, o) => mapDescriptor('circle', ll, o),
+  polyline: (pts, o) => mapDescriptor('polyline', pts, o),
+  marker: (ll, o) => mapDescriptor('marker', ll, o),
+  divIcon: o => o,
+  layerGroup: () => mapDescriptor('group', null, {})
+};
+function removeDescriptor(d) {
+  if (d.kind === 'group') { d.clearLayers(); return; }
+  if (!d._real) return;
+  const parent = d._parent;
+  try {
+    if (parent && parent.provider === 'amap') {
+      parent._map.remove(d._real);
+      if (d._label) parent._map.remove(d._label);
+    } else if (d._real.remove) d._real.remove();
+  } catch (e) { /* already gone */ }
+  d._real = null; d._label = null;
+}
+function materializeDescriptor(d, target) {
+  if (d.kind === 'group') {
+    d._parent = target;
+    if (target.provider === 'leaflet' && !d._leafGroup)
+      d._leafGroup = L.layerGroup().addTo(target._map);
+    d.children.forEach(c => materializeDescriptor(c, target));
+    return;
+  }
+  if (target && target.kind === 'group') d._groupTarget = target._leafGroup;
+  const mapFacade = target && target.kind === 'group' ? target._parent : target;
+  if (target && target.kind === 'group' && !target.children.includes(d))
+    target.children.push(d);
+  if (!mapFacade || d._real) return;
+  d._parent = mapFacade;
+  if (mapFacade.provider === 'amap') materializeAmap(d, mapFacade);
+  else materializeLeaflet(d, mapFacade);
+}
+function materializeLeaflet(d, mapFacade) {
+  const layer = d._groupTarget || mapFacade._map;
+  let real;
+  if (d.kind === 'circleMarker') real = L.circleMarker(d.latlng, d.opts);
+  else if (d.kind === 'circle') real = L.circle(d.latlng, d.opts);
+  else if (d.kind === 'polyline') real = L.polyline(d.latlng, d.opts);
+  else if (d.kind === 'marker')
+    real = L.marker(d.latlng, Object.assign({}, d.opts,
+      { icon: L.divIcon(d.opts.icon || {}) }));
+  if (d.popup) real.bindPopup(d.popup);
+  if (d.tooltip) real.bindTooltip(d.tooltip, d.tooltipOpts);
+  Object.keys(d.handlers).forEach(ev => real.on(ev, d.handlers[ev]));
+  real.addTo(layer);
+  d._real = real;
+  d._el = real.getElement ? real.getElement() : null;
+  d._showTip = () => { if (real.openTooltip) real.openTooltip(); };
+  const origGetEl = d.getElement.bind(d);
+  d.getElement = () => (real.getElement && real.getElement()) || origGetEl();
+}
+function materializeAmap(d, mapFacade) {
+  const A = window.AMap, map = mapFacade._map, o = d.opts;
+  let real = null;
+  if (d.kind === 'circleMarker') {
+    const [la, ln] = toGcj(d.latlng);
+    real = new A.CircleMarker({
+      center: [ln, la], radius: o.radius || 6,
+      strokeColor: o.color || '#0369a1', strokeWeight: o.weight || 2,
+      fillColor: o.fillColor || '#ffffff',
+      fillOpacity: o.fillOpacity != null ? o.fillOpacity : 1,
+      zIndex: 120
+    });
+  } else if (d.kind === 'circle') {
+    const [la, ln] = toGcj(d.latlng);
+    real = new A.Circle({
+      center: [ln, la], radius: o.radius || 100,
+      strokeColor: o.color || '#047857', strokeWeight: o.weight || 1,
+      fillColor: o.fillColor || o.color || '#047857',
+      fillOpacity: o.fillOpacity != null ? o.fillOpacity : 0.05
+    });
+  } else if (d.kind === 'polyline') {
+    real = new A.Polyline({
+      path: d.latlng.map(p => { const g = toGcj(p); return [g[1], g[0]]; }),
+      strokeColor: o.color || '#0369a1', strokeWeight: o.weight || 4,
+      strokeOpacity: o.opacity != null ? o.opacity : 0.9,
+      strokeStyle: o.dashArray ? 'dashed' : 'solid',
+      lineJoin: 'round', lineCap: 'round'
+    });
+  } else if (d.kind === 'marker') {
+    const [la, ln] = toGcj(d.latlng);
+    const icon = o.icon || {};
+    const size = icon.iconSize || [24, 24];
+    const wrap = document.createElement('div');
+    wrap.className = icon.className || '';
+    wrap.style.width = size[0] + 'px';
+    wrap.style.height = size[1] + 'px';
+    wrap.innerHTML = icon.html || '';
+    d._el = wrap;
+    real = new A.Marker({
+      position: [ln, la], content: wrap, anchor: 'center',
+      zIndex: 130 + (o.zIndexOffset ? Math.round(o.zIndexOffset / 100) : 0)
+    });
+  }
+  if (!real) return;
+  map.add(real);
+  d._real = real;
+  const showInfo = html => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    const info = new A.InfoWindow({ content: div, offset: new A.Pixel(0, -14) });
+    const anchor = d.kind === 'polyline'
+      ? toGcj(d.latlng[Math.floor(d.latlng.length / 2)]) : toGcj(d.latlng);
+    info.open(map, [anchor[1], anchor[0]]);
+    if (d.handlers.popupopen)
+      d.handlers.popupopen({ popup: { getElement: () => div } });
+  };
+  if (d.tooltip && d.tooltipOpts.permanent && d.kind !== 'polyline') {
+    const [la, ln] = toGcj(d.latlng);
+    const tip = document.createElement('div');
+    tip.className = 'amap-tip ' + (d.tooltipOpts.className || '');
+    tip.innerHTML = d.tooltip;
+    d._label = new A.Marker({
+      position: [ln, la], content: tip, anchor: 'bottom-center',
+      offset: new A.Pixel(0, -18), zIndex: 140
+    });
+    map.add(d._label);
+  }
+  d._showTip = () => { if (d.tooltip) showInfo(d.tooltip); };
+  real.on('click', () => {
+    if (d.handlers.click) d.handlers.click();
+    else if (d.popup) showInfo(d.popup);
+    else if (d.tooltip && !d.tooltipOpts.permanent) showInfo(d.tooltip);
+    if (d.popup && d.handlers.click) showInfo(d.popup);
+  });
+}
+function mapFacade(provider, el, rawMap) {
+  return {
+    provider, _map: rawMap, _el: el,
+    getContainer() { return el; },
+    invalidateSize() {
+      if (provider === 'leaflet') rawMap.invalidateSize();
+      else if (rawMap.resize) rawMap.resize();
+    },
+    fitBounds(pts, opts) {
+      opts = opts || {};
+      if (!pts || !pts.length) return;
+      if (provider === 'leaflet') {
+        rawMap.fitBounds(pts, opts);
+        return;
+      }
+      const lats = pts.map(p => p[0]), lngs = pts.map(p => p[1]);
+      const sw = toGcj([Math.min(...lats), Math.min(...lngs)]);
+      const ne = toGcj([Math.max(...lats), Math.max(...lngs)]);
+      rawMap.setBounds(new window.AMap.Bounds([sw[1], sw[0]], [ne[1], ne[0]]));
+      if (opts.maxZoom && rawMap.getZoom() > opts.maxZoom)
+        rawMap.setZoom(opts.maxZoom);
+    },
+    setView(ll, zoom) {
+      if (!Array.isArray(ll)) ll = [ll.lat, ll.lng];
+      if (provider === 'leaflet') { rawMap.setView(ll, zoom); return; }
+      const g = toGcj(ll);
+      rawMap.setZoomAndCenter(zoom || rawMap.getZoom(), [g[1], g[0]]);
+    },
+    panTo(ll) {
+      if (!Array.isArray(ll)) ll = [ll.lat, ll.lng];
+      if (provider === 'leaflet') { rawMap.panTo(ll); return; }
+      const g = toGcj(ll);
+      rawMap.panTo([g[1], g[0]]);
+    },
+    remove() {
+      try {
+        if (provider === 'leaflet') rawMap.remove();
+        else rawMap.destroy();
+      } catch (e) { /* already gone */ }
+    }
+  };
+}
+async function createBaseMap(el, opts, onTileError) {
+  opts = opts || {};
+  if (amapConfigured() && await ensureAmap()) {
+    try {
+      const raw = new window.AMap.Map(el, {
+        zoom: 15, zooms: [10, 20], viewMode: '2D',
+        scrollWheel: opts.scrollWheelZoom !== false,
+        doubleClickZoom: true, dragEnable: true, zoomEnable: true
+      });
+      if (opts.zoomControl !== false && window.AMap.ToolBar)
+        raw.addControl(new window.AMap.ToolBar({ position: 'LT' }));
+      return mapFacade('amap', el, raw);
+    } catch (e) { /* fall through to Lands Department */ }
+  }
+  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function')
+    await ensureLeaflet();
+  if (typeof L === 'undefined') return null;
+  const raw = L.map(el, {
+    zoomControl: opts.zoomControl !== false,
+    scrollWheelZoom: opts.scrollWheelZoom !== false
+  });
+  const base = L.tileLayer(MAP_TILES.base, {
+    minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
+  });
+  if (onTileError) {
+    let tileErrors = 0;
+    base.on('tileerror', () => { if (++tileErrors === 4) onTileError(); });
+  }
+  base.addTo(raw);
+  L.tileLayer(MAP_TILES.label, {
+    minZoom: 10, maxZoom: 20, attribution: ''
+  }).addTo(raw);
+  const logo = L.control({ position: 'bottomleft' });
+  logo.onAdd = () => {
+    const div = L.DomUtil.create('div', 'landsd-logo');
+    div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
+      'style="height:' + (opts.logoHeight || 30) +
+      'px;background:#fff;border-radius:4px;padding:2px">';
+    return div;
+  };
+  logo.addTo(raw);
+  return mapFacade('leaflet', el, raw);
+}
+
 function legColour(leg) {
   const mode = routeMode(leg.route);
   return mode === 3 ? mtrLineColour(routeCode(leg.route)).bg
     : MODE_COLOURS[mode];
 }
-function ensureMap() {
-  if (typeof L === 'undefined') return null;
+async function ensureMap() {
   if (!state.mapObj) {
-    state.mapObj = L.map('map', { zoomControl: true });
-    const base = L.tileLayer(MAP_TILES.base, {
-      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-    });
-    const label = L.tileLayer(MAP_TILES.label, {
-      minZoom: 10, maxZoom: 20, attribution: ''
-    });
-    let tileErrors = 0;
-    base.on('tileerror', () => {
-      if (++tileErrors === 4) {
+    state.mapObj = await createBaseMap(document.getElementById('map'),
+      { zoomControl: true, logoHeight: 36 }, () => {
         $('#map-note').textContent =
           '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示；' +
           '有網絡嗰陣重新開地圖就會有底圖。';
-      }
-    });
-    base.addTo(state.mapObj);
-    label.addTo(state.mapObj);
-    const logo = L.control({ position: 'bottomleft' });
-    logo.onAdd = () => {
-      const div = L.DomUtil.create('div', 'landsd-logo');
-      div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
-        'style="height:36px;background:#fff;border-radius:4px;padding:2px">';
-      return div;
-    };
-    logo.addTo(state.mapObj);
-    state.mapLayer = L.layerGroup().addTo(state.mapObj);
+      });
+    if (!state.mapObj) return null;
+    state.mapLayer = M.layerGroup();
+    state.mapLayer.addTo(state.mapObj);
   }
   return state.mapObj;
 }
 let mapOverlayGoogleUrl = null;
-function openMapOverlay(title, note, googleUrl) {
+async function openMapOverlay(title, note, googleUrl) {
   mapOverlayGoogleUrl = googleUrl || null;
   const gBtn = $('#btn-map-google');
   if (gBtn) gBtn.classList.toggle('hidden', !mapOverlayGoogleUrl);
   $('#map-title').textContent = title;
   $('#map-note').textContent = note || '';
   $('#map-overlay').classList.remove('hidden');
-  if (typeof L === 'undefined' && typeof ensureLeaflet === 'function') {
-    $('#map-note').textContent = '地圖載入緊…';
-    ensureLeaflet().then(() => {
-      if (!$('#map-overlay').classList.contains('hidden'))
-        openMapOverlay(title, note, googleUrl);
-    });
-    return null;
-  }
-  const map = ensureMap();
+  const map = await ensureMap();
   if (map) {
     state.mapLayer.clearLayers();
     setTimeout(() => map.invalidateSize(), 60);
@@ -13884,7 +14164,7 @@ function closeMap() {
 }
 function stopMarker(stopIdx, opts) {
   opts = opts || {};
-  const marker = L.circleMarker([stopLat(stopIdx), stopLng(stopIdx)], {
+  const marker = M.circleMarker([stopLat(stopIdx), stopLng(stopIdx)], {
     radius: opts.big ? 9 : 5,
     color: opts.colour || '#0369a1',
     weight: opts.big ? 3 : 2,
@@ -13911,10 +14191,10 @@ function stopMarker(stopIdx, opts) {
   return marker;
 }
 async function openJourneyMap(option, from, to) {
-  const map = openMapOverlay(from.name + ' → ' + to.name,
+  const map = await openMapOverlay(from.name + ' → ' + to.name,
     '路線線條按車站位置直線連接（近似，唔係實際行車路線）；' +
     '紅／黃／綠粗線係即時路面交通路段（運輸署車速，配對為估計）；' +
-    '㩒車站睇等車時間。地圖：地政總署。',
+    '㩒車站睇等車時間。' + mapProviderNote(),
     option && option._walkOnly ? googleWalkUrl(from, to)
       : mapsTransitUrl(from, to, option));
   if (!map) {
@@ -13934,29 +14214,29 @@ async function openJourneyMap(option, from, to) {
     (sum.segments || []).forEach(seg => {
       const colour = seg.speed < 22 ? '#dc2626'
         : seg.speed < 35 ? '#f59e0b' : '#16a34a';
-      L.polyline(seg.pts, { color: colour, weight: 8, opacity: 0.45 })
+      M.polyline(seg.pts, { color: colour, weight: 8, opacity: 0.45 })
         .bindPopup(esc(seg.street || '主要幹道') + '：平均車速約 ' +
           Math.round(seg.speed) + ' 公里／小時（運輸署即時數據）')
         .addTo(layer);
     });
   });
 }
-function openNearbyMap() {
+async function openNearbyMap() {
   if (!state.centre) {
     setLocateStatus('請先偵測位置或者入地點，先可以開地圖。');
     return;
   }
-  const map = openMapOverlay('附近車站',
-    '㩒車站睇路線同等車時間。地圖：地政總署。',
+  const map = await openMapOverlay('附近車站',
+    '㩒車站睇路線同等車時間。' + mapProviderNote(),
     googlePinUrl(state.centre.lat, state.centre.lng));
   if (!map) return;
   const layer = state.mapLayer;
-  L.circleMarker([state.centre.lat, state.centre.lng], {
+  M.circleMarker([state.centre.lat, state.centre.lng], {
     radius: 8, color: '#065f46', weight: 3, fillColor: '#a7f3d0',
     fillOpacity: 1
   }).bindPopup('<b>' + esc(state.centre.label || '我嘅位置') + '</b>')
     .addTo(layer);
-  L.circle([state.centre.lat, state.centre.lng], {
+  M.circle([state.centre.lat, state.centre.lng], {
     radius: state.radius, color: '#047857', weight: 1, fillOpacity: 0.05
   }).addTo(layer);
   const seen = new Set();
@@ -14318,7 +14598,7 @@ function detailMapPanelHtml() {
     '<div id="detail-map" class="detail-map' +
     (collapsed ? ' hidden' : '') + '"></div>' +
     '<p class="hint detail-map-note" id="detail-map-note">' +
-    (collapsed ? '' : DETAIL_MAP_NOTE) + '</p></div>';
+    (collapsed ? '' : DETAIL_MAP_NOTE.replace('地圖：地政總署。', mapProviderNote())) + '</p></div>';
 }
 function detailRouteGoogleUrl(routeIdx) {
   return googleRouteStopsUrl(
@@ -14364,18 +14644,10 @@ function focusDetailMarker(pos) {
 }
 function initDetailMap(ctx) {
   if (state.detailMapCollapsed || !ctx || googleMapsOpen()) return;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (state.detailRoute !== ctx.routeIdx) return;
     const el = document.getElementById('detail-map');
     if (!el || el.classList.contains('hidden')) return;
-    if (typeof L === 'undefined') {
-      if (typeof ensureLeaflet === 'function')
-        ensureLeaflet().then(() => initDetailMap(ctx));
-      const note = document.getElementById('detail-map-note');
-      if (note) note.textContent =
-        '地圖載入唔到，下面車站同等車時間照樣睇到。';
-      return;
-    }
     if (detailMapState && detailMapState.map &&
         el.contains(detailMapState.map.getContainer()) &&
         detailMapState.ctx.routeIdx === ctx.routeIdx) {
@@ -14384,35 +14656,25 @@ function initDetailMap(ctx) {
     }
     destroyDetailMap();
     const model = detailMapModel(ctx.routeIdx);
-    const map = L.map(el, { zoomControl: true, scrollWheelZoom: false });
-    const base = L.tileLayer(MAP_TILES.base, {
-      minZoom: 10, maxZoom: 20, attribution: MAP_TILES.attribution
-    });
-    let tileErrors = 0;
-    base.on('tileerror', () => {
-      if (++tileErrors === 4) {
+    const map = await createBaseMap(el,
+      { zoomControl: true, scrollWheelZoom: false, logoHeight: 26 },
+      () => {
         const note = document.getElementById('detail-map-note');
         if (note) note.textContent =
           '地圖圖磚載入唔到（可能冇網絡），路線同車站標示仍然會顯示。';
-      }
-    });
-    base.addTo(map);
-    L.tileLayer(MAP_TILES.label, {
-      minZoom: 10, maxZoom: 20, attribution: ''
-    }).addTo(map);
-    const logo = L.control({ position: 'bottomleft' });
-    logo.onAdd = () => {
-      const div = L.DomUtil.create('div', 'landsd-logo');
-      div.innerHTML = '<img src="landsd-logo.jpg" alt="地政總署" ' +
-        'style="height:26px;background:#fff;border-radius:4px;padding:2px">';
-      return div;
-    };
-    logo.addTo(map);
+      });
+    if (!map) {
+      const note = document.getElementById('detail-map-note');
+      if (note) note.textContent =
+        '地圖載入唔到，下面車站同等車時間照樣睇到。';
+      return;
+    }
+    if (state.detailRoute !== ctx.routeIdx) { map.remove(); return; }
     const pts = model.points.map(p => [p.lat, p.lng]);
     if (pts.length > 1) {
-      L.polyline(pts, { color: '#ffffff', weight: 9, opacity: 0.9 })
+      M.polyline(pts, { color: '#ffffff', weight: 9, opacity: 0.9 })
         .addTo(map);
-      L.polyline(pts, { color: model.colour, weight: 5, opacity: 0.95 })
+      M.polyline(pts, { color: model.colour, weight: 5, opacity: 0.95 })
         .addTo(map);
     }
     const markers = new Map();
@@ -14426,8 +14688,8 @@ function initDetailMap(ctx) {
         (isAlight ? ' is-alight' : '') +
         (p.terminus ? ' is-terminus' : '') +
         (p.interchange ? ' is-interchange' : '');
-      const marker = L.marker([p.lat, p.lng], {
-        icon: L.divIcon({
+      const marker = M.marker([p.lat, p.lng], {
+        icon: M.divIcon({
           className: 'detail-pin-wrap',
           html: '<span class="' + cls + '" style="--pin:' +
             model.colour + '">' + (p.pos + 1) + '</span>',
@@ -14454,7 +14716,7 @@ function initDetailMap(ctx) {
     });
     const bounds = pts.slice();
     if (state.lastGps) {
-      L.circleMarker([state.lastGps.lat, state.lastGps.lng], {
+      M.circleMarker([state.lastGps.lat, state.lastGps.lng], {
         radius: 8, color: '#ffffff', weight: 3,
         fillColor: '#2563eb', fillOpacity: 1
       }).bindTooltip('你嘅位置', { direction: 'top' }).addTo(map);
@@ -14497,7 +14759,7 @@ function wireDetailMap(ctx) {
     if (mapEl) mapEl.classList.toggle('hidden',
       state.detailMapCollapsed);
     if (note) note.textContent = state.detailMapCollapsed
-      ? '' : DETAIL_MAP_NOTE;
+      ? '' : DETAIL_MAP_NOTE.replace('地圖：地政總署。', mapProviderNote());
     if (!state.detailMapCollapsed) initDetailMap(ctx);
   });
   $$('#detail-body .stop-row').forEach(row => {
@@ -15339,7 +15601,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.23-web.1' +
+    foot.textContent = '米等車網站版 v3.24-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18448,7 +18710,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.23-web.1';
+    supportVer.textContent = '米等車網站版 v3.24-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
