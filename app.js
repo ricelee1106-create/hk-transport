@@ -2391,17 +2391,13 @@ function applyModePref(sorted, pref) {
               !(o._walkOnly && o._walkFirst))];
   if (pref !== 'mtr' && pref !== 'road') return [...sorted];
   const want = pref === 'mtr';
-  const grouped = [...sorted.filter(o => optionHasMtr(o) === want ||
+  /* v3.07: category group first, duration order inside the group
+     (input is already criterion-sorted). No pinning a pick to the
+     front out of time order — 米：時間應該由最短開始顯示. */
+  return [...sorted.filter(o => optionHasMtr(o) === want ||
             (o._walkOnly && o._walkFirst)),
           ...sorted.filter(o => optionHasMtr(o) !== want &&
             !(o._walkOnly && o._walkFirst))];
-  if (want) {
-    const pure = fastestPureMtrOption(grouped);
-    if (pure && grouped[0] !== pure &&
-        !(grouped[0]._walkOnly && grouped[0]._walkFirst))
-      return [pure, ...grouped.filter(o => o !== pure)];
-  }
-  return grouped;
 }
 /* v2.62: fastest direct option in a pool (by total, or arrival for
    timed options), however much slower than the transfers it is.
@@ -2469,21 +2465,54 @@ function fastestPureMtrOption(pool) {
   }
   return best;
 }
-/* v3.06: 米 10:28 screenshot — pure MTR was technically in the
-   list but live-first re-ranking buried it at #12 (last card),
-   so it read as missing. Reserve it a top-3 slot in every
-   display list （全部 and 港鐵優先 alike), whatever its live
-   state; walk-first still leads. */
+/* v3.06: pure MTR buried at #12 by live-first re-ranking read as
+   missing, so it keeps a guaranteed display slot. v3.07: 米
+   10:37 screenshot — 57, 59, then 全程港鐵 53 min third:
+   「今次有，但時間應該有最短開始顯示」. The guarantee is
+   inclusion only; orderShownOptions then places it by total
+   duration like every other card, so the shortest leads. */
 function placePureMtrNearTop(shown, sorted, limit) {
   const pure = fastestPureMtrOption(sorted);
-  if (!pure || !shown.length) return shown;
-  const out = shown.filter(o => o !== pure);
+  if (!pure || !shown.length || shown.includes(pure)) return shown;
+  const out = [...shown];
   const cap = limit || 12;
   if (out.length >= cap) out.length = cap - 1;
-  const at = Math.min(out.length,
-    (out[0] && out[0]._walkOnly && out[0]._walkFirst) ? 3 : 2);
-  out.splice(at, 0, pure);
+  out.push(pure);
   return out;
+}
+/* v3.07 final display order. Selection (diversity guarantees,
+   live-first hiding) decides WHICH cards show; this decides the
+   order they are read in: the chosen priority criterion
+   ascending — total duration for 最快 — with guaranteed picks
+   (direct / feeder / pure MTR / minibus) sitting at their own
+   duration position, never appended or pinned out of order.
+   Mode-pref filters keep their category group first, criterion
+   order inside each group. Exceptions that stay demoted because
+   their printed total cannot be trusted as-is: walk-first leads
+   (it is the shortest anyway), absurd loop rides and
+   definitively-not-running options sit below sensible running
+   ones, severe disruption is demoted inside sortOptions. */
+function orderShownOptions(shown, opts) {
+  const o = opts || {};
+  const arr = o.raining ? rainBoostSort(shown)
+    : sortOptions(shown, o.sortMode || 'fast', o.fareType || 'adult');
+  const prefGroup = x => {
+    if (o.pref === 'direct') return optionIsDirect(x) ? 0 : 1;
+    if (o.pref === 'mtr') return optionHasMtr(x) ? 0 : 1;
+    if (o.pref === 'road') return optionHasMtr(x) ? 1 : 0;
+    return 0;
+  };
+  const tier = x => [
+    (x._walkOnly && x._walkFirst) ? 0 : 1,
+    x._absurdWalk ? 1 : 0,
+    x._serviceNow === false ? 1 : 0,
+    prefGroup(x)];
+  return arr.sort((a, b) => {
+    const ta = tier(a), tb = tier(b);
+    for (let i = 0; i < ta.length; i++)
+      if (ta[i] !== tb[i]) return ta[i] - tb[i];
+    return 0; // stable: criterion order from sortOptions stands
+  });
 }
 /* Display list that always contains the fastest direct option (and,
    when includeMtr, a reasonable MTR option within +20 min), swapping
@@ -2522,7 +2551,7 @@ function minibusFeederPicks(pool, maxPicks) {
 function fastestMinibusFeederOption(pool) {
   return minibusFeederPicks(pool, 6)[0] || null;
 }
-function ensureJourneyDiversity(sorted, limit, includeMtr) {
+function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
   const shown = sorted.slice(0, limit);
   if (!shown.length) return shown;
   const required = [];
@@ -2555,7 +2584,7 @@ function ensureJourneyDiversity(sorted, limit, includeMtr) {
       shown[i] = req; break;
     }
   }
-  return placePureMtrNearTop(shown, sorted, limit);
+  return orderShownOptions(placePureMtrNearTop(shown, sorted, limit), opts);
 }
 function ensureDirectOption(sorted, limit) {
   return ensureJourneyDiversity(sorted, limit, false);
@@ -2597,7 +2626,7 @@ function liveEtaState(etas) {
   if (!etas) return null;
   return etas.some(e => e && e.mins != null);
 }
-function prioritizeLiveOptions(sorted, limit) {
+function prioritizeLiveOptions(sorted, limit, opts) {
   const live = sorted.filter(o => o._liveFirst === true);
   const unknown = sorted.filter(o => o._liveFirst !== true &&
     o._liveFirst !== false);
@@ -2654,7 +2683,7 @@ function prioritizeLiveOptions(sorted, limit) {
         hiddenNoLive > 0)
       hiddenNoLive--;
   }
-  return { shown, hiddenNoLive,
+  return { shown: orderShownOptions(shown, opts), hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
 }
 /* Planner pool with diversity: main pool + MTR-only pool merged,
@@ -4900,7 +4929,7 @@ const I18N_PHRASES = [
 ['暫時冇即時班次，唔代表而家有車；等車約 ','暂时没有实时班次，不代表现在有车；等车约 ','No live times — may not be running now; wait about '],
 ['已收起 ','已收起 ','Hid '],
 [' 個暫無即時班次嘅搭法，只顯示真係有車嘅。',' 个暂无实时班次的路线，只显示真的有车的。',' option(s) with no live times — showing only services actually running.'],
-['有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。','有实时班次的路线排前面；暂无实时班次的排最后并标明。','Options with live times first; no-live-time options last and labelled.'],
+['按總時間由短至長排；暫無即時班次會標明，唔會扮有車。','按总时间由短至长排；暂无实时班次会标明，不会扮有车。','Shortest total time first; options with no live times are labelled, never dressed up as running.'],
 ['暫時冇即時班次','暂时没有实时班次','No live times'],
 ['暫時冇車','暂时没有车','No service now'],
 ['路線資料已更新，搵唔返呢個收藏','路线资料已更新，找不到这个收藏','Route data updated; this favourite no longer exists'],
@@ -6350,7 +6379,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.06';
+const APP_VERSION = '3.07';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -6539,6 +6568,9 @@ function stationRouteList(stopIdx) {
   return out;
 }
 const CHANGELOG = [
+  ['v3.07', '搭法按時間由短至長排：米影相話全程港鐵 53 分鐘明明最快，卻排喺 57、59 分鐘後面第三位，時間應該由最短開始顯示。原因係上一版為咗唔好俾全程港鐵沉底，固定咗佢入頭三位，冇跟返時間排；而家保證顯示嘅搭法（全程港鐵、直達、接駁港鐵、小巴接駁）照樣保留，但全部按總時間由短至長入列，最快嗰個排第一。揀「最平／最少步行／最少轉車／無障礙」就按嗰個準則排；「直達優先／港鐵優先／巴士小巴優先」嗰類先排，類入面照時間短至長。即時班次更新令時間變咗會重新排，展開緊嘅教學同睇緊嘅位置會保留，唔會跳走。多謝米影相指正🙏',
+    '搭法按时间由短至长排：米拍照说全程港铁 53 分钟明明最快，却排在 57、59 分钟后面第三位，时间应该由最短开始显示。原因是上一版为了不让全程港铁沉底，固定了它进头三位，没有跟回时间排；现在保证显示的搭法（全程港铁、直达、接驳港铁、小巴接驳）照样保留，但全部按总时间由短至长入列，最快那个排第一。选「最平／最少步行／最少转车／无障碍」就按那个准则排；「直达优先／港铁优先／巴士小巴优先」那类先排，类里面照时间短至长。实时班次更新令时间变了会重新排，展开中的教学和看着的位置会保留，不会跳走。谢谢米拍照指正🙏',
+    'Journeys sorted shortest first: Mai’s screenshot showed the all-MTR option at 53 minutes — the fastest — sitting third behind 57 and 59 minutes, and said times should start from the shortest. The previous release had pinned all-MTR into the top three so it could not sink out of sight, without regard to its time. Guaranteed options (all-MTR, direct, feeder-to-MTR, minibus feeders) are still always shown, but now every card sits at its own total-duration position, fastest first. Cheapest / least walking / fewest changes / step-free sort by that criterion instead; Direct first / MTR first / Bus-minibus first put that category first, shortest first inside it. When live departures change a total, the list re-sorts while keeping your expanded directions and scroll position. Thank you for the screenshot 🙏'],
   ['v3.06', '全程港鐵搭法放返頭三位：米更新後再查長沙灣去羅湖，話始終冇長沙灣站轉東鐵嗰個方法。查返原來全程港鐵（步行去長沙灣站，荃灣綫轉觀塘綫再轉東鐵綫）有生成，但即時班次重排嗰陣，巴士有即時班次排晒前面，純港鐵俾推到第 12 位最尾，要拉到最底先見到，睇落好似冇咗。而家全程港鐵搭法保留頭三位顯示，㩒「全部」定「港鐵優先」都一眼見到，仲加咗「🚇 全程港鐵」標籤同接駁港鐵分開。多謝米即刻影相話我知🙏',
     '全程港铁搭法放回头三位：米更新后再查长沙湾去罗湖，说始终没有长沙湾站转东铁那个方法。查回原来全程港铁（步行去长沙湾站，荃湾线转观塘线再转东铁线）有生成，但实时班次重排时，巴士有实时班次排在前面，纯港铁被推到第 12 位最后，要拉到最底才见到，看起来好像没有了。现在全程港铁搭法保留头三位显示，点「全部」或「港铁优先」都一眼见到，还加了「🚇 全程港铁」标签和接驳港铁分开。谢谢米即刻拍照告诉我🙏',
     'All-MTR journey kept in the top three: Mai searched Cheung Sha Wan to Lo Wu again and said the walk-to-Cheung-Sha-Wan-station East Rail option was still missing. It was being generated, but live-first re-ranking pushed it to 12th — the very last card — behind every bus with live times, so it looked absent. The all-MTR option now keeps a top-three slot under both All and MTR first, with a “🚇 All-MTR” tag to tell it apart from feeder-plus-MTR options. Thank you for the screenshot straight away 🙏'],
@@ -6731,7 +6763,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -6756,7 +6788,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adjustOptionWait, applyScheduledWait, applyLiveWait,
     optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
-    placePureMtrNearTop, applyModePref,
+    placePureMtrNearTop, orderShownOptions, applyModePref,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
@@ -9067,9 +9099,12 @@ function renderInlineJourneyBox() {
   const sorted = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(pool, state.sortMode, state.fareType))
     : sortOptions(pool, state.sortMode, state.fareType), state.jModePref));
+  const orderOpts = { sortMode: state.sortMode,
+    fareType: state.fareType, pref: state.jModePref, raining };
+  const prevSelOpt = cached.options && cached.options[cached.sel];
   let options, hiddenNoLive = 0;
   if (cached.liveChecked) {
-    const sel = prioritizeLiveOptions(sorted, 3);
+    const sel = prioritizeLiveOptions(sorted, 3, orderOpts);
     options = sel.shown; hiddenNoLive = sel.hiddenNoLive;
     if (state.jModePref === 'all' && options.length &&
         !options.some(optionHasMtr)) {
@@ -9082,15 +9117,17 @@ function renderInlineJourneyBox() {
           if (options[i]._fastestDirect) continue;
           options[i] = mtr; break;
         }
+        options = orderShownOptions(options, orderOpts);
       }
     }
   } else {
     options = ensureJourneyDiversity(sorted, 3,
-      state.jModePref === 'all');
+      state.jModePref === 'all', orderOpts);
   }
   cached.options = options;
   cached.etaAt = Date.now();
-  if (cached.sel == null || cached.sel >= options.length) cached.sel = 0;
+  cached.sel = prevSelOpt && options.includes(prevSelOpt)
+    ? options.indexOf(prevSelOpt) : 0;
   destroyJourneyMap('inline');
   box.innerHTML =
     '<h2 class="inline-journey-head">🧭 由我而家位置去「' + esc(to.name) +
@@ -9102,7 +9139,7 @@ function renderInlineJourneyBox() {
       : cached.liveChecked
       ? (hiddenNoLive
           ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明。'
-          : '有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明。')
+          : '按總時間由短至長排；暫無即時班次會標明，唔會扮有車。')
       : '') + '</p>' +
     modePrefChipsHtml() +
     (raining ? '<div class="rain-banner">' + T('rainPick') + '</div>' : '') +
@@ -9129,7 +9166,6 @@ function renderInlineJourneyBox() {
       if (state.inlineJourney !== cached || cached.key !== keyAtStart)
         return;
       cached.liveChecked = true;
-      cached.sel = 0;
       renderInlineJourneyBox();
     }).catch(() => { cached.liveChecking = false; });
   }
@@ -9635,10 +9671,26 @@ function renderJourneyResults() {
   const ranked = demoteNoServiceNow(applyModePref(raining
     ? rainBoostSort(sortOptions(options, state.sortMode, state.fareType))
     : sortOptions(options, state.sortMode, state.fareType), state.jModePref));
+  const orderOpts = { sortMode: state.sortMode,
+    fareType: state.fareType, pref: state.jModePref, raining };
+  /* v3.07: live re-sort must not yank the reader — remember which
+     cards are expanded, which is selected and where the page is
+     scrolled, then restore after the re-render. Only when this
+     is the same pool re-rendering (live/filter/priority), never
+     a fresh search. */
+  const prevShown = state.jShown || [];
+  const expandedOpts = new Set();
+  box.querySelectorAll('[data-j-card]').forEach((card, i) => {
+    const d = card.querySelector('.j-detail');
+    if (d && !d.classList.contains('hidden') && prevShown[i])
+      expandedOpts.add(prevShown[i]);
+  });
+  const prevSelOpt = prevShown[state.jMapSel];
+  const prevScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
   let sorted, hiddenNoLive = 0;
   const liveReady = !timed && state.jLiveCheckedFor === options;
   if (liveReady) {
-    const sel = prioritizeLiveOptions(ranked, 12);
+    const sel = prioritizeLiveOptions(ranked, 12, orderOpts);
     sorted = sel.shown; hiddenNoLive = sel.hiddenNoLive;
     if (state.jModePref === 'all' && sorted.length &&
         !sorted.some(optionHasMtr)) {
@@ -9650,14 +9702,17 @@ function renderJourneyResults() {
           if (sorted[i]._fastestDirect) continue;
           sorted[i] = mtr; break;
         }
+        sorted = orderShownOptions(sorted, orderOpts);
       }
     }
   } else {
     sorted = ensureJourneyDiversity(ranked, 12,
-      state.jModePref === 'all');
+      state.jModePref === 'all', orderOpts);
   }
   state.jShown = sorted;
-  if (state.jMapSel >= sorted.length) state.jMapSel = 0;
+  state.jMapSel = prevSelOpt && sorted.includes(prevSelOpt)
+    ? sorted.indexOf(prevSelOpt) : 0;
+  const samePool = prevShown.some(o => sorted.includes(o));
   const sortName = (SORT_MODES.find(m => m.key === state.sortMode) || {}).name;
   destroyJourneyMap('journey');
   box.innerHTML =
@@ -9673,7 +9728,7 @@ function renderJourneyResults() {
       : !timed && liveReady
       ? (hiddenNoLive
           ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明'
-          : '。有即時班次嘅搭法排前面；暫無即時班次嘅排最後並標明')
+          : '。按總時間由短至長排；暫無即時班次會標明，唔會扮有車')
       : '') +
     '</p>' +
     (raining ? '<div class="rain-banner">' + T('rainPick') +
@@ -9813,6 +9868,22 @@ function renderJourneyResults() {
           '」會震機通知你。通知欄可以隨時停止；位置只會喺提醒期間使用。'
         : '開唔到落車提醒，請再試。');
     }));
+  if (samePool && expandedOpts.size) {
+    box.querySelectorAll('[data-j-card]').forEach((card, i) => {
+      if (!expandedOpts.has(sorted[i])) return;
+      const d = card.querySelector('.j-detail');
+      if (d) d.classList.remove('hidden');
+      const btn = card.querySelector('[data-j-expand]');
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'true');
+        const label = btn.querySelector('.j-expand-label');
+        if (label) label.textContent = '收起教學 ▴';
+      }
+    });
+  }
+  if (samePool && typeof window !== 'undefined' && window.scrollTo &&
+      Math.abs((window.scrollY || 0) - prevScrollY) > 1)
+    window.scrollTo(0, prevScrollY);
   updateJourneyTraffic(sorted, timed);
   if (timed) return;
   if (state.jLiveCheckedFor !== options && !state.jLiveChecking) {
@@ -9822,7 +9893,6 @@ function renderJourneyResults() {
       state.jLiveChecking = false;
       if (state.jOptions !== optsAtStart) return;
       state.jLiveCheckedFor = optsAtStart;
-      state.jMapSel = 0;
       renderJourneyResults();
     }).catch(() => { state.jLiveChecking = false; });
   }
@@ -11497,7 +11567,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.06-web.1' +
+    foot.textContent = '米等車網站版 v3.07-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -13267,7 +13337,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.06-web.1';
+    supportVer.textContent = '米等車網站版 v3.07-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
