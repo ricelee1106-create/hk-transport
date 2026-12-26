@@ -1993,6 +1993,93 @@ function parseWeather(rhr, warnsum, warnInfo, flw, fnd) {
   return w;
 }
 
+
+/* ---------- v3.29 nearby weather (pure) ----------
+   米: weather should auto-detect the weather near me. Coordinates
+   are used only on this device to pick the nearest HKO station
+   (temperature) and district (past-hour rainfall) from data
+   already fetched; they are never sent to HKO, never stored.
+   Station/district coordinates are approximate centres. */
+const HKO_STATION_COORDS = {
+  '京士柏': [22.311, 114.172, '京士柏', "King's Park"],
+  '香港天文台': [22.302, 114.174, '香港天文台', 'HK Observatory'],
+  '黃竹坑': [22.247, 114.168, '黄竹坑', 'Wong Chuk Hang'],
+  '打鼓嶺': [22.528, 114.157, '打鼓岭', 'Ta Kwu Ling'],
+  '流浮山': [22.469, 113.984, '流浮山', 'Lau Fau Shan'],
+  '大埔': [22.450, 114.164, '大埔', 'Tai Po'],
+  '沙田': [22.402, 114.210, '沙田', 'Sha Tin'],
+  '屯門': [22.391, 113.977, '屯门', 'Tuen Mun'],
+  '將軍澳': [22.316, 114.264, '将军澳', 'Tseung Kwan O'],
+  '西貢': [22.376, 114.274, '西贡', 'Sai Kung'],
+  '長洲': [22.201, 114.027, '长洲', 'Cheung Chau'],
+  '赤鱲角': [22.309, 113.918, '赤鱲角', 'Chek Lap Kok'],
+  '青衣': [22.345, 114.102, '青衣', 'Tsing Yi'],
+  '石崗': [22.436, 114.078, '石岗', 'Shek Kong'],
+  '荃灣可觀': [22.383, 114.111, '荃湾可观', 'Tsuen Wan Ho Koon'],
+  '荃灣城門谷': [22.375, 114.126, '荃湾城门谷', 'Tsuen Wan Shing Mun Valley'],
+  '香港公園': [22.278, 114.162, '香港公园', 'Hong Kong Park'],
+  '筲箕灣': [22.279, 114.224, '筲箕湾', 'Shau Kei Wan'],
+  '九龍城': [22.328, 114.187, '九龙城', 'Kowloon City'],
+  '跑馬地': [22.270, 114.184, '跑马地', 'Happy Valley'],
+  '黃大仙': [22.342, 114.194, '黄大仙', 'Wong Tai Sin'],
+  '赤柱': [22.214, 114.214, '赤柱', 'Stanley'],
+  '觀塘': [22.313, 114.224, '观塘', 'Kwun Tong'],
+  '深水埗': [22.331, 114.159, '深水埗', 'Sham Shui Po'],
+  '啟德跑道公園': [22.304, 114.216, '启德跑道公园', 'Kai Tak Runway Park'],
+  '元朗公園': [22.441, 114.018, '元朗公园', 'Yuen Long Park'],
+  '大美督': [22.475, 114.235, '大美督', 'Tai Mei Tuk']
+};
+const HKO_DISTRICT_COORDS = {
+  '中西區': [22.286, 114.150, '中西区', 'Central and Western'],
+  '東區': [22.285, 114.225, '东区', 'Eastern'],
+  '葵青': [22.357, 114.117, '葵青', 'Kwai Tsing'],
+  '離島區': [22.280, 113.950, '离岛区', 'Islands'],
+  '北區': [22.495, 114.138, '北区', 'North'],
+  '西貢': [22.345, 114.272, '西贡', 'Sai Kung'],
+  '沙田': [22.387, 114.195, '沙田', 'Sha Tin'],
+  '南區': [22.247, 114.158, '南区', 'Southern'],
+  '大埔': [22.450, 114.168, '大埔', 'Tai Po'],
+  '荃灣': [22.371, 114.113, '荃湾', 'Tsuen Wan'],
+  '屯門': [22.391, 113.977, '屯门', 'Tuen Mun'],
+  '灣仔': [22.277, 114.173, '湾仔', 'Wan Chai'],
+  '元朗': [22.445, 114.022, '元朗', 'Yuen Long'],
+  '油尖旺': [22.313, 114.171, '油尖旺', 'Yau Tsim Mong'],
+  '深水埗': [22.330, 114.162, '深水埗', 'Sham Shui Po'],
+  '九龍城': [22.328, 114.191, '九龙城', 'Kowloon City'],
+  '黃大仙': [22.342, 114.194, '黄大仙', 'Wong Tai Sin'],
+  '觀塘': [22.313, 114.226, '观塘', 'Kwun Tong']
+};
+function nearestWeather(lat, lng, weather) {
+  if (lat == null || lng == null || !weather) return null;
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  let station = null, district = null;
+  (weather.stations || []).forEach(st => {
+    const c = HKO_STATION_COORDS[st.place];
+    if (!c) return;
+    const d = haversine(lat, lng, c[0], c[1]) / 1000;
+    if (!station || d < station.distKm)
+      station = { place: st.place, value: st.value, distKm: d };
+  });
+  (weather.districts || []).forEach(di => {
+    const c = HKO_DISTRICT_COORDS[di.place];
+    if (!c) return;
+    const d = haversine(lat, lng, c[0], c[1]) / 1000;
+    if (!district || d < district.distKm)
+      district = { place: di.place, max: di.max, distKm: d };
+  });
+  if (!station && !district) return null;
+  return { station, district };
+}
+function localRainActive(weather, local) {
+  if (!weather) return false;
+  const warn = (weather.warnings || []).some(w =>
+    /雨|WRAIN|雷暴/.test((w.name || '') + (w.code || '')));
+  if (warn) return true;
+  if (local && local.district && local.district.max != null)
+    return local.district.max >= 0.5;
+  return weather.rainMax != null && weather.rainMax >= 0.5;
+}
+
 /* ---------- Live road traffic (TD open data, pure) ----------
    Sources (all Transport Department, fetched live on device):
    - Segment speeds: resource.data.one.gov.hk/td/traffic-detectors/
@@ -6468,11 +6555,8 @@ function optionServiceGap(option, etas, nowMs) {
     { nowMs, scheduledWaitMin: walkMin + nd.waitMin });
 }
 /* 6. 落雨: HKO rain warning active or measurable rain past hour. */
-function rainActive(weather) {
-  if (!weather) return false;
-  const warn = (weather.warnings || []).some(w =>
-    /雨|WRAIN|雷暴/.test((w.name || '') + (w.code || '')));
-  return warn || (weather.rainMax != null && weather.rainMax >= 0.5);
+function rainActive(weather, local) {
+  return localRainActive(weather, local);
 }
 /* Rain re-rank: least walking first, MTR bonus (covered), keep
    severe-disruption options deprioritised. Returns new array. */
@@ -7089,7 +7173,7 @@ const I18N_PHRASES = [
 ['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
 ['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
 ['6. 私隱及個人資料政策','6. 私隐及个人资料政策','6. Privacy & personal data policy'],
-['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站、開啟落車提醒，或者㩒「分享我而家位置俾家人」嗰陣使用；分享俾家人嗰次係你㩒嗰刻嘅一次性位置，經你揀嘅程式傳俾你揀嘅人，唔會自動更新，亦唔係即時追蹤。除此之外位置唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、收藏目的地、車費月結記錄、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔儲存 IP 位址、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站、开启下车提醒，或点击「分享我现在位置给家人」时使用；分享给家人那次是你点击那刻的一次性位置，经你选的程式传给你选的人，不会自动更新，也不是实时追踪。除此之外位置不会储存，也不会传送给开发者或第三方。收藏、收藏目的地、车费月结记录、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不储存 IP 地址、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, enable get-off reminders, or tap “Share my location with family”. That family share is a one-time snapshot of the moment you tapped, sent through the app and to the person you choose — it never auto-updates and is not live tracking. Otherwise location is never stored or sent to the developer or third parties. Favourites, saved destinations, monthly fare records, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no stored IP addresses, no personal tracking, and location is never sent to the statistics service.'],
+['位置只會喺你㩒「偵測我嘅位置」、用位置搵上車站、開啟落車提醒、㩒「分享我而家位置俾家人」，或者定位之後喺本機揀最近天文台站顯示你附近天氣嗰陣使用（座標唔會傳俾天文台）；分享俾家人嗰次係你㩒嗰刻嘅一次性位置，經你揀嘅程式傳俾你揀嘅人，唔會自動更新，亦唔係即時追蹤。除此之外位置唔會儲存，亦唔會傳送俾開發者或者第三方。收藏、收藏目的地、車費月結記錄、入過嘅地點記錄同設定，只會存喺你自己部裝置入面，你可以隨時喺 App／網站入面清除或者刪除。本 App／網站唔使登入，冇廣告追蹤。網站版會用 GoatCounter 做匿名流量統計，只計頁面瀏覽同 Android 版下載掣㩒咗幾多次，唔用 cookie、唔儲存 IP 位址、唔追蹤個人身份，位置亦唔會傳俾統計服務。','位置只会在你点击「侦测我的位置」、用位置找上车站、开启下车提醒、点击「分享我现在位置给家人」，或定位之后在本机选最近天文台站显示你附近天气时使用（坐标不会传给天文台）；分享给家人那次是你点击那刻的一次性位置，经你选的程式传给你选的人，不会自动更新，也不是实时追踪。除此之外位置不会储存，也不会传送给开发者或第三方。收藏、收藏目的地、车费月结记录、输入过的地点记录和设置，只会存在你自己部装置里面，你可以随时在 App／网站里面清除或删除。本 App／网站不用登入，没有广告追踪。网站版会用 GoatCounter 做匿名流量统计，只计页面浏览和 Android 版下载按钮点了多少次，不用 cookie、不储存 IP 地址、不追踪个人身份，位置也不会传给统计服务。','Location is used only when you tap Locate, find a boarding stop, enable get-off reminders, tap “Share my location with family”, or after a locate, to pick the nearest Observatory station on this device for weather near you (coordinates are never sent to the Observatory). That family share is a one-time snapshot of the moment you tapped, sent through the app and to the person you choose — it never auto-updates and is not live tracking. Otherwise location is never stored or sent to the developer or third parties. Favourites, saved destinations, monthly fare records, history and settings stay on your device and can be cleared anytime. No login, no ad tracking. The website uses GoatCounter for anonymous traffic statistics, counting only page views and Android download-button clicks — no cookies, no stored IP addresses, no personal tracking, and location is never sent to the statistics service.'],
 ['車費、轉乘優惠、無障礙設施同輪椅標誌只供參考，實際收費、優惠資格、車輛同設施狀況以營辦商同現場為準。本 App／網站入面嘅外部連結（例如地圖或者營辦商網站）由第三方提供，內容同私隱做法由嗰啲第三方負責，開發者唔保證其準確性或者可用性。','车费、转乘优惠、无障碍设施和轮椅标志只供参考，实际收费、优惠资格、车辆和设施状况以营办商和现场为准。本 App／网站里面的外部链接（例如地图或营办商网站）由第三方提供，内容和私隐做法由那些第三方负责，开发者不保证其准确性或可用性。','Fares, interchange discounts, accessibility facilities and wheelchair badges are for reference only; actual charges, discount eligibility, vehicles and facility conditions follow the operators and conditions on site. External links in this app (e.g. maps or operator sites) are provided by third parties, who are responsible for their content and privacy practices; the developer does not guarantee their accuracy or availability.'],
 ['意見收集箱係自願使用：你提交嘅意見同你自願填寫嘅聯絡方法，會經電郵傳俾開發者，只用嚟回覆同改善本 App／網站，唔會賣俾或者交俾第三方作推廣；唔想俾聯絡方法可以留空。隨心支持會經第三方付款服務（例如 PayMe、轉數快、支付寶HK）處理，嗰啲服務點收集同使用你嘅資料，受佢哋自己嘅條款同私隱政策約束，開發者唔會收到你嘅付款帳戶密碼。','意见收集箱是自愿使用：你提交的意见和你自愿填写的联络方法，会经电邮传给开发者，只用来回复和改善本 App／网站，不会卖给或交给第三方作推广；不想给联络方法可以留空。随心支持会经第三方付款服务（例如 PayMe、转数快、支付宝HK）处理，那些服务如何收集和使用你的资料，受他们自己的条款和私隐政策约束，开发者不会收到你的付款账户密码。','The feedback box is voluntary: feedback and any contact details you choose to provide are emailed to the developer and used only to reply and improve this app; they are not sold or given to third parties for marketing, and contact details may be left blank. Voluntary support is processed by third-party payment services (e.g. PayMe, FPS, Alipay HK), whose own terms and privacy policies govern how they collect and use your data; the developer never receives your payment account password.'],
 ['本 App／網站唔設帳戶，唔會要求你俾登入密碼。如果你認為開發者持有你嘅個人資料（例如你經意見收集箱提交嘅內容），想查閱、改正或者刪除，可以經意見收集箱聯絡開發者。','本 App／网站不设账户，不会要求你给登入密码。如果你认为开发者持有你的个人资料（例如你经意见收集箱提交的内容），想查阅、改正或删除，可以经意见收集箱联络开发者。','This app has no accounts and never asks for a login password. If you believe the developer holds your personal data (e.g. feedback you submitted) and wish to access, correct or delete it, contact the developer via the feedback box.'],
@@ -8126,6 +8210,31 @@ const I18N_PHRASES_V327 = [
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V327);
 
+/* v3.29 nearby weather */
+const I18N_PHRASES_V329 = [
+['📍 你附近天氣','📍 你附近天气','📍 Weather near you'],
+['最近天文台站','最近天文台站','Nearest Observatory station'],
+['約','约','about '],
+['公里','公里',' km'],
+['過去一小時雨量','过去一小时雨量','Rain in the past hour'],
+['毫米','毫米',' mm'],
+['㩒「偵測位置」就會自動顯示你附近天氣（最近天文台站）。位置只喺呢部機用嚟揀最近站，唔會傳送、唔會儲存。',
+ '点「定位」就会自动显示你附近天气（最近天文台站）。位置只在这部机用来选最近站，不会传送、不会储存。',
+ 'Tap Locate me and weather near you (nearest Observatory station) shows automatically. Your location is only used on this device to pick the nearest station — never sent, never stored.'],
+['全港','全港','Hong Kong '],
+['濕度','湿度','Humidity '],
+['紫外線','紫外线','UV '],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V329);
+Object.keys(HKO_STATION_COORDS).forEach(k => {
+  const c = HKO_STATION_COORDS[k];
+  I18N_PHRASES.push([k, c[2], c[3]]);
+});
+Object.keys(HKO_DISTRICT_COORDS).forEach(k => {
+  const c = HKO_DISTRICT_COORDS[k];
+  if (!HKO_STATION_COORDS[k]) I18N_PHRASES.push([k, c[2], c[3]]);
+});
+
 
 /* v2.89 friend feedback: walking map popup + labels on every leg */
 const I18N_PHRASES_V289 = [
@@ -8863,7 +8972,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.28';
+const APP_VERSION = '3.29';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9109,9 +9218,9 @@ function severeAlertCollapsed(key, stored, today) {
 /* v2.73 proactive home prompt: rain / congestion only, silent
    otherwise. Severe weather/incidents already have the red alert,
    so they are not repeated here. Planned TD notices excluded. */
-function proactivePromptItems(weather, disruptions) {
+function proactivePromptItems(weather, disruptions, local) {
   const items = [];
-  if (rainActive(weather) && !severeWeatherItems(weather).length)
+  if (rainActive(weather, local) && !severeWeatherItems(weather).length)
     items.push({ kind: 'rain',
       title: '🌧 落雨提示：早啲出門',
       detail: '天文台資料顯示現時落雨／有雨警告，路面可能濕滑、車程可能耐啲。帶遮，早少少出門，搭法會優先少步行同港鐵。' });
@@ -9850,6 +9959,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.29', '天氣自動偵測你附近：米話想天氣嗰度自動偵測埋自己附近位置天氣。而家㩒「偵測位置」（或者查附近、收藏目的地等任何一次定位）之後，首頁天氣一行同展開詳情會自動變成你附近天氣：最近天文台站名、約幾多公里、嗰站氣溫、你嗰區過去一小時雨量，濕度同紫外線照舊，警告照舊醒目；位置郁咗再定位，天氣跟住更新。未定位之前照舊顯示全港天氣，展開詳情會提你㩒「偵測位置」。私隱講明：你嘅座標只喺呢部機入面用嚟揀最近天文台站，唔會傳送俾天文台、唔會儲存，閂咗 App 就冇。落雨提示亦跟返你嗰區雨量，唔會因為第二區落雨就叫你改搭法（天文台雨警告生效就照舊全港提示）。',
+    '天气自动侦测你附近：米说想天气那里自动侦测自己附近位置天气。现在点「定位」（或者查附近、收藏目的地等任何一次定位）之后，首页天气一行和展开详情会自动变成你附近天气：最近天文台站名、约多少公里、那站气温、你那区过去一小时雨量，湿度同紫外线照旧，警告照旧醒目；位置动了再定位，天气跟着更新。未定位之前照旧显示全港天气，展开详情会提你点「定位」。私隐讲明：你的坐标只在这部机里面用来选最近天文台站，不会传送给天文台、不会储存，关了 App 就没有。下雨提示亦跟回你那区雨量，不会因为第二区下雨就叫你改路线（天文台雨警告生效就照旧全港提示）。',
+    'Weather now detects where you are — Mai asked for weather near his own location. After tapping Locate me (or any locate from Nearby, a favourite destination and so on), the one-line Home weather and its expanded detail switch automatically to weather near you: nearest Observatory station, roughly how many kilometres away, that station temperature, and past-hour rainfall for your district, with humidity, UV and warnings as before. Locate again after moving and the weather follows. Before any locate it stays Hong Kong-wide, and the detail prompts you to tap Locate me. Privacy, plainly: your coordinates are used only inside this device to pick the nearest station — never sent to the Observatory, never stored, gone when the app closes. Rain prompts now follow rainfall in your district too, instead of another district raining (an Observatory rain warning still prompts Hong Kong-wide).'],
   ['v3.28', '收藏路線加返輪椅標誌 ♿：米影相見到收藏入面 6、6C 冇 ♿，原來收藏同首頁常用車嗰兩處路線牌係另外寫，漏咗標誌。而家收藏路線（連分組）、首頁常用車、查路線、路線詳情標題同大字倒數，全部同其他位置一樣：九巴／龍運、城巴低地台巴士有 ♿，港鐵上車站確認無障礙出入口先標，綠色小巴冇可靠資料唔標；實際車輛同輪椅位以到站車輛同現場為準。多謝米影相指出 🙏',
     '收藏路线加回轮椅标志 ♿：米拍照见到收藏里面 6、6C 没有 ♿，原来收藏和首页常用车那两处路线牌是另外写，漏了标志。现在收藏路线（连分组）、首页常用车、查路线、路线详情标题和大字倒数，全部和其他位置一样：九巴／龙运、城巴低地台巴士有 ♿，港铁上车站确认无障碍出入口才标，绿色小巴没有可靠资料不标；实际车辆和轮椅位以到站车辆和现场为准。多谢米拍照指出 🙏',
     'Wheelchair badge ♿ on favourite routes too: Mai photographed Favourites and route 6 / 6C had no ♿ — the favourite and Home common-route badges were drawn separately and missed it. Favourite routes (including groups), Home common routes, route search, the route-detail title and the big countdown now match everywhere else: KMB/LWB and Citybus low-floor buses carry ♿, MTR is badged only when the boarding station is confirmed step-free, and green minibuses stay unbadged for lack of reliable data. Actual vehicle and wheelchair space depend on the bus that arrives and conditions on site. Thank you for the photo 🙏'],
@@ -10108,7 +10220,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10189,7 +10301,8 @@ if (typeof module !== 'undefined' && module.exports) {
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
     severeAlertKey, severeAlertCollapsed,
-    proactivePromptItems, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
+    proactivePromptItems, nearestWeather, localRainActive,
+    HKO_STATION_COORDS, HKO_DISTRICT_COORDS, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
     FAV_BUILTIN_GROUPS, FAV_GROUP_MAX, normalizeFavGroups,
     allFavGroups, favGroupName, createFavGroup, renameFavGroup,
     deleteFavGroup, itemsInGroup, assignItemGroup, unassignGroup,
@@ -11433,6 +11546,8 @@ function requestLocation() {
                           accuracy: res.accuracy, at: Date.now() };
         // v3.00: home destination ETAs follow the fresh position.
         if (typeof renderHomeCommon === 'function') renderHomeCommon();
+        // v3.29: nearby weather follows the fresh position too.
+        if (typeof renderWeather === 'function') renderWeather();
       }
       resolve(res);
     };
@@ -12935,7 +13050,7 @@ function renderInlineJourneyBox() {
   const cached = state.inlineJourney;
   if (!box || !cached) return;
   const { pool, to } = cached;
-  const raining = rainActive(state.weather) &&
+  const raining = rainActive(state.weather, localWeather()) &&
     store.get('rainBoost') !== '0';
   const accessMode = accessModeOn();
   const nightMode = nightSafetyOn();
@@ -13313,7 +13428,11 @@ function noticeSummaryParts() {
   if (newYear) parts.push(newYearGreeting());
   const w = state.weather;
   if (w) {
-    let wx = '🌤 ' + (w.temp != null ? w.temp + '°C' : '天氣');
+    const local = (typeof localWeather === 'function')
+      ? localWeather() : null;
+    let wx = '🌤 ' + (local && local.station
+      ? local.station.place + ' ' + local.station.value + '°C'
+      : (w.temp != null ? w.temp + '°C' : '天氣'));
     if (w.warnings && w.warnings.length)
       wx += ' ⚠️' + w.warnings[0].name +
         (w.warnings.length > 1 ? ' +' + (w.warnings.length - 1) : '');
@@ -13578,7 +13697,7 @@ function renderJourneyResults() {
     o._disruption = optionDisruption(o, state.disruptions);
     o.disruptionSeverity = o._disruption.severity;
   });
-  const raining = rainActive(state.weather) &&
+  const raining = rainActive(state.weather, localWeather()) &&
     store.get('rainBoost') !== '0';
   const accessMode = accessModeOn();
   const nightMode = nightSafetyOn();
@@ -15339,24 +15458,57 @@ async function loadWeather() {
   }
   const w = parseWeather(rhr, warnsum, warnInfo, flw, fnd);
   state.weather = w;
+  renderWeather();
+}
+function localWeather() {
+  return state.lastGps
+    ? nearestWeather(state.lastGps.lat, state.lastGps.lng, state.weather)
+    : null;
+}
+function renderWeather() {
+  const w = state.weather;
+  if (!w) return;
+  const local = localWeather();
   const warnHtml = w.warnings.map(x =>
     '<span class="wx-warn">' + esc(x.name) + '</span>').join('');
-  state.weatherMainHtml =
-    esc(w.conditions || '🌤️') + ' ' +
-    (w.temp != null ? '<b>' + w.temp + '°C</b>' : '') +
-    (w.tempMin != null ? '（全港 ' + w.tempMin + '–' + w.tempMax + '°C）' : '') +
-    (w.humidity != null ? ' · 濕度 ' + w.humidity + '%' : '') +
-    (w.uv != null ? ' · 紫外線 ' + w.uv : '') +
-    (w.rainMax > 0 ? ' · 過去一小時雨量最高 ' + w.rainMax + ' 毫米' : '') +
-    warnHtml;
-  // One-line collapsed summary: temperature + warnings stay visible.
+  const localTemp = local && local.station ? local.station.value : null;
+  state.weatherMainHtml = local && local.station
+    ? '📍 你附近天氣 · ' + esc(local.station.place) + ' ' +
+      esc(w.conditions || '🌤️') + ' <b>' + localTemp + '°C</b>' +
+      '（最近天文台站 · 約' + local.station.distKm.toFixed(1) + '公里）' +
+      (local.district
+        ? ' · ' + esc(local.district.place) + '過去一小時雨量 ' +
+          (local.district.max != null ? local.district.max : 0) + '毫米' : '') +
+      (w.humidity != null ? ' · 濕度 ' + w.humidity + '%' : '') +
+      (w.uv != null ? ' · 紫外線 ' + w.uv : '') + warnHtml
+    : esc(w.conditions || '🌤️') + ' ' +
+      (w.temp != null ? '<b>' + w.temp + '°C</b>' : '') +
+      (w.tempMin != null ? '（全港 ' + w.tempMin + '–' + w.tempMax + '°C）' : '') +
+      (w.humidity != null ? ' · 濕度 ' + w.humidity + '%' : '') +
+      (w.uv != null ? ' · 紫外線 ' + w.uv : '') +
+      (w.rainMax > 0 ? ' · 過去一小時雨量最高 ' + w.rainMax + ' 毫米' : '') +
+      warnHtml;
+  // One-line collapsed summary: nearby temperature once located.
   state.weatherShortHtml = '🌤 ' +
-    (w.temp != null ? '<b>' + w.temp + '°C</b>' : '天氣') + warnHtml;
+    (localTemp != null
+      ? esc(local.station.place) + ' <b>' + localTemp + '°C</b>'
+      : (w.temp != null ? '<b>' + w.temp + '°C</b>' : '天氣')) + warnHtml;
   renderWeatherStrip();
   if (typeof renderSevereAlert === 'function') renderSevereAlert();
   if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
   const detail = $('#weather-detail');
   detail.innerHTML =
+    (local && local.station
+      ? '<h3>📍 你附近天氣</h3><p>' + esc(local.station.place) +
+        '（最近天文台站 · 約' + local.station.distKm.toFixed(1) +
+        '公里）<b>' + local.station.value + '°C</b>' +
+        (local.district
+          ? ' · ' + esc(local.district.place) + '過去一小時雨量 ' +
+            (local.district.max != null ? local.district.max : 0) + '毫米'
+          : '') +
+        (w.humidity != null ? ' · 濕度 ' + w.humidity + '%' : '') +
+        (w.uv != null ? ' · 紫外線 ' + w.uv : '') + '</p>'
+      : '<p class="hint">㩒「偵測位置」就會自動顯示你附近天氣（最近天文台站）。位置只喺呢部機用嚟揀最近站，唔會傳送、唔會儲存。</p>') +
     (w.warnings.length
       ? '<h3>⚠️ 生效中警告</h3>' + w.warnings.map(x =>
           '<p><span class="wx-warn">' + esc(x.name) + '</span></p>').join('') +
@@ -15802,7 +15954,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.28-web.1' +
+    foot.textContent = '米等車網站版 v3.29-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -17609,7 +17761,7 @@ function renderProactivePrompt() {
   let dismissed = {};
   try { dismissed = JSON.parse(store.get('proactiveDismissed') || '{}'); }
   catch (e) { dismissed = {}; }
-  const items = proactivePromptItems(state.weather, state.disruptions)
+  const items = proactivePromptItems(state.weather, state.disruptions, localWeather())
     .filter(it => dismissed[it.kind] !== today);
   if (!items.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   box.innerHTML = items.map(it =>
@@ -18910,7 +19062,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.28-web.1';
+    supportVer.textContent = '米等車網站版 v3.29-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
