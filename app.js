@@ -142,15 +142,15 @@ const routeExtra = r => DATA.routes[r][6] || '';
 const isSpecialService = r => /特別班次/.test(routeExtra(r));
 const specialServiceSuffix = r =>
   isSpecialService(r) ? '（特別班次）' : '';
-/* v3.36: announced-but-not-yet-effective route changes. Mai's
-   screenshot: KMB app still showed 270 to Tin Ping Estate
-   (circular) on 27 Dec because the 270/273B reorganisation only
-   takes effect 28 Dec, while Mai Dang Che already carried the
-   new data unlabelled. Chosen approach: keep the new data (so
-   nothing is missed on the effective day) but label every
-   surface 「12月28日起新安排」 until the effective date, when
-   the label disappears by itself. 77/76A took effect 27 Dec,
-   so they are not listed. Key: mode:code -> effective dateKey. */
+/* v3.37: announced-but-not-yet-effective route changes show the
+   OLD data until the effective date (Mai: 「未update就用番舊資料先」),
+   then switch to the new data automatically at 00:00 HKT on
+   2026-12-28 — no further update needed. Before that date:
+   270 Tin Ping Estate circular (as KMB app showed 27 Dec),
+   273B old circular, 49 terminus Ching Fu Court, 49E not yet
+   launched (hidden), X42C without the new CKR specials.
+   Fares/freq arrays are index-aligned with routes, so removals
+   are spliced from them too (initFreq/initFares). */
 const PENDING_ROUTE_CHANGES = {
   '0:270': '20261228', '0:273B': '20261228',
   '0:49E': '20261228', '0:49': '20261228', '0:X42C': '20261228',
@@ -158,23 +158,93 @@ const PENDING_ROUTE_CHANGES = {
 function pendingRouteEffective(r) {
   return PENDING_ROUTE_CHANGES[routeMode(r) + ':' + routeCode(r)] || null;
 }
-function pendingRouteSuffix(r, nowMs) {
-  const eff = pendingRouteEffective(r);
-  if (!eff) return '';
-  const today = dateKey(new Date(nowMs == null ? Date.now() : nowMs));
-  if (today >= eff) return '';
-  return '（' + (+eff.slice(4, 6)) + '月' + (+eff.slice(6, 8)) +
-    '日起新安排）';
+/* Old data is shown pre-effective, so no label is needed. */
+function pendingRouteSuffix(r, nowMs) { return ''; }
+function pendingRouteNote(r, nowMs) { return ''; }
+function hktDateKey(nowMs) {
+  const d = new Date((nowMs == null ? Date.now() : nowMs) + 8 * 3600e3);
+  return '' + d.getUTCFullYear() +
+    String(d.getUTCMonth() + 1).padStart(2, '0') +
+    String(d.getUTCDate()).padStart(2, '0');
 }
-function pendingRouteNote(r, nowMs) {
-  const suffix = pendingRouteSuffix(r, nowMs);
-  if (!suffix) return '';
-  const eff = pendingRouteEffective(r);
-  return '⚠️ 新安排' + (+eff.slice(4, 6)) + '月' +
-    (+eff.slice(6, 8)) + '日起生效，生效前請以九巴公布嘅舊安排為準。';
+let _preEffRemoved = null;   // original indices removed pre-effective
+let _preEffOrigCount = 0;
+let _preEffFreq = {};        // original index -> old freq windows
+function _spliceAligned(arr) {
+  if (!arr || !_preEffRemoved || arr.length !== _preEffOrigCount) return;
+  for (const i of _preEffRemoved) arr.splice(i, 1);
+}
+function applyPreEffectiveOldData(data, nowMs) {
+  _preEffRemoved = null; _preEffFreq = {};
+  if (!data || data._preEffApplied) return false;
+  if (hktDateKey(nowMs) >= '20261228') return false;
+  const stopById = new Map();
+  data.stops.forEach((st, i) => { if (st[0] === 0) stopById.set(st[1], i); });
+  const S = ids => ids.map(id => stopById.get(id)).filter(i => i != null);
+  const find = (code, param) => data.routes.findIndex(r =>
+    r[0] === 0 && r[1] === code && (param == null || r[5] === param));
+  const all = code => data.routes.map((r, i) => i)
+    .filter(i => data.routes[i][0] === 0 && data.routes[i][1] === code);
+  const removed = [];
+  _preEffOrigCount = data.routes.length;
+  // 270: old circular Tsui Lai Garden <-> Tin Ping Estate (KMB cache
+  // 2026-12-27, same as KMB app). Two display entries, special hidden.
+  const old270 = ['DE9F24A5FF5A89E9','1A900DC34DE206FD','EE775A73D626A46E',
+    'D417A444017171C6','57E8A522E2C638FD','9170FC8FFFD12204',
+    'D2C1DACCC74B69C5','EBE1766B508217AF','4594DE819A18CA80',
+    '64ECC536B1725CBE','D876A83244ECB838','F118B7D39DA9A9C3',
+    '945D74B7F76C0FAD','11B894BF379B1BFC','DE9F24A5FF5A89E9'];
+  const i270 = all('270');
+  if (i270.length >= 2) {
+    data.routes[i270[0]] = [0, '270', '翠麗花園', '天平邨(循環線)',
+      S(old270), 'O1', ''];
+    data.routes[i270[1]] = [0, '270', '天平邨', '翠麗花園',
+      S(old270.slice(7)), 'O1', '由天平邨開出'];
+    _preEffFreq[i270[0]] = [[127, 330, 1470, 70, 200, 0]];
+    _preEffFreq[i270[1]] = [[127, 330, 1470, 70, 200, 0]];
+    removed.push(...i270.slice(2));
+  }
+  // 273B: old circular Ching Ho <-> Sheung Shui Station.
+  const i273 = all('273B');
+  if (i273.length >= 2) {
+    data.routes[i273[0]] = [0, '273B', '上水(清河)', '上水站(循環線)',
+      S(['583E102838FA4D0A','6F11F73C749338DB','9CA76C3AEAB52DC2',
+         'F19EA5A24A38C94C','583E102838FA4D0A']), 'O1', ''];
+    data.routes[i273[1]] = [0, '273B', '上水(清河)', '上水站(只往上水站)',
+      S(['583E102838FA4D0A','6F11F73C749338DB','9CA76C3AEAB52DC2']),
+      'O2', '特別班次（服務類型 2）'];
+    _preEffFreq[i273[0]] = [[127, 330, 1440, 60, 120, 0]];
+    _preEffFreq[i273[1]] = [[127, 330, 1440, 60, 120, 0]];
+    removed.push(...i273.slice(2));
+  }
+  // 49: old terminus Ching Fu Court — truncate new route there.
+  for (const i of all('49')) {
+    const r = data.routes[i];
+    const pos = r[4].findIndex(si => data.stops[si][2] === '青富苑');
+    if (pos < 0) continue;
+    if (r[5] === 'O1') { r[2] = '青富苑'; r[4] = r[4].slice(pos); }
+    else if (r[5] === 'I1') { r[3] = '青富苑'; r[4] = r[4].slice(0, pos + 1); }
+  }
+  // 49E not launched yet; X42C new CKR specials not yet running.
+  removed.push(...all('49E'));
+  for (const i of all('X42C'))
+    if (['O5', 'O6'].includes(data.routes[i][5])) removed.push(i);
+  removed.sort((a, b) => b - a);
+  _preEffRemoved = removed;
+  _spliceAligned(data.routes);
+  if (typeof FREQ !== 'undefined' && FREQ) {
+    for (const [i, w] of Object.entries(_preEffFreq))
+      if (FREQ.routes[i]) FREQ.routes[i] = w;
+    _spliceAligned(FREQ.routes);
+  }
+  if (typeof FARE_DATA !== 'undefined' && FARE_DATA)
+    _spliceAligned(FARE_DATA.routes);
+  data._preEffApplied = true;
+  return true;
 }
 
-function initData(data) {
+function initData(data, nowMs) {
+  applyPreEffectiveOldData(data, nowMs);
   DATA = data;
   stopRoutes = DATA.stops.map(() => []);
   grid = new Map(); stationName = {}; favKeyIndex = new Map();
@@ -930,6 +1000,11 @@ const transferCountText = o => o._walkOnly ? '🚶 步行直達'
    from these windows are estimates, never live/exact departures. */
 function initFreq(freq) {
   FREQ = freq || null;
+  if (FREQ && _preEffRemoved) {
+    for (const [i, w] of Object.entries(_preEffFreq))
+      if (FREQ.routes[i]) FREQ.routes[i] = w;
+    _spliceAligned(FREQ.routes);
+  }
   holidaySet = new Set((FREQ && FREQ.holidays) || []);
 }
 const pad2 = n => String(n).padStart(2, '0');
@@ -2490,7 +2565,7 @@ function summariseOptionTraffic(option, traffic) {
    comes from those datasets — unknown fares stay unknown, never guessed. */
 let FARE_DATA = null;    // see tools/build_fares.py for schema
 let ACCESS_DATA = null;  // MTR station step-free/lift data (access.js)
-function initFares(f) { FARE_DATA = f || null; }
+function initFares(f) { FARE_DATA = f || null; if (FARE_DATA && _preEffRemoved) _spliceAligned(FARE_DATA.routes); }
 function initAccess(a) { ACCESS_DATA = a || null; }
 
 /* Fare types: adult Octopus default; child; $2 concession (elderly /
@@ -10269,6 +10344,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.37', '未生效就用返舊資料，生效日自動轉新：米話標示唔夠，未到生效日要用返舊資料。而家 12月28日生效嗰批，生效前顯示舊安排，同九巴 app 一致：270 往天平邨（循環線）／往翠麗花園由天平邨開出、273B 舊循環線、49 總站青富苑、49E 未開辦唔顯示、X42C 未有新特班。到 12月28日凌晨零時（香港時間）自動轉新資料：270 翠麗花園↔太平邨連特別班次、273B 新安排、49 青衣碼頭總站、49E 開辦、X42C 特班，唔使再更新。270 同 270A（上水↔尖沙咀東）逐項核實冇撈亂。實際班次以九巴公布同現場為準。',
+    '未生效就用回旧资料，生效日自动转新：米说标示不够，未到生效日要用回旧资料。现在 12月28日生效那批，生效前显示旧安排，和九巴 app 一致：270 往天平邨（循环线）／往翠丽花园由天平邨开出、273B 旧循环线、49 总站青富苑、49E 未开办不显示、X42C 未有新特班。到 12月28日凌晨零时（香港时间）自动转新资料：270 翠丽花园↔太平邨连特别班次、273B 新安排、49 青衣码头总站、49E 开办、X42C 特班，不用再更新。270 和 270A（上水↔尖沙咀东）逐项核实没搞混。实际班次以九巴公布和现场为准。',
+    'Old data until the effective date, then it switches by itself: Mai said a label was not enough — before the effective date the old arrangement must be shown. The 28 Dec batch now shows the old arrangement before then, matching the KMB app: 270 to Tin Ping Estate (circular) / to Tsui Lai Garden from Tin Ping Estate, 273B old circular, 49 terminus Ching Fu Court, 49E not shown before it launches, X42C without the new specials. At midnight Hong Kong time on 28 Dec it switches automatically to the new data: 270 Tsui Lai Garden ↔ Tai Ping Estate with special departures, 273B new arrangement, 49 Tsing Yi Ferry terminus, 49E launched, X42C specials — no further update needed. Routes 270 and 270A (Sheung Shui ↔ Tsim Sha Tsui East) checked item by item, not mixed up. Actual services follow KMB announcements and conditions on the day.'],
   ['v3.36', '未生效新安排標清楚，唔再提早誤導：多謝米截圖指出，九巴 app 今日（12月27日）270 仲顯示「往天平邨（循環線）」，因為 270／273B 重組聽日 12月28日先生效；米等車早咗用新資料，又冇標明，今晚睇會以為已經改咗。而家 12月28日生效嗰批（270、273B、49E、49 改總站、X42C 特班）喺生效前，查路線、路線詳情、附近、車站同行程都會標明「（12月28日起新安排）」，詳情頁仲有提示生效前以九巴公布嘅舊安排為準；到 12月28日標示自動消失，唔使再更新。77／76A 今日已經生效，唔使標。270 總站「太平邨」同特別班次標示保留。實際班次以九巴公布同現場為準。',
     '未生效新安排标清楚，不再提早误导：多谢米截图指出，九巴 app 今日（12月27日）270 还显示「往天平邨（循环线）」，因为 270／273B 重组明天 12月28日才生效；米等车早了用新资料，又没标明，今晚看会以为已经改了。现在 12月28日生效那批（270、273B、49E、49 改总站、X42C 特班）在生效前，查路线、路线详情、附近、车站和行程都会标明「（12月28日起新安排）」，详情页还有提示生效前以九巴公布的旧安排为准；到 12月28日标示自动消失，不用再更新。77／76A 今日已经生效，不用标。270 总站「太平邨」和特别班次标示保留。实际班次以九巴公布和现场为准。',
     'Not-yet-effective changes are now labelled, so nothing misleads early: thank you to Mai for the screenshot — the KMB app still showed 270 “to Tin Ping Estate (circular)” today (27 Dec) because the 270 / 273B reorganisation only takes effect tomorrow, 28 Dec, while Mai Dang Che already carried the new data unlabelled. The 28 Dec batch (270, 273B, 49E, 49 terminus change, X42C special departures) is now labelled “(new arrangement from 28 Dec)” in route search, route detail, Nearby, station and journey views until it takes effect, with a note on the detail page to follow the old arrangement as announced by KMB before then; the label disappears by itself on 28 Dec with no further update needed. Routes 77 / 76A already took effect today, so they carry no label. The Tai Ping Estate terminus name and special-service label for 270 stay. Actual services follow KMB announcements and conditions on the day.'],
@@ -10551,7 +10629,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10610,6 +10688,7 @@ if (typeof module !== 'undefined' && module.exports) {
     searchRouteCodes, groupNearbyByMode, routeNearbyFresh,
     isSpecialService, specialServiceSuffix,
     PENDING_ROUTE_CHANGES, pendingRouteEffective, pendingRouteSuffix,
+    applyPreEffectiveOldData, hktDateKey,
     pendingRouteNote,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
@@ -16366,7 +16445,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.36-web.1' +
+    foot.textContent = '米等車網站版 v3.37-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -19482,7 +19561,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.36-web.1';
+    supportVer.textContent = '米等車網站版 v3.37-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
