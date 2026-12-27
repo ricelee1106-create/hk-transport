@@ -136,6 +136,12 @@ const routeDest = r => DATA.routes[r][3];
 const routeStops = r => DATA.routes[r][4];
 const routeEtaParam = r => DATA.routes[r][5];
 const routeExtra = r => DATA.routes[r][6] || '';
+/* v3.35: special departures must be visible in the card title, not
+   only the subtitle — e.g. 270 to Sheung Shui Station (special)
+   sat beside 270A to Sheung Shui and read as a duplicate. */
+const isSpecialService = r => /特別班次/.test(routeExtra(r));
+const specialServiceSuffix = r =>
+  isSpecialService(r) ? '（特別班次）' : '';
 
 function initData(data) {
   DATA = data;
@@ -8474,6 +8480,12 @@ const I18N_PHRASES_V332 = [
 ['按班次表','按班次表','Scheduled'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V332);
+const I18N_PHRASES_V335 = [
+['（特別班次）','（特别班次）',' (Special service)'],
+['特別班次（星期一至五','特别班次（星期一至五','Special service (Mon–Fri '],
+['開出，不經天平邨）','开出，不经天平邨）',' departures, not via Tin Ping Estate)'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V335);
 const I18N_PHRASES_V331B = [
 ['♿ 無障礙出口：','♿ 无障碍出口：','♿ Step-free exits: '],
 ['同層出入口','同层出入口','same-level entrance'],
@@ -9234,7 +9246,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.34';
+const APP_VERSION = '3.35';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10221,6 +10233,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.35', '270 總站名寫清楚，特別班次唔再似重覆：多謝米真機截圖指出，查路線見到 270「往上水」同 270A「往上水」並排，好似重覆咗，又以為 270 應該係往天平邨。查證官方資料（運輸署北區巴士路線計劃文件同九巴乘客通告）：12月28日起 270 新總站正式名稱係「太平邨」（Tai Ping Estate，北區醫院旁，總站站名「太平總站-北區醫院」），唔係天平邨——「太平邨」同「天平邨」係兩個唔同地方，一字之差好易混淆；天平邨係 270 沿途經過嘅站，唔係總站。而家 270 兩個方向都顯示「往 太平邨」／「太平邨 → 翠麗花園」。另外平日 06:50、07:06 翠麗花園往上水站嗰兩班係真實特別班次（不經天平邨），唔會刪走；而家標題直接寫「往 上水站（特別班次）」，同 270A 往上水一眼分到，附近、車站同行程入面嘅特別班次標題都一樣標明。273B 清河邨↔上水站顯示冇變。實際班次以九巴公布同現場為準。',
+    '270 总站名写清楚，特别班次不再像重复：多谢米真机截图指出，查路线见到 270「往上水」和 270A「往上水」并排，好像重复了，又以为 270 应该是往天平邨。查证官方资料（运输署北区巴士路线计划文件和九巴乘客通告）：12月28日起 270 新总站正式名称是「太平邨」（Tai Ping Estate，北区医院旁，总站站名「太平总站-北区医院」），不是天平邨——「太平邨」和「天平邨」是两个不同地方，一字之差很容易混淆；天平邨是 270 沿途经过的站，不是总站。现在 270 两个方向都显示「往 太平邨」／「太平邨 → 翠丽花园」。另外平日 06:50、07:06 翠丽花园往上水站那两班是真实特别班次（不经天平邨），不会删走；现在标题直接写「往 上水站（特别班次）」，和 270A 往上水一眼分到，附近、车站和行程里面的特别班次标题也一样标明。273B 清河邨↔上水站显示没变。实际班次以九巴公布和现场为准。',
+    'Route 270 terminus named clearly, and its special departures no longer look like a duplicate: thank you to Mai for the real-device screenshot — in route search, 270 “to Sheung Shui” sat beside 270A “to Sheung Shui” looking duplicated, and it seemed 270 should be to Tin Ping Estate. Checked against official sources (the Transport Department North District bus route planning documents and the KMB passenger notice): from 28 December, route 270’s new terminus is officially “Tai Ping Estate” （太平邨， beside North District Hospital; the terminus stop is named “Tai Ping Terminus – North District Hospital”), not Tin Ping Estate （天平邨） — Tai Ping Estate and Tin Ping Estate are two different places, one character apart and easy to mix up; Tin Ping Estate is a stop route 270 passes on the way, not its terminus. Both directions now read “to Tai Ping Estate” / “Tai Ping Estate → Tsui Lai Garden”. The weekday 06:50 and 07:06 departures from Tsui Lai Garden to Sheung Shui Station are real special departures (not via Tin Ping Estate) and stay; their title now reads “to Sheung Shui Station (Special service)” so they are told apart from 270A to Sheung Shui at a glance, with the same label in Nearby, station and journey titles. Route 273B Ching Ho Estate ↔ Sheung Shui Station is unchanged. Actual services follow KMB announcements and conditions on the day.'],
   ['v3.34', '九巴 270／273B 重組跟上：搜尋九巴最新消息發現，12月28日起 270 同 273B 重組，但米等車資料仲係舊循環線，而家按運輸署交通通告同九巴乘客通告補返。270 改為雙向翠麗花園↔太平（北區醫院），全日服務（翠麗花園開 05:25–00:30、太平開 05:30–00:30，7–20 分鐘一班），途經天平邨、上水站、掃管埔村、清河邨、曾梅千禧學校、北區醫院；星期一至五另有 06:50、07:06 兩班翠麗花園往上水站特別班次（不經天平邨）。273B 改為雙向清河邨↔上水站，只於星期一至五繁忙時間行走（清河邨開 06:30–09:00、上水站開 17:30–20:00），非繁忙時間同假日由 270 取代。兩線全程車費維持 $4.3。查路線打 270／273B 即刻睇到新總站同逐站，附近、行程規劃同即時到站照樣包括。同批 12月28日嘅 49／49E／X42C 改動上一版已經入咗。實際班次以九巴公布同現場為準。',
     '九巴 270／273B 重组跟上：搜寻九巴最新消息发现，12月28日起 270 和 273B 重组，但米等车资料还是旧循环线，现在按运输署交通通告和九巴乘客通告补回。270 改为双向翠丽花园↔太平（北区医院），全日服务（翠丽花园开 05:25–00:30、太平开 05:30–00:30，7–20 分钟一班），途经天平邨、上水站、扫管埔村、清河邨、曾梅千禧学校、北区医院；星期一至五另有 06:50、07:06 两班翠丽花园往上水站特别班次（不经天平邨）。273B 改为双向清河邨↔上水站，只于星期一至五繁忙时间行走（清河邨开 06:30–09:00、上水站开 17:30–20:00），非繁忙时间和假日由 270 取代。两线全程车费维持 $4.3。查路线打 270／273B 立刻看到新总站和逐站，附近、行程规划和实时到站照样包括。同批 12月28日的 49／49E／X42C 改动上一版已经入了。实际班次以九巴公布和现场为准。',
     'KMB 270 / 273B reorganisation caught up: searching the latest KMB news found routes 270 and 273B are reorganised from 28 December, while Mai Dang Che still held the old circular arrangements — now updated from the Transport Department traffic advice and the KMB passenger notice. Route 270 becomes two-way Tsui Lai Garden ↔ Tai Ping (North District Hospital), all day (from Tsui Lai Garden 05:25–00:30, from Tai Ping 05:30–00:30, every 7–20 min) via Tin Ping Estate, Sheung Shui Station, So Kwun Po Village, Ching Ho Estate, Tsang Mui Millennium School and North District Hospital, plus two Mon–Fri special departures from Tsui Lai Garden to Sheung Shui Station at 06:50 and 07:06 not via Tin Ping Estate. Route 273B becomes two-way Ching Ho Estate ↔ Sheung Shui Station, Mon–Fri peak hours only (from Ching Ho 06:30–09:00, from Sheung Shui Station 17:30–20:00); off-peak and holidays are covered by route 270. Both routes keep the $4.3 full fare. Search 270 / 273B to see the new termini and every stop; Nearby, journey planning and live arrivals include them as usual. The other 28 December changes (49 / 49E / X42C) already arrived in the previous version. Actual services follow KMB announcements and conditions on the day.'],
@@ -10497,7 +10512,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10554,6 +10569,7 @@ if (typeof module !== 'undefined' && module.exports) {
     routeCodesForKeypad, keypadLetters, keypadPress,
     detailMapModel, mtrLinesByStation, MODE_COLOURS,
     searchRouteCodes, groupNearbyByMode, routeNearbyFresh,
+    isSpecialService, specialServiceSuffix,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
@@ -13558,7 +13574,8 @@ async function renderNearby(fetchEtas) {
       return '<div class="result-card" data-open-route="' + r +
         '" data-board-pos="' + item.pos + '" data-detail-source="nearby">' +
         '<div class="rc-top">' + badgeHtml(r, item.stop) +
-        '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
+        '<div class="rc-dest">往 ' + esc(routeDest(r)) +
+        specialServiceSuffix(r) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
         gmbLiveBadgeHtml(r) +
@@ -13654,7 +13671,8 @@ function legBodyHtml(leg, isFirst, timed, fareObj, readyMs) {
     '" data-alight-pos="' + leg.alightPos + '"' +
     (timed ? ' data-timed="1"' : '') +
     ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
-    badgeHtml(r, leg.boardStop, leg.alightStop) + ' <b>往 ' + esc(routeDest(r)) + '</b> ' +
+    badgeHtml(r, leg.boardStop, leg.alightStop) + ' <b>往 ' + esc(routeDest(r)) +
+    specialServiceSuffix(r) + '</b> ' +
     '<span class="rc-sub">' + MODE_NAMES[routeMode(r)] +
     gmbLiveBadgeHtml(r) +
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') + '</span>' +
@@ -14934,7 +14952,8 @@ function routeBigRowHtml(r, extraSub, boardPos) {
     '" data-detail-source="routes"' +
     (boardPos != null ? ' data-board-pos="' + boardPos + '"' : '') + '>' +
     '<div class="rc-top">' + badgeHtml(r, boardPos != null ? routeStops(r)[boardPos] : undefined) +
-    '<div class="route-big-dest">往 ' + esc(routeDest(r)) + '</div></div>' +
+    '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
+    specialServiceSuffix(r) + '</div></div>' +
     '<div class="route-big-sub">' + esc(routeOrig(r)) + ' → ' +
     esc(routeDest(r)) + ' · ' + MODE_NAMES[routeMode(r)] +
     gmbLiveBadgeHtml(r) +
@@ -15165,7 +15184,7 @@ function renderRouteNearby() {
           '" data-detail-source="routes">' +
           '<div class="rc-top">' + badgeHtml(r, item.stop) +
           '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
-          '</div></div>' +
+          specialServiceSuffix(r) + '</div></div>' +
           '<div class="route-big-sub">' + esc(stopName(item.stop)) +
           '上車 · 步行約 ' + Math.round(item.dist) + ' 米' +
           gmbLiveBadgeHtml(r) + '</div>' +
@@ -16303,7 +16322,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.34-web.1' +
+    foot.textContent = '米等車網站版 v3.35-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16850,7 +16869,8 @@ async function openCountdown(routeIdx, stopIdx, pos) {
       '<button class="btn countdown-close" id="btn-countdown-close">' +
       '✕ ' + T('close') + '</button>' +
       '<div class="countdown-route">' + badgeHtml(routeIdx, stopIdx) +
-      ' 往 ' + esc(routeDest(routeIdx)) + '</div>' +
+      ' 往 ' + esc(routeDest(routeIdx)) +
+      specialServiceSuffix(routeIdx) + '</div>' +
       '<div class="countdown-stop">' + esc(stopName(stopIdx)) + '上車</div>' +
       '<div class="countdown-label">' + T('nextBus') + '</div>' +
       '<div class="countdown-big">' + esc(c.big) +
@@ -18155,7 +18175,8 @@ function openStation(stopIdx) {
       return '<div class="result-card" data-open-route="' + r +
         '" data-board-pos="' + item.pos + '" data-detail-source="station">' +
         '<div class="rc-top">' + badgeHtml(r, item.stop) +
-        '<div class="rc-dest">往 ' + esc(routeDest(r)) + '</div>' +
+        '<div class="rc-dest">往 ' + esc(routeDest(r)) +
+        specialServiceSuffix(r) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
         gmbLiveBadgeHtml(r) +
@@ -19417,7 +19438,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.34-web.1';
+    supportVer.textContent = '米等車網站版 v3.35-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
