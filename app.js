@@ -9590,7 +9590,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.40';
+const APP_VERSION = '3.41';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10589,6 +10589,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.41', '頂部交通工具顯示修復：米截圖發現首頁最頂「九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士」右邊俾截斷，顯示唔到最後嘅港鐵巴士。而家每個交通工具名係完整一組，窄屏自動喺名與名之間換行，唔會截斷、唔會橫向捲動、唔會單字跌落下一行；繁體、簡體同英文（KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus）都完整顯示，特大字體都一樣。路線資料日期同「米等車 v3.41版本」位置不變。',
+    '顶部交通工具显示修复：米截图发现首页最顶「九巴 · 城巴 · 港铁 · 小巴 · 屿巴 · 轻铁 · 港铁巴士」右边被截断，显示不到最后的港铁巴士。现在每个交通工具名是完整一组，窄屏自动在名与名之间换行，不会截断、不会横向滚动、不会单字跌落下一行；繁体、简体和英文（KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus）都完整显示，特大字体都一样。路线资料日期和「米等车 v3.41版本」位置不变。',
+    'Header transport list fix: Mai’s screenshot showed the header line “KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus” cut off at the right edge, hiding MTR Bus. Each mode name is now one whole item and narrow screens wrap between names only — no truncation, no sideways scrolling, no single character dropping to its own line. Traditional, Simplified and English all show in full, including at the largest font size. The route-data date and “Mai Dang Che v3.41” lines stay where they were.'],
   ['v3.40', '米揀咗 6、7、8、11、12、16、17：站點收藏、附近車站清單、語音搜尋、尾班同到站提示、落車提醒加強。站點收藏：喺車站頁㩒 ☆ 收藏成個站，收藏頁新加「🚏 收藏車站」，㩒入去睇晒嗰站所有車同等車時間，備份／還原都包括。附近頁新加「🚏 附近車站」清單，按距離排，㩒入去睇嗰站所有車。語音搜尋：去邊度目的地同附近搜尋旁邊有 🎤 大掣，講廣東話目的地就幫你填入搜尋（裝置／瀏覽器支援語音辨識先用到，唔支援會老實話你知，照打字就得；語音由裝置辨識，米等車唔儲存錄音）。尾班車提示：設定可以開「尾班車自動提示」，收藏路線尾班前 30 分鐘開收藏頁會大大隻字提示兼震機一次（唔係出發倒數，唔會催你出門）；網站版要頁面開住先提示到，App 版照舊可以逐條設定尾班提醒通知。收藏到站提示：設定開咗之後，收藏頁開住嗰陣架車 2 分鐘內到會震機提示一次；網站版閂咗頁面就唔會響。落車提醒加強：仲有兩個站會先輕震提示「準備落車」，下一站先全屏大字加強震，仲要確認緊係接近落車站先響，減少誤震。港鐵巴士即時到站：按港鐵官方規格再核實咗實作（POST routeName、busStopId 對站、isScheduled 標「按班次表」、冇車哨兵值唔顯示），等車時間會分清「即時」定「按班次表」；12月28日凌晨實測官方伺服器深夜無回應，未能即場驗證到即時數據，已記入每日檢查日間再驗，唔扮已驗證，攞唔到即時會用班次估算並標明。通知、震機同語音要真機先驗到，請米試吓話返我知。',
     '米选了 6、7、8、11、12、16、17：站点收藏、附近车站清单、语音搜寻、尾班和到站提示、下车提醒加强。站点收藏：在车站页按 ☆ 收藏整个站，收藏页新加「🚏 收藏车站」，按进去看完该站所有车和等车时间，备份／还原都包括。附近页新加「🚏 附近车站」清单，按距离排，按进去看该站所有车。语音搜寻：去边度目的地和附近搜寻旁边有 🎤 大按钮，讲广东话目的地就帮你填入搜寻（装置／浏览器支持语音辨识才用到，不支持会老实告诉你，照打字就行；语音由装置辨识，米等车不储存录音）。尾班车提示：设置可以开「尾班车自动提示」，收藏路线尾班前 30 分钟开收藏页会大大只字提示兼震机一次（不是出发倒数，不会催你出门）；网站版要页面开着才提示到，App 版照旧可以逐条设定尾班提醒通知。收藏到站提示：设置开了之后，收藏页开着时车 2 分钟内到会震机提示一次；网站版关了页面就不会响。下车提醒加强：还有两个站会先轻震提示「准备下车」，下一站才全屏大字加强震，还要确认真是接近下车站才响，减少误震。港铁巴士实时到站：按港铁官方规格再核实了实作（POST routeName、busStopId 对站、isScheduled 标「按班次表」、没有车哨兵值不显示），等车时间会分清「实时」还是「按班次表」；12月28日凌晨实测官方服务器深夜无回应，未能即场验证到实时数据，已记入每日检查日间再验，不扮已验证，拿不到实时会用班次估算并标明。通知、震机和语音要真机才验到，请米试试告诉我。',
     'Mai picked items 6, 7, 8, 11, 12, 16 and 17: saved stations, nearby station list, voice search, last-bus and arrival alerts, stronger get-off reminders. Saved stations: tap ☆ on a station page to save the whole station; Favourites gains a “🚏 Saved stations” section — tap to see every route and waiting time at that station, and backup/restore includes them. Nearby gains a “🚏 Nearby stations” list sorted by distance; tap a station to see all its routes. Voice search: a big 🎤 button beside the destination and Nearby search boxes — say a destination in Cantonese and it fills the search (only where the device/browser supports speech recognition; if not, it says so plainly and typing still works; recognition runs on your device and Mai Dang Che stores no audio). Last-bus alert: turn on “automatic last-bus alert” in Settings and opening Favourites within 30 minutes of a saved route’s last bus shows a large warning and vibrates once (not a leave-now countdown); on the website the page must be open, while the app keeps per-route last-bus notification reminders. Saved-route arrival alert: with it on in Settings, while Favourites is open a saved bus arriving within 2 minutes vibrates once; closing the website page stops it. Get-off reminders: a gentle buzz two stops ahead (“get ready”), then the full-screen alert at the next stop, only once you are confirmed approaching your stop, to cut false alarms. MTR Bus live arrivals: implementation re-checked against the official MTR spec (POST routeName, busStopId matching, isScheduled labelled “timetable”, no-service sentinel hidden) and waiting times now distinguish live from timetable; a real test in the early hours of 28 Dec found the official server not responding overnight, so live data could not be verified on the spot — it is logged for daytime re-verification in the daily check, not claimed as verified, and timetable estimates are labelled when live data is unavailable. Notifications, vibration and voice need a real phone to confirm — please try them and tell me.'],
@@ -10883,7 +10886,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -17021,7 +17024,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.40-web.1' +
+    foot.textContent = '米等車網站版 v3.41-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -17030,7 +17033,7 @@ function renderDataStatus() {
       '去「設定」可以檢查同更新資料，網站新版會自動更新。';
   }
   const dd = $('#data-date');
-  if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士</span>' +
+  if (dd) dd.innerHTML = '<span class="appbar-sub-line appbar-modes"><span>九巴 ·</span><span>城巴 ·</span><span>港鐵 ·</span><span>小巴 ·</span><span>嶼巴 ·</span><span>輕鐵 ·</span><span>港鐵巴士</span></span>' +
     '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>' +
     '<span class="appbar-sub-line">米等車 v' + currentAppVersion() + '版本</span>';
 }
@@ -20153,7 +20156,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.40-web.1';
+    supportVer.textContent = '米等車網站版 v3.41-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
