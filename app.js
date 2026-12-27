@@ -9515,7 +9515,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.38';
+const APP_VERSION = '3.39';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10507,6 +10507,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.39', '分享圖 QR 排版修復：米截圖發現行程分享圖底部 QR code 俾網址文字遮住一部分，影響掃碼。而家 QR 完整露出連留白邊，底部文字全部縮喺 QR 左邊欄位，網址太長自動縮細字，唔再重疊；掃碼提示三語同步（之前簡體同英文圖都出繁體字，一併改返）。節日卡同求助卡冇 QR，檢查過冇重疊。日期保留，冇付款 QR、冇版本號，QR 已解碼驗證係米等車網站。',
+    '分享图 QR 排版修复：米截图发现行程分享图底部 QR code 被网址文字遮住一部分，影响扫码。现在 QR 完整露出连留白边，底部文字全部缩在 QR 左边栏位，网址太长自动缩小字，不再重叠；扫码提示三语同步（之前简体和英文图都出繁体字，一并改回）。节日卡和求助卡没有 QR，检查过没有重叠。日期保留，没有付款 QR、没有版本号，QR 已解码验证是米等车网站。',
+    'Share-image QR layout fix: Mai’s screenshot showed the website QR at the bottom of journey share images partly covered by the URL text, which could affect scanning. The QR now sits fully clear with its quiet zone, all footer text stays in the column to its left, and the long URL shrinks to fit instead of overlapping; the scan hint now follows your language (Simplified and English images previously showed Traditional text). Festival and help cards carry no QR and were checked clear of overlap. Date kept, no payment QR, no version number, and the QR was decode-verified as the Mai Dang Che site.'],
   ['v3.38', '輕鐵同港鐵巴士正式加入，另加除夕逐線提示、收藏改動提示、搜尋容錯同分享圖 QR：米揀咗做 1、3、4、6、7、8、10（電車、渡輪按米指示暫時唔加）。而家查路線打 505、751、K12 等即刻搵到輕鐵同港鐵巴士（K 字頭）逐站詳情，附近、附近最快開出同行程規劃都會包括，模式掣多咗「輕鐵」「港鐵巴士」；輕鐵用港鐵官方即時到站，港鐵巴士用港鐵官方到站資料，按班次表嘅會標明，攞唔到即時就用班次估算，唔扮即時。車費按官方輕鐵分段車費同港鐵巴士票價；751P 繁忙時間特別班次未喺港鐵公開路線資料入面，暫時未加；輕鐵同港鐵巴士冇可靠無障礙資料入檔，唔亂標 ♿。除夕（12月31日）已核實九巴公布嘅延長尾班逐線寫入路線詳情（6、31、43、234B、31M、36M、235M、34、37M、243M、81K、83K、281A、283、288 至凌晨約1時，HK1 至午夜，另有 N43、N243、N272 特別通宵班次同 N241 增停尖沙咀碼頭），過咗元旦凌晨自動消失；城巴、嶼巴同綠色小巴除夕完整名單喺12月27日晚未公布，唔估，12月29至30日每日檢查再補。290E 元旦加強到12月27日晚仍未見九巴官方正式公布，所以班次保持現狀，唔當官方消息，每日檢查繼續跟進。收藏路線如果總站、方向或站數改咗，開收藏頁會提示一次，㩒「知道喇」之後唔會次次彈；舊收藏第一次會靜靜記錄，唔會誤報。搜尋打錯一隻字或者易混淆名（例如太平邨／天平邨）會俾正確建議，唔再空手而回；打「兆康輕鐵」會先出輕鐵站。嶼巴英文站名逐個對返官方英文名，英文模式唔留中文殘留。分享行程圖加咗網站 QR（掃碼即用）同日期，冇付款 QR、冇版本號。實際班次、車費同節日安排以營辦商公布同現場為準。',
     '轻铁和港铁巴士正式加入，另加除夕逐线提示、收藏改动提示、搜寻容错和分享图 QR：米选了做 1、3、4、6、7、8、10（电车、渡轮按米指示暂时不加）。现在查路线打 505、751、K12 等立刻找到轻铁和港铁巴士（K 字头）逐站详情，附近、附近最快开出和行程规划都会包括，模式按钮多了「轻铁」「港铁巴士」；轻铁用港铁官方实时到站，港铁巴士用港铁官方到站资料，按班次表的会标明，拿不到实时就用班次估算，不扮实时。车费按官方轻铁分段车费和港铁巴士票价；751P 繁忙时间特别班次未在港铁公开路线资料里面，暂时未加；轻铁和港铁巴士没有可靠无障碍资料入档，不乱标 ♿。除夕（12月31日）已核实九巴公布的延长尾班逐线写入路线详情（6、31、43、234B、31M、36M、235M、34、37M、243M、81K、83K、281A、283、288 至凌晨约1时，HK1 至午夜，另有 N43、N243、N272 特别通宵班次和 N241 增停尖沙咀码头），过了元旦凌晨自动消失；城巴、屿巴和绿色小巴除夕完整名单在12月27日晚未公布，不估，12月29至30日每日检查再补。290E 元旦加强到12月27日晚仍未见九巴官方正式公布，所以班次保持现状，不当官方消息，每日检查继续跟进。收藏路线如果总站、方向或站数改了，开收藏页会提示一次，按「知道了」之后不会次次弹；旧收藏第一次会静静记录，不会误报。搜寻打错一字或易混淆名（例如太平邨／天平邨）会给正确建议，不再空手而回；打「兆康轻铁」会先出轻铁站。屿巴英文站名逐个对回官方英文名，英文模式不留中文残留。分享行程图加了网站 QR（扫码即用）和日期，没有付款 QR、没有版本号。实际班次、车费和节日安排以营办商公布和现场为准。',
     'Light Rail and MTR Bus join, plus New Year’s Eve route notes, saved-route change alerts, typo-tolerant search and a share-image QR: Mai picked items 1, 3, 4, 6, 7, 8 and 10 (trams and ferries stay out for now, as Mai asked). Search 505, 751, K12 and other Light Rail / MTR Bus (K-prefix) routes for stop-by-stop detail; Nearby, Soonest first and journey planning include them, with new Light Rail and MTR Bus mode chips. Light Rail uses official MTR live arrivals; MTR Bus uses official MTR arrival data, timetable-based times labelled, falling back to frequency estimates rather than faking live times. Fares follow the official Light Rail sectional fares and MTR Bus fares; peak special 751P is not in MTR’s public route data and is not added yet; no ♿ badge is guessed for Light Rail or MTR Bus without bundled accessibility evidence. Verified KMB New Year’s Eve last-bus extensions are shown route by route in route detail (6, 31, 43, 234B, 31M, 36M, 235M, 34, 37M, 243M, 81K, 83K, 281A, 283 and 288 to about 01:00, HK1 to midnight, plus N43, N243 and N272 special overnight services and N241 calling at Tsim Sha Tsui Ferry Pier), disappearing by themselves after the early hours of 1 Jan; full Citybus, NLB and green-minibus NYE lists were not yet published on the evening of 27 Dec, so nothing is guessed — the daily check rechecks on 29–30 Dec. The 290E New Year enhancement still had no official KMB announcement on the evening of 27 Dec, so its timetable is unchanged and the daily check keeps following it. If a saved route’s terminus, direction or stop count changes, Favourites shows a one-time notice; tapping “Got it” stops it repeating, and existing favourites are baselined silently first so there are no false alarms. One-character typos and easily confused names (such as Tai Ping Estate / Tin Ping Estate) now get suggestions instead of an empty result, and “Siu Hong Light Rail” resolves to the Light Rail stop first. NLB English stop names were checked against the official English names with no Chinese residue in English mode. Journey share images now carry the website QR (scan to open) and the date — no payment QR and no version number. Actual services, fares and festival arrangements follow operator announcements and conditions on the day.'],
@@ -10795,7 +10798,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -16751,7 +16754,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.38-web.1' +
+    foot.textContent = '米等車網站版 v3.39-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -17388,14 +17391,14 @@ async function makeJourneyShareImage(from, to, option, fareTotal, opts) {
   const L = SHARE_STRINGS[d.lang];
   const IMG = {
     tc: { title: '米等車', sub: '米仔陪你等車，唔使俾廣告阻住',
-      open: '㩒開即用：ricelee1106-create.github.io/hk-transport',
+      open: '㩒開即用／掃碼即用，唔使安裝',
       change: '轉 ' },
     sc: { title: '米等车', sub: '米仔陪你等车，不用被广告阻住',
-      open: '点开即用：ricelee1106-create.github.io/hk-transport',
+      open: '点开即用／扫码即用，不用安装',
       change: '转 ' },
     en: { title: 'Mai Dang Che',
       sub: 'No ads between you and your bus',
-      open: 'Open: ricelee1106-create.github.io/hk-transport',
+      open: 'Tap or scan to open — no install',
       change: 'Change ' }
   }[d.lang];
   const W = 1080, H = 1350;
@@ -17458,17 +17461,32 @@ async function makeJourneyShareImage(from, to, option, fareTotal, opts) {
       88, y, W - 176, compact ? 46 : 56, 2);
     y += compact ? 22 : 36;
   });
-  drawSiteQr(ctx, W - 64 - 176, 1136, 176);
-  ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
-  ctx.fillText(IMG.open, 64, 1200);
-  ctx.font = '400 34px sans-serif';
+  /* v3.39: QR kept fully clear — footer text lives in the column
+     left of the QR (max width to QR x minus gap) and shrinks to
+     fit, so the long URL can never overlap the code (Mai's
+     screenshot). QR drawn last, on top, with its quiet zone. */
+  const qrSize = 176, qrX = W - 64 - qrSize, qrY = 1136;
+  const footW = qrX - 24 - 64;
+  const fitText = (text, weight, size, minSize, yy) => {
+    let fs = size;
+    ctx.font = weight + ' ' + fs + 'px sans-serif';
+    while (fs > minSize && ctx.measureText(text).width > footW) {
+      fs -= 2;
+      ctx.font = weight + ' ' + fs + 'px sans-serif';
+    }
+    ctx.fillText(text, 64, yy);
+  };
+  ctx.fillStyle = '#ffffff';
+  fitText(IMG.open, '700', 38, 28, 1178);
+  fitText('ricelee1106-create.github.io/hk-transport',
+          '700', 34, 24, 1224);
   const shareDate = new Date(d.nowMs || Date.now());
   const dateText = shareDate.getFullYear() + '-' +
     String(shareDate.getMonth() + 1).padStart(2, '0') + '-' +
     String(shareDate.getDate()).padStart(2, '0');
-  ctx.fillText('掃碼即用，唔使安裝 · ' + dateText, 64, 1256);
-  ctx.font = '400 32px sans-serif';
-  y = wrapCanvasText(ctx, L.identity, 64, 1312, W - 300, 40, 1);
+  fitText(dateText, '400', 32, 24, 1266);
+  fitText(L.identity, '400', 30, 22, 1306);
+  drawSiteQr(ctx, qrX, qrY, qrSize);
   return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
 }
 /* 4. share journey */
@@ -19836,7 +19854,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.38-web.1';
+    supportVer.textContent = '米等車網站版 v3.39-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
