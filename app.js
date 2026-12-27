@@ -940,12 +940,32 @@ function freqWindows(routeIdx) {
    - Airport Express: 12-23..25 first train Hong Kong Stn 05:35;
      12-27 + 2027-01-03 last train AsiaWorld-Expo extended to 01:00
      (bundled AEL window already runs to 01:13, so no change needed).
-   Overnight headway is not published per line: modelled as every
-   8-15 min and labelled an estimate in the UI. Date-driven only;
-   nothing applies outside 2026-12-19..2027-01-04. */
+   Christmas Eve overnight headway modelled as every 8-15 min
+   (estimate). New Year's Eve per-line headways ARE published
+   (MTR PR-26-086 Annex 3, re-verified 2026-12-27 against the
+   official press release): 2027-01-01 00:30-02:30 Island 3.6,
+   Tsuen Wan 3.1 then 3.6, Kwun Tong 5, East Rail (Admiralty-
+   Sheung Shui) 3.5-6, Tuen Ma 3-6, Tung Chung 6 then 8,
+   South Island 8, Tseung Kwan O 6-12 (branch-inclusive range);
+   02:30-03:30 mostly 8-15; after 03:30 every 20. Disneyland
+   Line 00:00-02:00 every 5. Labelled estimates in the UI.
+   Date-driven only; nothing outside 2026-12-19..2027-01-04. */
 const MTR_LOCAL_LINES = ['KTL', 'TWL', 'ISL', 'EAL', 'TML', 'TKL', 'TCL', 'SIL'];
 const FEST_STRENGTHEN_DAYS = ['20261222', '20261224', '20261231'];
 const FEST_OVERNIGHT_DAYS = ['20261224', '20261231'];
+/* v3.30: NYE per-line overnight headways (tenths of a minute),
+   windows in service-date minutes (1470 = 01 Jan 00:30). */
+const NYE_HEADWAYS = {
+  ISL: [[1410, 1590, 36, 36], [1590, 1650, 80, 80], [1650, 1800, 200, 200]],
+  TWL: [[1410, 1530, 31, 31], [1530, 1590, 36, 36], [1590, 1650, 80, 80], [1650, 1800, 200, 200]],
+  KTL: [[1410, 1590, 50, 50], [1590, 1650, 80, 80], [1650, 1800, 200, 200]],
+  TKL: [[1410, 1590, 60, 120], [1590, 1650, 120, 120], [1650, 1800, 200, 200]],
+  SIL: [[1410, 1590, 80, 80], [1590, 1650, 120, 120], [1650, 1800, 200, 200]],
+  TCL: [[1410, 1530, 60, 60], [1530, 1590, 80, 80], [1590, 1650, 150, 150], [1650, 1800, 200, 200]],
+  EAL: [[1410, 1590, 35, 60], [1590, 1650, 100, 100], [1650, 1770, 200, 200]],
+  TML: [[1410, 1590, 30, 60], [1590, 1650, 100, 100], [1650, 1770, 200, 200]]
+};
+const NYE_NOTE = '🎆 除夕通宵班次（按港鐵12月19日公布逐綫班次估算）';
 function mtrLineCode(routeIdx) {
   return routeMode(routeIdx) === 3
     ? String(routeEtaParam(routeIdx)).split('/')[0] : null;
@@ -972,17 +992,22 @@ function festivalWindows(routeIdx, boardPos, alightPos, serviceDate) {
   if (FEST_OVERNIGHT_DAYS.includes(key)) {
     const borderBoard = boardId === 'LOW' || boardId === 'LMC';
     const borderAlight = alightId === 'LOW' || alightId === 'LMC';
-    if (MTR_LOCAL_LINES.includes(line) && !borderBoard && !borderAlight)
-      out.push([127, 1410, 1800, 80, 150, 0,
-        '🎄 通宵班次，每8–15分鐘一班（估計，港鐵公布）']);
+    if (MTR_LOCAL_LINES.includes(line) && !borderBoard && !borderAlight) {
+      if (key === '20261231' && NYE_HEADWAYS[line])
+        for (const w of NYE_HEADWAYS[line])
+          out.push([127, w[0], w[1], w[2], w[3], 0, NYE_NOTE]);
+      else
+        out.push([127, 1410, 1800, 80, 150, 0,
+          '🎄 通宵班次，每8–15分鐘一班（估計，港鐵公布）']);
+    }
     // 除夕 Lo Wu-bound only: last train Admiralty 01:56.
     if (key === '20261231' && line === 'EAL' && !borderBoard &&
         alightId === 'LOW')
-      out.push([127, 1410, 1556, 80, 150, 0,
+      out.push([127, 1410, 1556, 35, 60, 0,
         '除夕往羅湖尾班車金鐘01:56開出（估計）']);
     if (key === '20261231' && line === 'DRL')
-      out.push([127, 1410, 1560, 80, 150, 0,
-        '除夕迪士尼綫延長至凌晨2時，每8–15分鐘一班（估計）']);
+      out.push([127, 1410, 1560, 50, 50, 0,
+        '除夕迪士尼綫延長至凌晨2時，每5分鐘一班（港鐵公布）']);
   }
   if (line === 'AEL' && routeEtaParam(routeIdx) === 'AEL/UP' &&
       ['20261223', '20261224', '20261225'].includes(key))
@@ -995,7 +1020,7 @@ function festivalWindows(routeIdx, boardPos, alightPos, serviceDate) {
 function festivalBanner(ms) {
   const d = new Date(ms), key = dateKey(d);
   const mins = d.getHours() * 60 + d.getMinutes();
-  const src = '（來源：港鐵12月19日公布；通宵班次頻率係估計，以港鐵為準）';
+  const src = '（來源：港鐵12月19日公布；除夕班次按公布逐綫估算，以港鐵為準）';
   if (key === '20261222')
     return '🌕 冬至：今日下午3時起，8條港鐵本地綫逐步加密至晚上繁忙班次。' + src;
   if (key === '20261223')
@@ -1125,7 +1150,7 @@ function festivalEntries(nowMs) {
         '平安夜同除夕晚，港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。',
         '除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出，落馬洲不延長。',
         '機場快綫12月23至25日香港站頭班車提早05:35；12月27日同1月3日晚博覽館站尾班車延至凌晨1時。',
-        '通宵班次每8至15分鐘一班係估計（港鐵冇逐綫公布頻率），以港鐵公布為準。來源：港鐵12月19日公布。'
+        '除夕凌晨00:30–02:30主要綫約每3至6分鐘一班（港島3.6、荃灣3.1–3.6、觀塘5、東鐵3.5–6、屯馬3–6分鐘），按港鐵公布逐綫估算；平安夜通宵每8至15分鐘一班係估計。以港鐵公布為準。來源：港鐵12月19日公布。'
       ]
     });
   } else {
@@ -1200,8 +1225,13 @@ function nextDeparture(routeIdx, boardPos, readyMs, maxWaitMin, alightPos) {
     const base = new Date(readyMs);
     base.setHours(0, 0, 0, 0);
     base.setDate(base.getDate() + dayOff);
-    const dayWins = wins.filter(w => windowApplies(w, base))
-      .concat(festivalWindows(routeIdx, boardPos, alightPos, base));
+    const festWins = festivalWindows(routeIdx, boardPos, alightPos, base);
+    /* v3.30: festival overnight windows supersede the normal
+       late-night window (23:30+) on that service date, so the
+       published NYE headway is what journeys estimate with. */
+    const festOvernight = festWins.some(w => w[1] >= 1410);
+    const dayWins = wins.filter(w => windowApplies(w, base) &&
+        !(festOvernight && w[1] >= 1410)).concat(festWins);
     for (const w of dayWins) {
       const headwayMin = (w[3] + w[4]) / 20; // tenths -> mid minutes
       const boardStart = base.getTime() + w[1] * 60000 + offsetMs;
@@ -3675,18 +3705,18 @@ const FEST_SHARE_STRINGS = {
       lines: ['平安夜（12月24日）同除夕（12月31日）港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。',
               '冬至、平安夜、除夕下午3時起，8條港鐵本地綫加密至繁忙班次。',
               '除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出。',
-              '通宵班次約每8至15分鐘一班（估計，以港鐵公布為準）。'] },
+              '除夕凌晨主要綫約每3至6分鐘一班，按港鐵公布逐綫估算；平安夜通宵約每8至15分鐘一班（估計）。'] },
     sc: { greeting: '🎄 圣诞快乐，夜归平安', title: '圣诞／新年交通安排',
       lines: ['平安夜（12月24日）和除夕（12月31日）港铁本地线通宵行驶（机场快线、迪士尼线及东铁往罗湖／落马洲除外；轻铁7条线亦通宵）。',
               '冬至、平安夜、除夕下午3时起，8条港铁本地线加密至繁忙班次。',
               '除夕迪士尼线延长至凌晨2时；东铁往罗湖尾班车金钟凌晨1:56开出。',
-              '通宵班次约每8至15分钟一班（估计，以港铁公布为准）。'] },
+              '除夕凌晨主要线约每3至6分钟一班，按港铁公布逐线估算；平安夜通宵约每8至15分钟一班（估计）。'] },
     en: { greeting: '🎄 Merry Christmas — get home safe',
       title: 'Christmas / New Year transport',
       lines: ['MTR local lines run overnight on Christmas Eve (24 Dec) and New Year’s Eve (31 Dec), except Airport Express, Disneyland Resort Line and East Rail to Lo Wu / Lok Ma Chau; 7 Light Rail routes also run overnight.',
               'From 3pm on Winter Solstice, Christmas Eve and New Year’s Eve, 8 local lines step up to peak frequency.',
               'Disneyland Resort Line runs to 2am on New Year’s Eve; last East Rail train to Lo Wu leaves Admiralty at 1:56am.',
-              'Overnight trains about every 8–15 min (estimate; MTR announcements prevail).'] }
+              'New Year’s Eve early hours: main lines about every 3–6 min, estimated per line from the MTR announcement; Christmas Eve overnight about every 8–15 min (estimate).'] }
   },
   lunar: {
     tc: { greeting: '🧧 農曆新年快樂，恭喜發財', title: '農曆新年交通安排',
@@ -7467,12 +7497,13 @@ const I18N_PHRASES = [
 ['附近上車嘅路線 · ','附近上车的路线 · ','routes boarding nearby · '],
 ['附近車站','附近车站','Nearby stops'],
 ['除夕往羅湖尾班車金鐘01:56開出（估計）','除夕往罗湖末班车金钟01:56开出（估计）','New Year’s Eve last train to Lo Wu departs Admiralty 01:56 (estimated)'],
-['除夕迪士尼綫延長至凌晨2時，每8–15分鐘一班（估計）','除夕迪士尼线延长至凌晨2时，每8–15分钟一班（估计）','New Year’s Eve Disneyland Line extended to 02:00, every 8–15 min (estimated)'],
+['除夕迪士尼綫延長至凌晨2時，每5分鐘一班（港鐵公布）','除夕迪士尼线延长至凌晨2时，每5分钟一班（港铁公布）','New Year’s Eve Disneyland Line extended to 02:00, every 5 min (per MTR)'],
+['🎆 除夕通宵班次（按港鐵12月19日公布逐綫班次估算）','🎆 除夕通宵班次（按港铁12月19日公布逐线班次估算）','🎆 New Year’s Eve overnight service (estimated per line from MTR 19 Dec announcement)'],
 ['預計 ','预计 ','Estimated '],
 ['香港天文台','香港天文台','Hong Kong Observatory'],
 ['（上車站）','（上车站）','(boarding stop)'],
 ['（不適用 $2 優惠）','（不适用 $2 优惠）','($2 scheme not applicable)'],
-['（來源：港鐵12月19日公布；通宵班次頻率係估計，以港鐵為準）','（来源：港铁12月19日公布；通宵班次频率是估计，以港铁为准）','(Source: MTR 19 Dec announcement; overnight frequency estimated, MTR prevails)'],
+['（來源：港鐵12月19日公布；除夕班次按公布逐綫估算，以港鐵為準）','（来源：港铁12月19日公布；除夕班次按公布逐线估算，以港铁为准）','(Source: MTR 19 Dec announcement; New Year’s Eve frequencies estimated per line, MTR prevails)'],
 ['（內置版）','（内置版）','(built-in)'],
 ['（全港 ','（全港 ','(territory-wide '],
 ['（呢段路附近冇足夠主要幹道車速探測，唔代表暢順）','（这段路附近没有足够主要干道车速探测，不代表畅顺）','(not enough speed detectors near this leg — does not mean smooth)'],
@@ -8386,7 +8417,7 @@ const I18N_PHRASES_V314 = [
 ['平安夜同除夕晚，港鐵本地綫通宵行駛（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外；輕鐵7條綫亦通宵）。','平安夜和除夕晚，港铁本地线通宵行驶（机场快线、迪士尼线及东铁往罗湖／落马洲除外；轻铁7条线也通宵）。','Christmas Eve and New Year’s Eve nights: MTR local lines run overnight (except Airport Express, Disneyland Resort Line and East Rail to Lo Wu / Lok Ma Chau; 7 Light Rail routes also overnight).'],
 ['除夕迪士尼綫延長至凌晨2時；東鐵往羅湖尾班車金鐘凌晨1:56開出，落馬洲不延長。','除夕迪士尼线延长至凌晨2时；东铁往罗湖尾班车金钟凌晨1:56开出，落马洲不延长。','New Year’s Eve: Disneyland Resort Line extended to 2 am; last East Rail train to Lo Wu departs Admiralty at 1:56 am; Lok Ma Chau not extended.'],
 ['機場快綫12月23至25日香港站頭班車提早05:35；12月27日同1月3日晚博覽館站尾班車延至凌晨1時。','机场快线12月23至25日香港站头班车提早05:35；12月27日和1月3日晚博览馆站尾班车延至凌晨1时。','Airport Express: first train from Hong Kong Station at 05:35 on 23–25 Dec; last train from AsiaWorld-Expo extended to 1 am on the nights of 27 Dec and 3 Jan.'],
-['通宵班次每8至15分鐘一班係估計（港鐵冇逐綫公布頻率），以港鐵公布為準。來源：港鐵12月19日公布。','通宵班次每8至15分钟一班是估计（港铁没有逐线公布频率），以港铁公布为准。来源：港铁12月19日公布。','Overnight trains every 8–15 minutes is an estimate (MTR does not publish per-line overnight frequency); MTR announcements prevail. Source: MTR announcement of 19 Dec.'],
+['除夕凌晨00:30–02:30主要綫約每3至6分鐘一班（港島3.6、荃灣3.1–3.6、觀塘5、東鐵3.5–6、屯馬3–6分鐘），按港鐵公布逐綫估算；平安夜通宵每8至15分鐘一班係估計。以港鐵公布為準。來源：港鐵12月19日公布。','除夕凌晨00:30–02:30主要线约每3至6分钟一班（港岛3.6、荃湾3.1–3.6、观塘5、东铁3.5–6、屯马3–6分钟），按港铁公布逐线估算；平安夜通宵每8至15分钟一班是估计。以港铁公布为准。来源：港铁12月19日公布。','New Year’s Eve 00:30–02:30 main lines about every 3–6 min (Island 3.6, Tsuen Wan 3.1–3.6, Kwun Tong 5, East Rail 3.5–6, Tuen Ma 3–6), estimated per line from the MTR announcement; Christmas Eve overnight every 8–15 min is an estimate. MTR announcements prevail. Source: MTR, 19 Dec.'],
 ['年初一係','年初一是','Lunar New Year’s Day is '],
 ['；年三十晚同年初一至年初三係公眾假期。','；年三十晚和年初一至年初三是公众假期。','; Lunar New Year’s Eve and the first three days are public holidays.'],
 ['復活節主日係','复活节主日是','Easter Sunday is '],
@@ -8972,7 +9003,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.29';
+const APP_VERSION = '3.30';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9959,6 +9990,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.30', '除夕通宵班次改用港鐵公布版本：之前除夕凌晨一律估每8至15分鐘一班，散場時間會估得太耐。而家按港鐵12月19日公布逐綫估算：元旦凌晨00:30–02:30港島綫約3.6分鐘、荃灣綫3.1–3.6分鐘、觀塘綫5分鐘、東鐵綫（金鐘至上水）3.5–6分鐘、屯馬綫3–6分鐘、東涌綫6–8分鐘、南港島綫8分鐘、將軍澳綫6–12分鐘一班；02:30–03:30約8–15分鐘，03:30後約20分鐘。迪士尼綫延長至凌晨2時、每5分鐘一班；東鐵往羅湖尾班車金鐘01:56照舊。平安夜同平日班次冇改。實際班次以港鐵公布同現場為準。',
+    '除夕通宵班次改用港铁公布版本：之前除夕凌晨一律估每8至15分钟一班，散场时间会估得太久。现在按港铁12月19日公布逐线估算：元旦凌晨00:30–02:30港岛线约3.6分钟、荃湾线3.1–3.6分钟、观塘线5分钟、东铁线（金钟至上水）3.5–6分钟、屯马线3–6分钟、东涌线6–8分钟、南港岛线8分钟、将军澳线6–12分钟一班；02:30–03:30约8–15分钟，03:30后约20分钟。迪士尼线延长至凌晨2时、每5分钟一班；东铁往罗湖尾班车金钟01:56照旧。平安夜和平日班次没有改。实际班次以港铁公布和现场为准。',
+    'New Year’s Eve overnight frequencies now follow the MTR announcement: previously the whole night was estimated at every 8–15 minutes, overstating post-countdown journeys. Now estimated per line from the MTR 19 Dec announcement — 00:30–02:30 on 1 Jan: Island about every 3.6 min, Tsuen Wan 3.1–3.6, Kwun Tong 5, East Rail (Admiralty–Sheung Shui) 3.5–6, Tuen Ma 3–6, Tung Chung 6–8, South Island 8, Tseung Kwan O 6–12; 02:30–03:30 about 8–15 min, after 03:30 about 20 min. Disneyland Resort Line to 02:00 every 5 min; last East Rail train to Lo Wu still leaves Admiralty at 01:56. Christmas Eve and normal days unchanged. Actual services follow MTR announcements and conditions on the night.'],
   ['v3.29', '天氣自動偵測你附近：米話想天氣嗰度自動偵測埋自己附近位置天氣。而家㩒「偵測位置」（或者查附近、收藏目的地等任何一次定位）之後，首頁天氣一行同展開詳情會自動變成你附近天氣：最近天文台站名、約幾多公里、嗰站氣溫、你嗰區過去一小時雨量，濕度同紫外線照舊，警告照舊醒目；位置郁咗再定位，天氣跟住更新。未定位之前照舊顯示全港天氣，展開詳情會提你㩒「偵測位置」。私隱講明：你嘅座標只喺呢部機入面用嚟揀最近天文台站，唔會傳送俾天文台、唔會儲存，閂咗 App 就冇。落雨提示亦跟返你嗰區雨量，唔會因為第二區落雨就叫你改搭法（天文台雨警告生效就照舊全港提示）。',
     '天气自动侦测你附近：米说想天气那里自动侦测自己附近位置天气。现在点「定位」（或者查附近、收藏目的地等任何一次定位）之后，首页天气一行和展开详情会自动变成你附近天气：最近天文台站名、约多少公里、那站气温、你那区过去一小时雨量，湿度同紫外线照旧，警告照旧醒目；位置动了再定位，天气跟着更新。未定位之前照旧显示全港天气，展开详情会提你点「定位」。私隐讲明：你的坐标只在这部机里面用来选最近天文台站，不会传送给天文台、不会储存，关了 App 就没有。下雨提示亦跟回你那区雨量，不会因为第二区下雨就叫你改路线（天文台雨警告生效就照旧全港提示）。',
     'Weather now detects where you are — Mai asked for weather near his own location. After tapping Locate me (or any locate from Nearby, a favourite destination and so on), the one-line Home weather and its expanded detail switch automatically to weather near you: nearest Observatory station, roughly how many kilometres away, that station temperature, and past-hour rainfall for your district, with humidity, UV and warnings as before. Locate again after moving and the weather follows. Before any locate it stays Hong Kong-wide, and the detail prompts you to tap Locate me. Privacy, plainly: your coordinates are used only inside this device to pick the nearest station — never sent to the Observatory, never stored, gone when the app closes. Rain prompts now follow rainfall in your district too, instead of another district raining (an Observatory rain warning still prompts Hong Kong-wide).'],
@@ -10220,7 +10254,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -15954,7 +15988,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.29-web.1' +
+    foot.textContent = '米等車網站版 v3.30-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -19062,7 +19096,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.29-web.1';
+    supportVer.textContent = '米等車網站版 v3.30-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
