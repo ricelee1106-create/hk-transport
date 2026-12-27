@@ -9590,7 +9590,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.42';
+const APP_VERSION = '3.43';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9833,24 +9833,28 @@ function severeAlertCollapsed(key, stored, today) {
   return !!(key && stored && stored.key === key &&
     stored.day === today);
 }
-/* v2.73 proactive home prompt: rain / congestion only, silent
-   otherwise. Severe weather/incidents already have the red alert,
-   so they are not repeated here. Planned TD notices excluded. */
+/* v3.43: a resolved incident (reopened / back to normal) is not a
+   delay warning. 米 screenshot: 東區走廊慢線現已解封 still showed
+   as congestion. Mixed messages (part reopened, rest still closed)
+   stay as warnings. */
+function disruptionResolved(d) {
+  const text = ((d && d.title) || '') + ' ' + ((d && d.detail) || '');
+  if (/仍然|繼續|其餘|仍有|部分[^。]*?(封閉|封路|暫停)/.test(text))
+    return false;
+  if (/部分/.test(text) && !/全線|全部/.test(text)) return false;
+  return /現已解封|已經解封|已解封|現已重開|已經重開|已重開|回復正常|恢復正常|現已取消|已經取消|已取消|交通回復|服務回復|行車回復/.test(text);
+}
+/* v2.73 proactive home prompt: rain only, silent otherwise.
+   v3.43: traffic/delay items are NOT repeated here — they already
+   show once in the disruption strip (non-severe) or the collapsible
+   severe alert (severe). 米 screenshot showed the same incident
+   twice, top and bottom. */
 function proactivePromptItems(weather, disruptions, local) {
   const items = [];
   if (rainActive(weather, local) && !severeWeatherItems(weather).length)
     items.push({ kind: 'rain',
       title: '🌧 落雨提示：早啲出門',
       detail: '天文台資料顯示現時落雨／有雨警告，路面可能濕滑、車程可能耐啲。帶遮，早少少出門，搭法會優先少步行同港鐵。' });
-  const traffic = (disruptions || []).filter(d =>
-    d && d.id && !d.id.startsWith('td-notice-') &&
-    (d.severity || 1) < 2 &&
-    (d.id.startsWith('td-news-') || d.id.startsWith('mtr-delay-')));
-  if (traffic.length)
-    items.push({ kind: 'traffic',
-      title: '🚗 交通提示：可能塞車／延誤，早啲出門',
-      detail: '現時有 ' + traffic.length +
-        ' 則交通／服務延誤消息，車程可能耐過平時。預鬆少少時間，或者㩒下面搵替代搭法。' });
   return items;
 }
 function searchStations(query, modes, limit) {
@@ -10592,6 +10596,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.43', "交通提示唔再重覆顯示，已解封消息唔再當延誤警告。",
+    "交通提示不再重复显示，已解封消息不再当延误警告。",
+    "Traffic alerts no longer repeat; reopened roads no longer warn as delays."],
   ['v3.42', "最近更新改短：每版只講重點，唔再長篇大論。",
     "最近更新改短：每版只讲重点，不再长篇大论。",
     "Shorter update notes: each version now lists only the key changes."],
@@ -10892,7 +10899,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11054,7 +11061,7 @@ if (typeof module !== 'undefined' && module.exports) {
     confusableHint, fuzzyNameSuggestions, NYE_BUS_EXTENSIONS,
     nyeBusNote, favRouteSig, favRouteChanges, journeyShareImageData,
     SITE_QR_MATRIX, MODE_KEYS, MODE_NAMES, MODE_SHORT,
-    severeAlertKey, severeAlertCollapsed,
+    severeAlertKey, severeAlertCollapsed, disruptionResolved,
     proactivePromptItems, nearestWeather, localRainActive,
     HKO_STATION_COORDS, HKO_DISTRICT_COORDS, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
     FAV_BUILTIN_GROUPS, FAV_GROUP_MAX, normalizeFavGroups,
@@ -14318,7 +14325,7 @@ function noticeSummaryParts() {
     parts.push('🌤 天氣載入中…');
   }
   const items = (state.disruptions || []).filter(d =>
-    !d.id.startsWith('td-notice-'));
+    !d.id.startsWith('td-notice-') && !disruptionResolved(d));
   if (items.length)
     parts.push(items.some(d => d.severity >= 2)
       ? '⛔ 嚴重提示'
@@ -14341,7 +14348,7 @@ function renderNoticeSummary() {
   btn.setAttribute('aria-expanded', String(!!state.noticeOpen));
   if (toggle) toggle.textContent = state.noticeOpen ? '收起 ▴' : '展開 ▸';
   const items = (state.disruptions || []).filter(d =>
-    !d.id.startsWith('td-notice-'));
+    !d.id.startsWith('td-notice-') && !disruptionResolved(d));
   btn.classList.toggle('notice-severe',
     items.some(d => d.severity >= 2) ||
     severeWeatherItems(state.weather).length > 0);
@@ -16693,8 +16700,8 @@ async function loadDisruptions() {
     (traffic && traffic.incidents || []).forEach((inc, i) => {
       const text = (inc.heading || '') + (inc.content || '');
       if (!/封閉|封路|改道|暫停|停駛|嚴重擠塞/.test(text)) return;
-      if (/現已取消|已經取消/.test(inc.content || '') &&
-          !/封閉|封路|改道/.test(text)) return;
+      if (disruptionResolved({ title: inc.heading,
+          detail: inc.content })) return;
       const keywords = [inc.location, inc.district]
         .filter(Boolean)
         .flatMap(x => x.split(/[、，,／/\s]+/))
@@ -16711,7 +16718,7 @@ async function loadDisruptions() {
       });
     });
   } catch (e) { /* ignore */ }
-  state.disruptions = items;
+  state.disruptions = items.filter(d => !disruptionResolved(d));
   state.disruptionsAt = Date.now();
   renderDisruptionStrip();
   if (state.jOptions) {
@@ -16724,7 +16731,8 @@ function renderDisruptionStrip() {
   const strip = $('#disruption-strip');
   if (!strip) return;
   const items = state.disruptions.filter(d =>
-    !d.id.startsWith('td-notice-'));
+    !d.id.startsWith('td-notice-') && (d.severity || 1) < 2 &&
+    !disruptionResolved(d));
   if (!items.length) {
     strip.classList.add('hidden');
     strip.innerHTML = '';
@@ -16733,12 +16741,11 @@ function renderDisruptionStrip() {
     if (typeof renderProactivePrompt === 'function') renderProactivePrompt();
     return;
   }
-  const severe = items.some(d => d.severity >= 2);
   strip.classList.remove('hidden');
-  strip.classList.toggle('amber', !severe);
-  strip.classList.toggle('prominent', severe);
+  strip.classList.add('amber');
+  strip.classList.remove('prominent');
   strip.innerHTML = '<span class="banner-summary">' +
-    (severe ? '⛔ 嚴重服務／交通提示：' : '⚠️') + ' 現時有 ' + items.length +
+    '⚠️ 現時有 ' + items.length +
     ' 則服務／交通提示</span>' +
     items.map(d => '<br>• <b>' + esc(d.title) + '</b>' +
         (d.detail ? '：' + esc(d.detail) : '') +
@@ -17030,7 +17037,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.42-web.1' +
+    foot.textContent = '米等車網站版 v3.43-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18798,7 +18805,8 @@ function renderSevereAlert() {
   if (!box) return;
   const wx = severeWeatherItems(state.weather);
   const severe = (state.disruptions || []).filter(d =>
-    d.severity >= 2 && !d.id.startsWith('td-notice-'));
+    d.severity >= 2 && !d.id.startsWith('td-notice-') &&
+    !disruptionResolved(d));
   if (!wx.length && !severe.length) {
     box.classList.add('hidden'); box.innerHTML = ''; return;
   }
@@ -20162,7 +20170,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.42-web.1';
+    supportVer.textContent = '米等車網站版 v3.43-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
