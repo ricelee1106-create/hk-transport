@@ -142,6 +142,37 @@ const routeExtra = r => DATA.routes[r][6] || '';
 const isSpecialService = r => /特別班次/.test(routeExtra(r));
 const specialServiceSuffix = r =>
   isSpecialService(r) ? '（特別班次）' : '';
+/* v3.36: announced-but-not-yet-effective route changes. Mai's
+   screenshot: KMB app still showed 270 to Tin Ping Estate
+   (circular) on 27 Dec because the 270/273B reorganisation only
+   takes effect 28 Dec, while Mai Dang Che already carried the
+   new data unlabelled. Chosen approach: keep the new data (so
+   nothing is missed on the effective day) but label every
+   surface 「12月28日起新安排」 until the effective date, when
+   the label disappears by itself. 77/76A took effect 27 Dec,
+   so they are not listed. Key: mode:code -> effective dateKey. */
+const PENDING_ROUTE_CHANGES = {
+  '0:270': '20261228', '0:273B': '20261228',
+  '0:49E': '20261228', '0:49': '20261228', '0:X42C': '20261228',
+};
+function pendingRouteEffective(r) {
+  return PENDING_ROUTE_CHANGES[routeMode(r) + ':' + routeCode(r)] || null;
+}
+function pendingRouteSuffix(r, nowMs) {
+  const eff = pendingRouteEffective(r);
+  if (!eff) return '';
+  const today = dateKey(new Date(nowMs == null ? Date.now() : nowMs));
+  if (today >= eff) return '';
+  return '（' + (+eff.slice(4, 6)) + '月' + (+eff.slice(6, 8)) +
+    '日起新安排）';
+}
+function pendingRouteNote(r, nowMs) {
+  const suffix = pendingRouteSuffix(r, nowMs);
+  if (!suffix) return '';
+  const eff = pendingRouteEffective(r);
+  return '⚠️ 新安排' + (+eff.slice(4, 6)) + '月' +
+    (+eff.slice(6, 8)) + '日起生效，生效前請以九巴公布嘅舊安排為準。';
+}
 
 function initData(data) {
   DATA = data;
@@ -8486,6 +8517,11 @@ const I18N_PHRASES_V335 = [
 ['開出，不經天平邨）','开出，不经天平邨）',' departures, not via Tin Ping Estate)'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V335);
+const I18N_PHRASES_V336 = [
+['（12月28日起新安排）','（12月28日起新安排）',' (new arrangement from 28 Dec)'],
+['⚠️ 新安排12月28日起生效，生效前請以九巴公布嘅舊安排為準。','⚠️ 新安排12月28日起生效，生效前请以九巴公布的旧安排为准。','⚠️ The new arrangement takes effect on 28 Dec; before then, follow the old arrangement as announced by KMB.'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V336);
 const I18N_PHRASES_V331B = [
 ['♿ 無障礙出口：','♿ 无障碍出口：','♿ Step-free exits: '],
 ['同層出入口','同层出入口','same-level entrance'],
@@ -9246,7 +9282,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.35';
+const APP_VERSION = '3.36';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10233,6 +10269,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.36', '未生效新安排標清楚，唔再提早誤導：多謝米截圖指出，九巴 app 今日（12月27日）270 仲顯示「往天平邨（循環線）」，因為 270／273B 重組聽日 12月28日先生效；米等車早咗用新資料，又冇標明，今晚睇會以為已經改咗。而家 12月28日生效嗰批（270、273B、49E、49 改總站、X42C 特班）喺生效前，查路線、路線詳情、附近、車站同行程都會標明「（12月28日起新安排）」，詳情頁仲有提示生效前以九巴公布嘅舊安排為準；到 12月28日標示自動消失，唔使再更新。77／76A 今日已經生效，唔使標。270 總站「太平邨」同特別班次標示保留。實際班次以九巴公布同現場為準。',
+    '未生效新安排标清楚，不再提早误导：多谢米截图指出，九巴 app 今日（12月27日）270 还显示「往天平邨（循环线）」，因为 270／273B 重组明天 12月28日才生效；米等车早了用新资料，又没标明，今晚看会以为已经改了。现在 12月28日生效那批（270、273B、49E、49 改总站、X42C 特班）在生效前，查路线、路线详情、附近、车站和行程都会标明「（12月28日起新安排）」，详情页还有提示生效前以九巴公布的旧安排为准；到 12月28日标示自动消失，不用再更新。77／76A 今日已经生效，不用标。270 总站「太平邨」和特别班次标示保留。实际班次以九巴公布和现场为准。',
+    'Not-yet-effective changes are now labelled, so nothing misleads early: thank you to Mai for the screenshot — the KMB app still showed 270 “to Tin Ping Estate (circular)” today (27 Dec) because the 270 / 273B reorganisation only takes effect tomorrow, 28 Dec, while Mai Dang Che already carried the new data unlabelled. The 28 Dec batch (270, 273B, 49E, 49 terminus change, X42C special departures) is now labelled “(new arrangement from 28 Dec)” in route search, route detail, Nearby, station and journey views until it takes effect, with a note on the detail page to follow the old arrangement as announced by KMB before then; the label disappears by itself on 28 Dec with no further update needed. Routes 77 / 76A already took effect today, so they carry no label. The Tai Ping Estate terminus name and special-service label for 270 stay. Actual services follow KMB announcements and conditions on the day.'],
   ['v3.35', '270 總站名寫清楚，特別班次唔再似重覆：多謝米真機截圖指出，查路線見到 270「往上水」同 270A「往上水」並排，好似重覆咗，又以為 270 應該係往天平邨。查證官方資料（運輸署北區巴士路線計劃文件同九巴乘客通告）：12月28日起 270 新總站正式名稱係「太平邨」（Tai Ping Estate，北區醫院旁，總站站名「太平總站-北區醫院」），唔係天平邨——「太平邨」同「天平邨」係兩個唔同地方，一字之差好易混淆；天平邨係 270 沿途經過嘅站，唔係總站。而家 270 兩個方向都顯示「往 太平邨」／「太平邨 → 翠麗花園」。另外平日 06:50、07:06 翠麗花園往上水站嗰兩班係真實特別班次（不經天平邨），唔會刪走；而家標題直接寫「往 上水站（特別班次）」，同 270A 往上水一眼分到，附近、車站同行程入面嘅特別班次標題都一樣標明。273B 清河邨↔上水站顯示冇變。實際班次以九巴公布同現場為準。',
     '270 总站名写清楚，特别班次不再像重复：多谢米真机截图指出，查路线见到 270「往上水」和 270A「往上水」并排，好像重复了，又以为 270 应该是往天平邨。查证官方资料（运输署北区巴士路线计划文件和九巴乘客通告）：12月28日起 270 新总站正式名称是「太平邨」（Tai Ping Estate，北区医院旁，总站站名「太平总站-北区医院」），不是天平邨——「太平邨」和「天平邨」是两个不同地方，一字之差很容易混淆；天平邨是 270 沿途经过的站，不是总站。现在 270 两个方向都显示「往 太平邨」／「太平邨 → 翠丽花园」。另外平日 06:50、07:06 翠丽花园往上水站那两班是真实特别班次（不经天平邨），不会删走；现在标题直接写「往 上水站（特别班次）」，和 270A 往上水一眼分到，附近、车站和行程里面的特别班次标题也一样标明。273B 清河邨↔上水站显示没变。实际班次以九巴公布和现场为准。',
     'Route 270 terminus named clearly, and its special departures no longer look like a duplicate: thank you to Mai for the real-device screenshot — in route search, 270 “to Sheung Shui” sat beside 270A “to Sheung Shui” looking duplicated, and it seemed 270 should be to Tin Ping Estate. Checked against official sources (the Transport Department North District bus route planning documents and the KMB passenger notice): from 28 December, route 270’s new terminus is officially “Tai Ping Estate” （太平邨， beside North District Hospital; the terminus stop is named “Tai Ping Terminus – North District Hospital”), not Tin Ping Estate （天平邨） — Tai Ping Estate and Tin Ping Estate are two different places, one character apart and easy to mix up; Tin Ping Estate is a stop route 270 passes on the way, not its terminus. Both directions now read “to Tai Ping Estate” / “Tai Ping Estate → Tsui Lai Garden”. The weekday 06:50 and 07:06 departures from Tsui Lai Garden to Sheung Shui Station are real special departures (not via Tin Ping Estate) and stay; their title now reads “to Sheung Shui Station (Special service)” so they are told apart from 270A to Sheung Shui at a glance, with the same label in Nearby, station and journey titles. Route 273B Ching Ho Estate ↔ Sheung Shui Station is unchanged. Actual services follow KMB announcements and conditions on the day.'],
@@ -10512,7 +10551,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10570,6 +10609,8 @@ if (typeof module !== 'undefined' && module.exports) {
     detailMapModel, mtrLinesByStation, MODE_COLOURS,
     searchRouteCodes, groupNearbyByMode, routeNearbyFresh,
     isSpecialService, specialServiceSuffix,
+    PENDING_ROUTE_CHANGES, pendingRouteEffective, pendingRouteSuffix,
+    pendingRouteNote,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
     lastDeparture, leaveReminderAt, favReminderAt,
@@ -13575,7 +13616,7 @@ async function renderNearby(fetchEtas) {
         '" data-board-pos="' + item.pos + '" data-detail-source="nearby">' +
         '<div class="rc-top">' + badgeHtml(r, item.stop) +
         '<div class="rc-dest">往 ' + esc(routeDest(r)) +
-        specialServiceSuffix(r) + '</div>' +
+        specialServiceSuffix(r) + pendingRouteSuffix(r) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
         gmbLiveBadgeHtml(r) +
@@ -13672,7 +13713,7 @@ function legBodyHtml(leg, isFirst, timed, fareObj, readyMs) {
     (timed ? ' data-timed="1"' : '') +
     ' aria-label="睇 ' + esc(routeCode(r)) + ' 全線等車時間">' +
     badgeHtml(r, leg.boardStop, leg.alightStop) + ' <b>往 ' + esc(routeDest(r)) +
-    specialServiceSuffix(r) + '</b> ' +
+    specialServiceSuffix(r) + pendingRouteSuffix(r) + '</b> ' +
     '<span class="rc-sub">' + MODE_NAMES[routeMode(r)] +
     gmbLiveBadgeHtml(r) +
     (routeExtra(r) ? ' · ' + esc(routeExtra(r)) : '') + '</span>' +
@@ -14953,7 +14994,7 @@ function routeBigRowHtml(r, extraSub, boardPos) {
     (boardPos != null ? ' data-board-pos="' + boardPos + '"' : '') + '>' +
     '<div class="rc-top">' + badgeHtml(r, boardPos != null ? routeStops(r)[boardPos] : undefined) +
     '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
-    specialServiceSuffix(r) + '</div></div>' +
+    specialServiceSuffix(r) + pendingRouteSuffix(r) + '</div></div>' +
     '<div class="route-big-sub">' + esc(routeOrig(r)) + ' → ' +
     esc(routeDest(r)) + ' · ' + MODE_NAMES[routeMode(r)] +
     gmbLiveBadgeHtml(r) +
@@ -15184,7 +15225,7 @@ function renderRouteNearby() {
           '" data-detail-source="routes">' +
           '<div class="rc-top">' + badgeHtml(r, item.stop) +
           '<div class="route-big-dest">往 ' + esc(routeDest(r)) +
-          specialServiceSuffix(r) + '</div></div>' +
+          specialServiceSuffix(r) + pendingRouteSuffix(r) + '</div></div>' +
           '<div class="route-big-sub">' + esc(stopName(item.stop)) +
           '上車 · 步行約 ' + Math.round(item.dist) + ' 米' +
           gmbLiveBadgeHtml(r) + '</div>' +
@@ -15510,7 +15551,8 @@ function openDetail(routeIdx, opts) {
   if (bar) bar.style.borderBottom = routeMode(routeIdx) === 3
     ? '5px solid ' + mtrLineColour(routeCode(routeIdx)).bg : '';
   $('#detail-title').innerHTML = badgeHtml(routeIdx, primaryPos != null ? stops[primaryPos] : undefined) + ' ' +
-    esc(routeOrig(routeIdx)) + ' → ' + esc(routeDest(routeIdx));
+    esc(routeOrig(routeIdx)) + ' → ' + esc(routeDest(routeIdx)) +
+    specialServiceSuffix(routeIdx) + pendingRouteSuffix(routeIdx);
   let headNote = '';
   if (isJourney) {
     headNote = (boardPos != null
@@ -15553,7 +15595,9 @@ function openDetail(routeIdx, opts) {
   $('#detail-body').innerHTML =
     detailMapPanelHtml() +
     '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-    '<span class="rc-sub" style="margin:0">' + MODE_NAMES[routeMode(routeIdx)] +
+    '<span class="rc-sub" style="margin:0">' +
+    (pendingRouteNote(routeIdx) ? esc(pendingRouteNote(routeIdx)) + ' ' : '') +
+    MODE_NAMES[routeMode(routeIdx)] +
     (routeExtra(routeIdx) ? ' · ' + esc(routeExtra(routeIdx)) : '') +
     ' · 每個站下面係即時等候時間，30 秒自動更新' + headNote + '</span>' +
     (reverse >= 0 ? '<button class="btn small" id="btn-reverse">⇅ 回程</button>' : '') +
@@ -16322,7 +16366,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.35-web.1' +
+    foot.textContent = '米等車網站版 v3.36-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16870,7 +16914,7 @@ async function openCountdown(routeIdx, stopIdx, pos) {
       '✕ ' + T('close') + '</button>' +
       '<div class="countdown-route">' + badgeHtml(routeIdx, stopIdx) +
       ' 往 ' + esc(routeDest(routeIdx)) +
-      specialServiceSuffix(routeIdx) + '</div>' +
+      specialServiceSuffix(routeIdx) + pendingRouteSuffix(routeIdx) + '</div>' +
       '<div class="countdown-stop">' + esc(stopName(stopIdx)) + '上車</div>' +
       '<div class="countdown-label">' + T('nextBus') + '</div>' +
       '<div class="countdown-big">' + esc(c.big) +
@@ -18176,7 +18220,7 @@ function openStation(stopIdx) {
         '" data-board-pos="' + item.pos + '" data-detail-source="station">' +
         '<div class="rc-top">' + badgeHtml(r, item.stop) +
         '<div class="rc-dest">往 ' + esc(routeDest(r)) +
-        specialServiceSuffix(r) + '</div>' +
+        specialServiceSuffix(r) + pendingRouteSuffix(r) + '</div>' +
         starHtml(r, item.stop) + '</div>' +
         '<div class="rc-sub">' + MODE_NAMES[routeMode(r)] +
         gmbLiveBadgeHtml(r) +
@@ -19438,7 +19482,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.35-web.1';
+    supportVer.textContent = '米等車網站版 v3.36-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
