@@ -4,10 +4,10 @@
 'use strict';
 /* 米等車 Android — UI + logic. Pure logic is exported for node tests. */
 try { console.log('%c© 2026 米等車（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
-const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr', 'nlb'];
-const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴'];
-const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵', '嶼巴'];
-const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1', '#e67e22'];
+const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr', 'nlb', 'lrt', 'mtrbus'];
+const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴', '輕鐵', '港鐵巴士'];
+const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵', '嶼巴', '輕鐵', '港鐵巴士'];
+const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1', '#e67e22', '#a67c2e', '#5b7a99'];
 /* MTR line colours as shown on the MTR system map (Wikipedia line
    infoboxes "Color on map", cross-checked 2026-12-21; 屯馬綫 brown
    inherited from 馬鞍山綫 #923011). Text colour chosen per line for
@@ -34,9 +34,9 @@ function badgeStyleFor(mode, code) {
   const c = mtrLineColour(code);
   return ' style="background:' + c.bg + ';color:' + c.fg + '"';
 }
-const WAIT_EST = [5, 6, 7, 3, 6];        // default wait minutes per mode
-const SPEED_KMH = [21, 21, 24, 38, 21];   // in-vehicle speed estimate
-const DWELL_MIN = [0.35, 0.35, 0.3, 0.5, 0.35];
+const WAIT_EST = [5, 6, 7, 3, 6, 6, 7];        // default wait minutes per mode
+const SPEED_KMH = [21, 21, 24, 38, 21, 24, 21];   // in-vehicle speed estimate
+const DWELL_MIN = [0.35, 0.35, 0.3, 0.5, 0.35, 0.35, 0.35];
 
 const PLACES = [
   ['中環',22.2819,114.1582],['金鐘',22.2799,114.1648],['灣仔',22.2770,114.1736],
@@ -286,14 +286,31 @@ function initData(data, nowMs) {
     });
   });
   const mtrNames = new Set(mtrEntries.map(e => e.name));
+  const lrLines = new Map();
+  DATA.routes.forEach(route => {
+    if (route[0] !== 5) return;
+    for (const stopIdx of route[4]) {
+      const nm = DATA.stops[stopIdx][2];
+      if (!lrLines.has(nm)) lrLines.set(nm, []);
+      if (!lrLines.get(nm).includes(route[1])) lrLines.get(nm).push(route[1]);
+    }
+  });
+  const lrEntries = [], lrSeen = new Set();
+  DATA.stops.forEach((s) => {
+    if (s[0] !== 5 || s[3] == null || lrSeen.has(s[2])) return;
+    lrSeen.add(s[2]);
+    const lines = lrLines.get(s[2]) || [];
+    lrEntries.push({ name: s[2], lat: s[3], lng: s[4], kind: '輕鐵站',
+      lrt: true, lines, sub: '輕鐵' + lines.join('／') });
+  });
   const byName = new Map();
   DATA.stops.forEach((s) => {
-    if (s[3] == null || mtrNames.has(s[2])) return;
+    if (s[3] == null || mtrNames.has(s[2]) || lrSeen.has(s[2])) return;
     const e = byName.get(s[2]);
     if (e) { e.lat += s[3]; e.lng += s[4]; e.n++; }
     else byName.set(s[2], { name: s[2], lat: s[3], lng: s[4], n: 1, kind: '車站' });
   });
-  nameIndex = PLACES.concat(mtrEntries, [...byName.values()].map(e =>
+  nameIndex = PLACES.concat(mtrEntries, lrEntries, [...byName.values()].map(e =>
     ({ name: e.name, lat: e.lat / e.n, lng: e.lng / e.n, kind: e.kind })));
 }
 
@@ -466,15 +483,18 @@ function searchRoutes(query, modes, limit) {
    rank above ALS building junk （黃大仙上邨垃圾站…). */
 function normalizePlaceQuery(query) {
   let q = String(query || '').trim().replace(/\s+/g, '');
-  let stationIntent = false;
-  const suffix = /(地鐵站|港鐵站|地鐵|港鐵|mtr站|mtr|station)$/i;
-  const prefix = /^(地鐵站|港鐵站|地鐵|港鐵|mtr)/i;
+  let stationIntent = false, stationMode = null;
+  const suffix = /(輕鐵站|地鐵站|港鐵站|輕鐵|地鐵|港鐵|lightrail|lrt|mtr站|mtr|station)$/i;
+  const prefix = /^(輕鐵站|地鐵站|港鐵站|輕鐵|地鐵|港鐵|lightrail|lrt|mtr)/i;
+  const modeOf = word => /輕鐵|lightrail|lrt/i.test(word) ? 5 : 3;
   while (suffix.test(q) && q.replace(suffix, '').length >= 2) {
     stationIntent = true;
+    stationMode = modeOf(q.match(suffix)[0]);
     q = q.replace(suffix, '');
   }
   if (prefix.test(q) && q.replace(prefix, '').length >= 2) {
     stationIntent = true;
+    stationMode = modeOf(q.match(prefix)[0]);
     q = q.replace(prefix, '');
   }
   // Trailing 站： 黃大仙站 -> 黃大仙 (station intent), but keep a
@@ -483,7 +503,7 @@ function normalizePlaceQuery(query) {
     stationIntent = true;
     q = q.slice(0, -1);
   }
-  return { core: q, stationIntent };
+  return { core: q, stationIntent, stationMode };
 }
 /* v2.54: keyword landmark matching with spelling tolerance.
    "causeway bay donki" = district + chain alias; "causway" is one
@@ -572,10 +592,38 @@ function landmarkHits(query) {
     a.name.length - b.name.length);
   return out;
 }
+/* v3.38 item 7: search tolerance. One-character typos and
+   easily-confused names （太平邨 vs 天平邨） must not return empty:
+   suggest near names instead. Pure helpers, exported for tests. */
+const CONFUSABLE_PAIRS = [
+  ['太平邨', '天平邨'], ['天平邨', '太平邨'],
+  ['青衣', '青山'], ['沙田', '沙頭角'],
+];
+function confusableHint(query) {
+  const q = String(query || '').trim();
+  const hit = CONFUSABLE_PAIRS.find(p => q.includes(p[0]));
+  return hit ? '係咪想搵「' + hit[1] + '」？' + hit[0] + '同' +
+    hit[1] + '係兩個唔同地方，一字之差，睇清楚先揀。' : '';
+}
+function fuzzyNameSuggestions(query, limit) {
+  const q = String(query || '').trim();
+  if (q.length < 2) return [];
+  const out = [], seen = new Set();
+  for (const e of nameIndex) {
+    const n = e.name.replace(/站$/, '');
+    if (seen.has(e.name)) continue;
+    if (editDistAtMost1(q, n) ||
+        (q.length >= 3 && editDistAtMost1(q, n.slice(0, q.length)))) {
+      seen.add(e.name); out.push(e);
+      if (out.length >= (limit || 6)) break;
+    }
+  }
+  return out;
+}
 function suggestPlaces(query, limit) {
   const q = (query || '').trim();
   if (!q) return [];
-  const { core, stationIntent } = normalizePlaceQuery(q);
+  const { core, stationIntent, stationMode } = normalizePlaceQuery(q);
   const qu = q.toUpperCase(), cu = core.toUpperCase();
   const hits = [];
   for (const e of nameIndex) {
@@ -592,10 +640,12 @@ function suggestPlaces(query, limit) {
     if (score < 0) continue;
     // Exact station-name matches first; with station intent MTR
     // stations outrank everything else at the same match level.
-    const stationExact = e.mtr && core && bare === core ? 0 : 1;
+    const wanted = stationMode === 5 ? e.lrt : e.mtr;
+    const stationExact = (e.mtr || e.lrt) && core && bare === core &&
+      (!stationIntent || wanted) ? 0 : 1;
     const kindRank = stationIntent
-      ? (e.mtr ? 0 : e.kind === '車站' ? 1 : 2)
-      : (e.mtr && score === 0 ? 0 : 1);
+      ? (wanted ? 0 : (e.mtr || e.lrt) ? 1 : e.kind === '車站' ? 2 : 3)
+      : ((e.mtr || e.lrt) && score === 0 ? 0 : 1);
     hits.push({ e, score, stationExact, kindRank });
   }
   hits.sort((a, b) => a.stationExact - b.stationExact ||
@@ -609,8 +659,9 @@ function suggestPlaces(query, limit) {
     ? PLACES.find(p => p.name === DISTRICT_EN[q.toLowerCase()]) : null;
   const seen = new Set(), out = [];
   const push = e => {
-    if (!e || seen.has(e.name)) return;
-    seen.add(e.name); out.push(e);
+    const key = e && e.name + '|' + (e.mtr ? 'mtr' : e.lrt ? 'lrt' : e.kind || '');
+    if (!e || seen.has(key)) return;
+    seen.add(key); out.push(e);
   };
   for (const h of hits) if (h.stationExact === 0) push(h.e);
   for (const e of lm) if (e.lmScore === 0) push(e);
@@ -618,6 +669,8 @@ function suggestPlaces(query, limit) {
   for (const e of lm) if (e.lmScore === 1) push(e);
   for (const h of hits) push(h.e);
   for (const e of lm) push(e);
+  if (out.length < 3)
+    for (const e of fuzzyNameSuggestions(q, 6)) push(e);
   return out.slice(0, limit || 8);
 }
 
@@ -1031,7 +1084,7 @@ function windowApplies(w, serviceDate) {
 }
 /* Fallback for route-directions with no frequency data (mostly special
    event routes): conservative generic hours, clearly labelled in UI. */
-const FALLBACK_HEADWAY = [12, 12, 15, 6, 12];
+const FALLBACK_HEADWAY = [12, 12, 15, 6, 12, 12, 15];
 function freqWindows(routeIdx) {
   const wins = FREQ && FREQ.routes && FREQ.routes[routeIdx];
   if (wins && wins.length) return { wins, fallback: false };
@@ -1078,6 +1131,51 @@ const NYE_HEADWAYS = {
   TML: [[1410, 1590, 30, 60], [1590, 1650, 100, 100], [1650, 1770, 200, 200]]
 };
 const NYE_NOTE = '🎆 除夕通宵班次（按港鐵12月19日公布逐綫班次估算）';
+/* v3.38 item 3: New Year's Eve 2026-12-31 bus extensions, verified
+   2026-12-27 against KMB passenger notices (LCK2612-059/094/110/
+   111/112/127, STD2612-040/046). Only officially confirmed routes
+   are listed; Citybus/NLB/GMB NYE lists were not yet published on
+   27 Dec (TD/Citybus usually publish 30 Dec) — daily check rechecks
+   29-30 Dec, nothing is guessed here. Times are the extended
+   departure window on 2027-01-01 early morning unless stated.
+   Auto-expires after 2027-01-01 03:00. */
+const NYE_BUS_EXTENSIONS = [
+  { mode: 0, code: 'HK1', note: '除夕延長服務至午夜（尖沙咀碼頭開出至00:00，九巴公布）' },
+  { mode: 0, code: '6', note: '除夕延長尾班：尖沙咀碼頭往荔枝角00:35–01:30（九巴公布）' },
+  { mode: 0, code: '31', note: '除夕延長尾班：荃灣西站開出00:15–01:00（九巴公布）' },
+  { mode: 0, code: '43', note: '除夕延長尾班：荃灣西站開出00:15–00:30（九巴公布）' },
+  { mode: 0, code: '234B', note: '除夕延長尾班：荃灣西站開出23:00–01:15（九巴公布）' },
+  { mode: 0, code: '31M', note: '除夕延長尾班：葵芳站開出00:40–01:15（九巴公布）' },
+  { mode: 0, code: '36M', note: '除夕延長尾班：葵芳站開出00:30–01:15（九巴公布）' },
+  { mode: 0, code: '235M', note: '除夕延長尾班：葵芳站開出00:40–01:15（九巴公布）' },
+  { mode: 0, code: '34', note: '除夕延長尾班：灣景花園開出00:20–00:45（九巴公布）' },
+  { mode: 0, code: '37M', note: '除夕延長尾班：葵興站開出00:20–01:20（九巴公布）' },
+  { mode: 0, code: '243M', note: '除夕延長尾班：荃灣（愉景新城）開出00:05–00:30（九巴公布）' },
+  { mode: 0, code: '81K', note: '除夕延長尾班至01:00（新田圍／穗禾苑，九巴公布）' },
+  { mode: 0, code: '83K', note: '除夕延長尾班至01:00（黃泥頭開出，九巴公布）' },
+  { mode: 0, code: '281A', note: '除夕延長尾班至01:00（九龍站開出，九巴公布）' },
+  { mode: 0, code: '283', note: '除夕延長尾班至01:00（沙田市中心開出，九巴公布）' },
+  { mode: 0, code: '288', note: '除夕延長尾班至01:00（水泉澳開出，九巴公布）' },
+  { mode: 0, code: 'N43', note: '元旦凌晨特別通宵班次：荃灣站往長宏00:55、01:20，$12.5（九巴公布）' },
+  { mode: 0, code: 'N243', note: '元旦凌晨特別通宵班次：青衣站往長青（循環）01:30、01:50、02:10，$8.1（九巴公布）' },
+  { mode: 0, code: 'N272', note: '元旦凌晨特別通宵班次：大學站往白石角01:30、02:00、02:30，$8.1（九巴公布）' },
+  { mode: 0, code: 'N241', note: '元旦凌晨往青衣班次增停尖沙咀碼頭總站（九巴公布）' },
+];
+/* Light Rail overnight on Christmas Eve + NYE (MTR PR-26-086):
+   505/507/610/614P/615P/751 about every 20 min, 706 every 15 min,
+   01:00-05:30. */
+const FEST_LR_OVERNIGHT = { '505': 20, '507': 20, '610': 20,
+  '614P': 20, '615P': 20, '751': 20, '706': 15 };
+function nyeBusNote(routeIdx, nowMs) {
+  const d = new Date(nowMs == null ? Date.now() : nowMs);
+  const key = dateKey(d);
+  const mins = d.getHours() * 60 + d.getMinutes();
+  const active = key === '20261231' || (key === '20270101' && mins < 180);
+  if (!active) return '';
+  const hit = NYE_BUS_EXTENSIONS.find(e =>
+    e.mode === routeMode(routeIdx) && e.code === routeCode(routeIdx));
+  return hit ? '🎆 ' + hit.note : '';
+}
 function mtrLineCode(routeIdx) {
   return routeMode(routeIdx) === 3
     ? String(routeEtaParam(routeIdx)).split('/')[0] : null;
@@ -1088,6 +1186,13 @@ function mtrLineCode(routeIdx) {
    assumed; the journey planner always passes the real alighting
    station, so border legs are excluded there. */
 function festivalWindows(routeIdx, boardPos, alightPos, serviceDate) {
+  if (routeMode(routeIdx) === 5) {
+    const head = FEST_LR_OVERNIGHT[routeCode(routeIdx)];
+    if (head && FEST_OVERNIGHT_DAYS.includes(dateKey(serviceDate)))
+      return [[127, 1500, 1770, head * 10, head * 10, 0,
+        '🎆 輕鐵通宵班次，約每' + head + '分鐘一班（港鐵公布）']];
+    return [];
+  }
   const line = mtrLineCode(routeIdx);
   if (!line) return [];
   const key = dateKey(serviceDate);
@@ -1142,7 +1247,7 @@ function festivalBanner(ms) {
   if (key === '20261225' && mins < 360)
     return '🎄 平安夜通宵港鐵行駛中：本地綫通宵（機場快綫、迪士尼綫及東鐵往羅湖／落馬洲除外）。' + src;
   if (key === '20261231')
-    return '🎆 除夕：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫及東鐵往落馬洲除外），迪士尼綫延長至凌晨2時，東鐵往羅湖尾班車金鐘凌晨1:56開出。' + src;
+    return '🎆 除夕：下午3時起8條本地綫加密；今晚港鐵本地綫通宵行駛（機場快綫及東鐵往落馬洲除外），迪士尼綫延長至凌晨2時，東鐵往羅湖尾班車金鐘凌晨1:56開出。九巴多條路線延長尾班至凌晨約1時（6、31、81K、83K等），HK1至午夜，另有N43／N243／N272特別通宵班次，㩒入路線詳情睇逐線時間。' + src;
   if (key === '20270101' && mins < 360)
     return '🎆 除夕通宵港鐵行駛中：本地綫通宵，迪士尼綫至凌晨2時，東鐵往羅湖尾班車金鐘01:56開出（落馬洲不延長）。' + src;
   if (key === '20261227' || key === '20270103')
@@ -1995,6 +2100,13 @@ function etaUrl(routeIdx, stopIdx, pos) {
       'action=estimatedArrivals&routeId=' + encodeURIComponent(param) +
       '&stopId=' + encodeURIComponent(sid) + '&language=zh';
   }
+  if (mode === 5) { // Light Rail: official next-train per stop
+    return 'https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=' +
+      encodeURIComponent(sid);
+  }
+  if (mode === 6) { // MTR Bus: POST endpoint, handled in fetchEta
+    return 'https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule';
+  }
   if (mode === 2) { // gmb param = routeId/routeSeq ; stop_seq = pos+1
     const [rid, rseq] = param.split('/');
     return 'https://data.etagmb.gov.hk/eta/route-stop/' + rid + '/' + rseq + '/' + (pos + 1);
@@ -2031,7 +2143,7 @@ function etaCountdownText(atMs, nowMs) {
 }
 
 /* Normalise an ETA response to [{mins, rmk, dest}] for one route-direction stop. */
-function parseEta(routeIdx, json, nowMs) {
+function parseEta(routeIdx, json, nowMs, stopIdx) {
   const mode = routeMode(routeIdx), param = routeEtaParam(routeIdx);
   const out = [];
   try {
@@ -2052,6 +2164,39 @@ function parseEta(routeIdx, json, nowMs) {
           mins: gmins, at: etaTargetMs(e.timestamp, gmins, nowMs),
           rmk: (e.remarks_tc || '').trim(), dest: routeDest(routeIdx)
         });
+      }
+    } else if (mode === 5) {
+      // Light Rail platform_list/route_list; keep this route only.
+      // time_ch: '3 分鐘' / '即將到達' / '-'; dest_ch terminus.
+      const code = routeCode(routeIdx);
+      for (const plat of (json && json.platform_list) || []) {
+        for (const e of plat.route_list || []) {
+          if (String(e.route_no) !== String(code)) continue;
+          const m = /([0-9]+)/.exec(e.time_en || e.time_ch || '');
+          const mins = m ? parseInt(m[1], 10)
+            : (/即將|Arriving|Departing/.test((e.time_ch || '') + (e.time_en || '')) ? 0 : null);
+          if (mins == null) continue;
+          out.push({ mins, at: etaTargetMs(null, mins, nowMs),
+            rmk: plat.platform_id ? plat.platform_id + '號月台' : '',
+            dest: e.dest_ch || routeDest(routeIdx) });
+        }
+      }
+    } else if (mode === 6) {
+      // MTR Bus: busStop[] matched by busStopId; seconds fields,
+      // 108000 = no service sentinel; isScheduled=1 timetable-based.
+      const sid = stopIdx != null ? stopId(stopIdx) : null;
+      for (const st of (json && json.busStop) || []) {
+        if (sid && st.busStopId !== sid) continue;
+        for (const b of st.bus || []) {
+          const sec = parseInt(
+            (b.arrivalTimeText ? b.arrivalTimeInSecond
+                               : b.departureTimeInSecond), 10);
+          if (!isFinite(sec) || sec >= 108000) continue;
+          const mins = Math.round(sec / 60);
+          out.push({ mins, at: etaTargetMs(null, mins, nowMs),
+            rmk: String(b.isScheduled) === '1' ? '按班次表' : '',
+            dest: routeDest(routeIdx) });
+        }
       }
     } else if (mode === 4) {
       // NLB estimatedArrivals: estimatedArrivalTime 'YYYY-MM-DD HH:MM:SS'
@@ -2630,7 +2775,7 @@ function legFare(leg, fareType) {
         child = seg ? seg[1] : null;
       }
     }
-    source = ['九巴／龍運車費表', '城巴車費表', '綠色小巴車費表', '', '嶼巴車費表'][mode];
+    source = ['九巴／龍運車費表', '城巴車費表', '綠色小巴車費表', '', '嶼巴車費表', '輕鐵車費表', '港鐵巴士車費表'][mode];
   }
   if (adult == null || !(adult > 0)) return null;
   let fare, estimated = false;
@@ -2824,7 +2969,7 @@ function wheelchairInfo(routeIdx, boardStop, alightStop) {
   }
   return { badge: false, kind: null };
 }
-const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴同嶼巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
+const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴、嶼巴、輕鐵同港鐵巴士冇可靠無障礙資料入檔，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
 
 /* v3.17 無障礙模式 (item 10): per-option accessibility score for
    the opt-in mode. Evidence only, same honesty rules as the ♿
@@ -2845,7 +2990,7 @@ function optionAccessInfo(option) {
     const mode = routeMode(leg.route);
     if (mode === 0 || mode === 1) { score += 2; knownGood++; continue; }
     if (mode === 2) { score -= 3; hasGmb = true; unknownLegs++; continue; }
-    if (mode === 4) { unknownLegs++; continue; } // NLB: no fleet data bundled
+    if (mode === 4 || mode === 5 || mode === 6) { unknownLegs++; continue; } // NLB/LR/MTR Bus: no bundled fleet evidence
     const a = ACCESS_DATA && ACCESS_DATA.stations
       ? ACCESS_DATA.stations[stopId(leg.boardStop)] : null;
     const b = ACCESS_DATA && ACCESS_DATA.stations
@@ -3736,7 +3881,7 @@ function destEtaEstimate(origin, place) {
     const opts = planJourneyDiverse(
       { name: origin.name || '', lat: origin.lat, lng: origin.lng },
       { name: place.name || '', lat: place.lat, lng: place.lng },
-      new Set([0, 1, 2, 3, 4]), { maxResults: 12 })
+      new Set([0, 1, 2, 3, 4, 5, 6]), { maxResults: 12 })
       .filter(o => !o._absurdWalk && isFinite(o.total));
     if (!opts.length) return null;
     const best = opts.reduce((a, b) => (b.total < a.total ? b : a));
@@ -3768,7 +3913,7 @@ function destFastestSummary(origin, place, nowMs) {
     const opts = planJourneyDiverse(
       { name: origin.name || '', lat: origin.lat, lng: origin.lng },
       { name: place.name || '', lat: place.lat, lng: place.lng },
-      new Set([0, 1, 2, 3, 4]),
+      new Set([0, 1, 2, 3, 4, 5, 6]),
       { maxResults: 12, nowMs: nowMs == null ? Date.now() : nowMs })
       .filter(o => !o._absurdWalk && isFinite(o.total));
     if (!opts.length) return null;
@@ -6065,7 +6210,7 @@ function searchRouteCodes(prefix, modes, limit) {
    section: KMB/LWB, Citybus, green minibus, MTR order, each
    group nearest-first, capped per group unless expanded. */
 function groupNearbyByMode(list, perMode) {
-  const groups = [[], [], [], [], []];
+  const groups = [[], [], [], [], [], [], []];
   (list || []).forEach(item => {
     const m = routeMode(item.route);
     if (groups[m]) groups[m].push(item);
@@ -7054,9 +7199,9 @@ function locationShareText(opts) {
    on Android); nothing is uploaded. */
 const TRIP_LOG_KEY = 'tripLogV1';
 const TRIP_MODE_NAMES = {
-  tc: ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴'],
-  sc: ['九巴／龙运', '城巴', '绿色小巴', '港铁', '屿巴'],
-  en: ['KMB/LWB', 'Citybus', 'Green minibus', 'MTR', 'NLB']
+  tc: ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴', '輕鐵', '港鐵巴士'],
+  sc: ['九巴／龙运', '城巴', '绿色小巴', '港铁', '屿巴', '轻铁', '港铁巴士'],
+  en: ['KMB/LWB', 'Citybus', 'Green minibus', 'MTR', 'NLB', 'Light Rail', 'MTR Bus']
 };
 function monthKeyOf(atMs) {
   const d = new Date(atMs);
@@ -7073,7 +7218,7 @@ function sanitizeTripEntry(e) {
   const at = Number(e.at);
   if (!isFinite(at) || at <= 0) return null;
   const legs = (Array.isArray(e.legs) ? e.legs : [])
-    .filter(l => l && [0, 1, 2, 3, 4].includes(Number(l.mode)))
+    .filter(l => l && [0, 1, 2, 3, 4, 5, 6].includes(Number(l.mode)))
     .map(l => ({ mode: Number(l.mode),
       code: String(l.code || '').slice(0, 24),
       fare: l.fare == null || !isFinite(Number(l.fare))
@@ -7116,7 +7261,7 @@ function tripEntryFromOption(from, to, option, fare, atMs) {
 function manualTripEntry(input) {
   const o = input || {};
   const mode = Number(o.mode);
-  if (![0, 1, 2, 3, 4].includes(mode)) return { error: 'mode' };
+  if (![0, 1, 2, 3, 4, 5, 6].includes(mode)) return { error: 'mode' };
   const fare = Number(o.fare);
   if (o.fare === '' || o.fare == null || !isFinite(fare) || fare < 0 ||
       fare > 1000) return { error: 'fare' };
@@ -7397,7 +7542,7 @@ function t(key, lang) {
    proper names are not in this table and stay original. */
 const I18N_PHRASES = [
 ['米等車','米等车','Mai Dang Che'],
-['九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴','九巴 · 城巴 · 港铁 · 绿色小巴 · 屿巴','KMB · Citybus · MTR · Green minibuses · NLB'],
+['九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士','九巴 · 城巴 · 港铁 · 小巴 · 屿巴 · 轻铁 · 港铁巴士','KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus'],
 ['九巴／龍運','九巴／龙运','KMB/LWB'],
 ['綠色小巴','绿色小巴','Green minibus'],
 ['九巴','九巴','KMB'],['城巴','城巴','Citybus'],['港鐵','港铁','MTR'],
@@ -7477,7 +7622,7 @@ const I18N_PHRASES = [
 ['© 2026 米等車（RICE LEE）版權所有','© 2026 米等车（RICE LEE）版权所有','© 2026 Mai Dang Che (RICE LEE). All rights reserved'],
 ['官方網站：','官方网站：','Official website: '],
 ['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','No unauthorised copying, adaptation, impersonation, commercial use or paid resale.'],
-['即時班次：九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、新大嶼山巴士（1973）有限公司（嶼巴）、香港鐵路有限公司（港鐵）同各綠色專線小巴營辦商公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、新大屿山巴士（1973）有限公司（屿巴）、香港铁路有限公司（港铁）和各绿色专线小巴营办商公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: open data from The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), MTR Corporation Limited (MTR) and green minibus operators; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
+['即時班次：九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、新大嶼山巴士（1973）有限公司（嶼巴）、香港鐵路有限公司（港鐵，包括輕鐵及港鐵巴士）同各綠色專線小巴營辦商公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、新大屿山巴士（1973）有限公司（屿巴）、香港铁路有限公司（港铁，包括轻铁及港铁巴士）和各绿色专线小巴营办商公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: open data from The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), MTR Corporation Limited (MTR, including Light Rail and MTR Bus) and green minibus operators; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
 ['← 返回','← 返回','← Back'],['地圖','地图','Map'],
 ['如果大家覺得個 App 好用，歡迎隨心支持小弟繼續研發更多方便香港人嘅 App，請我飲杯茶、食個包 ☕','如果大家觉得这个 App 好用，欢迎随心支持开发者继续研发更多方便香港人的 App，请我喝杯茶、吃个包 ☕','If this app helps you, voluntary support to keep building useful apps for Hong Kong people is welcome — treat me to tea and a bun ☕'],
 ['唔支持都完全冇問題，個 App 照樣免費任用！','不支持也完全没问题，这个 App 照样免费任用！','No support is completely fine — the app stays free to use!'],
@@ -7492,7 +7637,7 @@ const I18N_PHRASES = [
 ['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
 ['本 App／網站供個人、非商業用途免費使用。你唔可以將本 App／網站或者入面嘅資料用作收費服務、轉售，或者冒充官方渠道向其他人收費。','本 App／网站供个人、非商业用途免费使用。你不可以将本 App／网站或里面的资料用作收费服务、转售，或冒充官方渠道向其他人收费。','For personal, non-commercial use only. You must not use the App/Website or its data for paid services, resale, or impersonating official channels to charge others.'],
 ['2. 資料來源','2. 资料来源','2. Data sources'],
-['路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、香港鐵路有限公司（下稱「港鐵」）、九龍巴士（一九三三）有限公司（下稱「九巴」）、龍運巴士有限公司（下稱「龍運」）、城巴有限公司（下稱「城巴」）、新大嶼山巴士（1973）有限公司（下稱「嶼巴」）、各綠色專線小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。介面入面用簡稱（例如九巴、港鐵）只係方便閱讀，正式名稱以本段為準。','路线、车站、实时等候时间、车费、路面交通、天气、地图和地址等资料，来自官方公开数据，包括运输署、香港铁路有限公司（下称「港铁」）、九龙巴士（一九三三）有限公司（下称「九巴」）、龙运巴士有限公司（下称「龙运」）、城巴有限公司（下称「城巴」）、新大屿山巴士（1973）有限公司（下称「屿巴」）、各绿色专线小巴营办商、香港天文台、地政总署（地图）和政府地址搜索服务等，版权属各资料提供者所有。本 App／网站只是将公开资料整理显示，方便大家查阅。界面里面用简称（例如九巴、港铁）只是方便阅读，正式名称以本段为准。','Routes, stops, live waiting times, fares, traffic, weather, maps and addresses come from official open data, including the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators, the Hong Kong Observatory, Lands Department maps and the Address Lookup Service. Copyright belongs to the providers; this app only organises public data for easy checking. Short names in the interface (e.g. KMB, MTR) are for readability; the full names in this section prevail.'],
+['路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、香港鐵路有限公司（下稱「港鐵」，包括輕鐵及港鐵巴士）、九龍巴士（一九三三）有限公司（下稱「九巴」）、龍運巴士有限公司（下稱「龍運」）、城巴有限公司（下稱「城巴」）、新大嶼山巴士（1973）有限公司（下稱「嶼巴」）、各綠色專線小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。介面入面用簡稱（例如九巴、港鐵）只係方便閱讀，正式名稱以本段為準。','路线、车站、实时等候时间、车费、路面交通、天气、地图和地址等资料，来自官方公开数据，包括运输署、香港铁路有限公司（下称「港铁」，包括轻铁及港铁巴士）、九龙巴士（一九三三）有限公司（下称「九巴」）、龙运巴士有限公司（下称「龙运」）、城巴有限公司（下称「城巴」）、新大屿山巴士（1973）有限公司（下称「屿巴」）、各绿色专线小巴营办商、香港天文台、地政总署（地图）和政府地址搜索服务等，版权属各资料提供者所有。本 App／网站只是将公开资料整理显示，方便大家查阅。界面里面用简称（例如九巴、港铁）只是方便阅读，正式名称以本段为准。','Routes, stops, live waiting times, fares, traffic, weather, maps and addresses come from official open data, including the Transport Department, MTR Corporation Limited (MTR, including Light Rail and MTR Bus), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators, the Hong Kong Observatory, Lands Department maps and the Address Lookup Service. Copyright belongs to the providers; this app only organises public data for easy checking. Short names in the interface (e.g. KMB, MTR) are for readability; the full names in this section prevail.'],
 ['3. 資料只供參考，唔保證準確','3. 资料只供参考，不保证准确','3. Reference only, no accuracy guarantee'],
 ['公開數據可能有延誤、遺漏或者錯誤；顯示嘅等候時間、行程時間、車費、塞車情況、節日加密／通宵班次頻率等，有部分係按班次頻率同一般情況作出嘅估計，唔係營辦商嘅正式承諾。實際班次、收費同服務安排，一律以營辦商同官方最新公布為準。出門搭車前，特別係趕時間、尾班車或者節日特別安排，請再核對官方消息。','公开数据可能有延误、遗漏或错误；显示的等候时间、行程时间、车费、塞车情况、节日加密／通宵班次频率等，有部分是按班次频率和一般情况作出的估计，不是营办商的正式承诺。实际班次、收费和服务安排，一律以营办商和官方最新公布为准。出门乘车前，特别是赶时间、末班车或节日特别安排，请再核对官方消息。','Open data may be delayed, incomplete or wrong. Waiting/journey times, fares, congestion and festival/overnight frequencies are partly estimates, not operator commitments. Actual services and fares follow operators’ latest announcements — check official sources for tight connections, last services and festival arrangements.'],
 ['4. 同營辦商／政府冇關','4. 与营办商／政府无关','4. No affiliation'],
@@ -7584,7 +7729,7 @@ const I18N_PHRASES = [
 ['♿ 巴士低地台可供輪椅上落；車站路面無障礙資料不詳','♿ 巴士低地台可供轮椅上落；车站路面无障碍资料不详','♿ Low-floor bus, wheelchair boarding; stop surface access unknown'],
 ['低地台巴士，可供輪椅上落','低地台巴士，可供轮椅上落','Low-floor bus, wheelchair boarding'],
 ['無障礙出入口','无障碍出入口','Step-free entrance'],
-['♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴同嶼巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。','♿ 轮椅标志：九巴／龙运、城巴路线牌旁有 ♿，代表营办商车队属低地台巴士，可供轮椅上落（实际车辆和轮椅位以到站车辆为准）；港铁有 ♿ 代表上落车站按港铁设施资料有无障碍出入口（不是升降机实时状态）。绿色小巴和屿巴没有可靠无障碍资料，所以不标；没有标不等于一定上不到，路面和车站环境请以现场为准。','♿ Wheelchair badge: ♿ beside a KMB/LWB or Citybus route means the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). ♿ on MTR means boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). Green minibuses and NLB have no reliable accessibility data bundled, so they are not badged; no badge does not always mean boarding is impossible — check conditions on site.'],
+['♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴、嶼巴、輕鐵同港鐵巴士冇可靠無障礙資料入檔，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。','♿ 轮椅标志：九巴／龙运、城巴路线牌旁有 ♿，代表营办商车队属低地台巴士，可供轮椅上落（实际车辆和轮椅位以到站车辆为准）；港铁有 ♿ 代表上落车站按港铁设施资料有无障碍出入口（不是升降机实时状态）。绿色小巴和屿巴没有可靠无障碍资料，所以不标；没有标不等于一定上不到，路面和车站环境请以现场为准。','♿ Wheelchair badge: ♿ beside a KMB/LWB or Citybus route means the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). ♿ on MTR means boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). Green minibuses and NLB have no reliable accessibility data bundled, so they are not badged; no badge does not always mean boarding is impossible — check conditions on site.'],
 ['♿ 港鐵站有無障礙出入口','♿ 港铁站有无障碍出入口','♿ MTR stations have step-free entrances'],
 ['♿ 無障礙資料不詳','♿ 无障碍资料不详','♿ Step-free data unknown'],
 ['⚠️ 服務提示','⚠️ 服务提示','⚠️ Service alerts'],
@@ -8249,7 +8394,7 @@ const I18N_PHRASES_V244 = [
 ['未有收藏路線：去「附近」或者「查路線」㩒 ☆ 收藏常用車，之後一開網站就喺度睇到下一班。','未有收藏路线：去「附近」或者「查路线」点击 ☆ 收藏常用车，之后一开网站就在这里看到下一班。','No favourite routes yet: tap ☆ in Nearby or Routes to save your usual buses, then see their next departures here as soon as you open the site.'],
 ['去收藏常用車','去收藏常用车','Add favourite routes'],
 ['📣 分享俾朋友','📣 分享给朋友','📣 Share with friends'],
-['覺得好用，分享俾朋友一齊查車：一個網站查齊九巴、城巴、港鐵同綠色小巴，免費、唔使登入、冇廣告。','觉得好用，分享给朋友一起查车：一个网站查齐九巴、城巴、港铁和绿色小巴，免费、不用登录、没有广告。','If this helps, share it with friends: one site for KMB, Citybus, MTR and green minibuses — free, no login, no ads.'],
+['覺得好用，分享俾朋友一齊查車：一個網站查齊九巴、城巴、港鐵、綠色小巴、嶼巴、輕鐵同港鐵巴士，免費、唔使登入、冇廣告。','觉得好用，分享给朋友一起查车：一个网站查齐九巴、城巴、港铁、绿色小巴、屿巴、轻铁和港铁巴士，免费、不用登录、没有广告。','If this helps, share it with friends: one site for KMB, Citybus, MTR, green minibuses, NLB, Light Rail and MTR Bus — free, no login, no ads.'],
 ['已複製分享文字，可以貼去 WhatsApp 俾朋友。','已复制分享文字，可以粘贴到 WhatsApp 给朋友。','Share text copied — paste it into WhatsApp for your friends.'],
 ['🆕 最近更新','🆕 最近更新','🆕 Recent updates'],
 ['🧭 搵替代搭法','🧭 找替代路线','🧭 Find an alternative journey'],
@@ -8274,8 +8419,8 @@ I18N_PHRASES.push(...I18N_PHRASES_V244);
 const I18N_PHRASES_V249 = [
 ['ℹ️ 關於米等車','ℹ️ 关于米等车','ℹ️ About Mai Dang Che'],
 ['🧢 米仔陪你等車，唔使俾廣告阻住。','🧢 米仔陪你等车，不用被广告挡住。','🧢 Mai Jai waits with you — no ads in the way.'],
-['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵同綠色小巴，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁和绿色小巴，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR and green minibuses, no switching between apps.'],
-['資料來源：運輸署、香港鐵路有限公司（港鐵）、九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、各綠色專線小巴營辦商同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、香港铁路有限公司（港铁）、九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、各绿色专线小巴营办商和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Sources: open data from the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators and the Hong Kong Observatory; Address Lookup Service for addresses. Waiting times are for reference; operators prevail.'],
+['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵、綠色小巴、嶼巴、輕鐵同港鐵巴士，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁、绿色小巴、屿巴、轻铁和港铁巴士，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR, green minibuses, NLB, Light Rail and MTR Bus, no switching between apps.'],
+['資料來源：運輸署、香港鐵路有限公司（港鐵）、九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、新大嶼山巴士（1973）有限公司（嶼巴）、各綠色專線小巴營辦商同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、香港铁路有限公司（港铁）、九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、新大屿山巴士（1973）有限公司（屿巴）、各绿色专线小巴营办商和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Sources: open data from the Transport Department, MTR Corporation Limited (MTR, including Light Rail and MTR Bus), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators and the Hong Kong Observatory; Address Lookup Service for addresses. Waiting times are for reference; operators prevail.'],
 ['完全免費、唔使登入、唔使俾密碼、冇廣告。定位只用嚟查附近路線，唔會儲存或者傳送。','完全免费、不用登录、不用给密码、没有广告。定位只用来查附近路线，不会储存或者传送。','Completely free, no login, no password, no ads. Location is only used to find nearby routes and is never stored or sent anywhere.'],
 ['想支持小弟，可以去下面獨立嘅「☕ 支持小弟（官方收款碼）」卡，嗰度有官方收款碼。','想支持开发者，可以去下面独立的「☕ 支持开发者（官方收款码）」卡，那里有官方收款码。','To support the developer, see the separate “☕ Support the developer (official codes)” card below for the official payment codes.'],
 ['💬 去意見收集箱','💬 去意见收集箱','💬 Go to the feedback box'],
@@ -8299,7 +8444,7 @@ const I18N_PHRASES_V250 = [
 ["我成日都要搭車：返工要搭，返屋企要搭，幫屋企人買嘢、接屋企人，都要搭。但每次趕時間嗰陣，都係最嬲嗰陣。","我经常要坐车：上班要坐，回家要坐，帮家人买东西、接家人，都要坐。但每次赶时间的时候，都是最生气的时候。","I'm always taking transport: to work, back home, shopping for my family, picking them up. But the times I'm in a rush are always the most frustrating."],
 ["打開九巴 App，架車仲未嚟，廣告就先彈出嚟。想轉去睇地鐵，又要開多個 App，又係廣告。想睇小巴、城巴，又要再開多幾個 App。","打开九巴 App，车还没来，广告就先弹出来。想转去看地铁，又要多开一个 App，又是广告。想看小巴、城巴，又要再多开几个 App。","Open the KMB app, and before the bus arrives, an ad pops up first. Switch to check the MTR, and that's another app — and more ads. Green minibuses, Citybus: yet more apps."],
 ["明明只係想知一樣嘢：架車仲有幾耐嚟？點解要等廣告播完，先俾我睇到？","明明只想知道一件事：车还有多久来？为什么要等广告播完，才让我看到？","I only want to know one thing: how long until my bus comes? Why do I have to sit through an ad before I can see it?"],
-["嗰下我諗，與其每次都嬲，不如自己整一個。唔使登入，唔使俾密碼，唔使等廣告。開嚟就查到，九巴、城巴、港鐵、綠色小巴，一次過睇晒。","那一刻我想，与其每次都生气，不如自己做一个。不用登录，不用给密码，不用等广告。打开就能查，九巴、城巴、港铁、绿色小巴，一次看齐。","That's when I thought: instead of getting annoyed every time, why not build my own? No login, no password, no waiting for ads. Open it and check — KMB, Citybus, MTR and green minibuses, all in one place."],
+["嗰下我諗，與其每次都嬲，不如自己整一個。唔使登入，唔使俾密碼，唔使等廣告。開嚟就查到，九巴、城巴、港鐵、綠色小巴，一次過睇晒。","那一刻我想，与其每次都生气，不如自己做一个。不用登录，不用给密码，不用等广告。打开就能查，九巴、城巴、港铁、绿色小巴，一次看齐。","That's when I thought: instead of getting annoyed every time, why not build my own? No login, no password, no waiting for ads. Open it and check — KMB, Citybus, MTR, green minibuses, NLB, Light Rail and MTR Bus, all in one place."],
 ["一開始，真係只係整嚟方便屋企人同自己。但整整下就諗：既然我自己都咁需要，香港咁多人日日都要搭車，點解唔順便開埋俾大家用？","一开始，真的只是做来方便家人和自己。但做着做着就想：既然我自己都这么需要，香港这么多人每天都要坐车，为什么不顺便开放给大家用？","At first it really was just for my family and myself. But as I kept building, I thought: if I need this so much, and so many people in Hong Kong take transport every day, why not open it up for everyone?"],
 ["所以，就有咗呢個網站。","所以，就有了这个网站。","So this site came to be."],
 ["呢度冇廣告，冇花臣。我只係想，香港人趕時間嗰陣，開一個網頁，幾秒就知道架車幾時嚟，唔使再俾廣告阻住。","这里没有广告，没有花哨。我只想，香港人赶时间的时候，打开一个网页，几秒就知道车什么时候来，不用再被广告挡住。","There are no ads here, nothing fancy. I just want Hong Kongers in a rush to open one page and know within seconds when their bus or train is coming, without ads getting in the way."],
@@ -8582,7 +8727,7 @@ I18N_PHRASES.push(...I18N_PHRASES_V331);
 const I18N_PHRASES_V332 = [
 ['嶼巴','屿巴','NLB'],
 ['嶼巴車費表','屿巴车费表','NLB fare table'],
-['九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴','九巴 · 城巴 · 港铁 · 绿色小巴 · 屿巴','KMB · Citybus · MTR · Green minibuses · NLB'],
+['九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士','九巴 · 城巴 · 港铁 · 小巴 · 屿巴 · 轻铁 · 港铁巴士','KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus'],
 ['按班次表','按班次表','Scheduled'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V332);
@@ -8611,6 +8756,19 @@ const I18N_PHRASES_V331B = [
 ['距目的地約 ','距目的地约 ','about '],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V331B);
+const I18N_PHRASES_V338 = [
+['輕鐵','轻铁','Light Rail'],
+['港鐵巴士','港铁巴士','MTR Bus'],
+['輕鐵車費表','轻铁车费表','Light Rail fare table'],
+['港鐵巴士車費表','港铁巴士车费表','MTR Bus fare table'],
+['九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士','九巴 · 城巴 · 港铁 · 小巴 · 屿巴 · 轻铁 · 港铁巴士','KMB · Citybus · MTR · Minibus · NLB · Light Rail · MTR Bus'],
+['你係咪想搵：','你是不是想找：','Did you mean: '],
+['⚠️ 你收藏嘅路線有改動','⚠️ 你收藏的路线有改动','⚠️ A route you saved has changed'],
+['㩒入去睇新安排，唔好去錯總站。','点进去看新安排，不要去错总站。','Tap to see the new arrangement so you do not go to the wrong terminus.'],
+['知道喇','知道了','Got it'],
+['掃碼即用，唔使安裝','扫码即用，不用安装','Scan to open, no install needed'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V338);
 Object.keys(HKO_STATION_COORDS).forEach(k => {
   const c = HKO_STATION_COORDS[k];
   I18N_PHRASES.push([k, c[2], c[3]]);
@@ -9357,7 +9515,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.36';
+const APP_VERSION = '3.38';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9572,12 +9730,12 @@ function shareAppText(lang, includeUrl) {
      Clipboard fallback keeps exactly one copy in the text. */
   const urlLine = includeUrl === false ? '' : SHARE_APP_URL + '\n';
   if (lang === 'en')
-    return '🚌 Mai Dang Che (Hong Kong Transport) — one site for KMB, Citybus, MTR and green minibuses: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
+    return '🚌 Mai Dang Che (Hong Kong Transport) — one site for KMB, Citybus, MTR, green minibuses, NLB, Light Rail and MTR Bus: live waiting times, journey planning, fares and traffic. Free, no login, no ads, works on iPhone and Android.\n' +
       urlLine + 'Made by an ordinary Hong Konger for everyone.';
   if (lang === 'sc')
-    return '🚌 米等车 — 一个网站查齐九巴、城巴、港铁和绿色小巴：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
+    return '🚌 米等车 — 一个网站查齐九巴、城巴、港铁、绿色小巴、屿巴、轻铁和港铁巴士：实时等候时间、行程规划、车费和路面交通。免费、不用登录、没有广告，iPhone 和 Android 都用得。\n' +
       urlLine + '由一个普通香港人自己研发，方便大众的交通网站。';
-  return '🚌 米等車 — 一個網站查齊九巴、城巴、港鐵同綠色小巴：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
+  return '🚌 米等車 — 一個網站查齊九巴、城巴、港鐵、綠色小巴、嶼巴、輕鐵同港鐵巴士：即時等候時間、行程規劃、車費同路面交通。免費、唔使登入、冇廣告，iPhone 同 Android 都用得。\n' +
     urlLine + '由一個普通香港人自己研發，方便大眾嘅交通網站。';
 }
 function severeWeatherItems(weather) {
@@ -9621,21 +9779,26 @@ function proactivePromptItems(weather, disruptions, local) {
   return items;
 }
 function searchStations(query, modes, limit) {
-  const q = (query || '').trim();
-  if (q.length < 2 || !DATA) return [];
+  const raw = (query || '').trim();
+  if (raw.length < 2 || !DATA) return [];
+  const { core, stationIntent, stationMode } = normalizePlaceQuery(raw);
+  const q = core || raw;
   const byKey = new Map();
   DATA.stops.forEach((s, i) => {
     if (!s[2] || !s[2].includes(q)) return;
     if (modes && !modes.has(s[0])) return;
+    if (stationIntent && stationMode != null && s[0] !== stationMode) return;
     const key = s[0] + '|' + s[2];
     const cur = byKey.get(key);
     const routeCount = (stopRoutes[i] || []).length;
+    const exact = s[2] === q || s[2] === q + '站';
     if (!cur || routeCount > cur.routes)
       byKey.set(key, { stop: i, name: s[2], mode: s[0],
-        routes: routeCount, exact: s[2] === q });
+        routes: routeCount, exact });
   });
   return [...byKey.values()]
-    .sort((a, b) => (b.exact - a.exact) || b.routes - a.routes)
+    .sort((a, b) => (b.exact - a.exact) || b.routes - a.routes ||
+      a.name.length - b.name.length)
     .slice(0, limit || 6);
 }
 function stationRouteList(stopIdx) {
@@ -9726,7 +9889,7 @@ function backupCleanData(d) {
       const key = backupCleanStr(f.key, 200);
       if (!key) return null;
       return { key,
-        mode: [0, 1, 2, 3, 4].includes(Number(f.mode)) ? Number(f.mode) : 0,
+        mode: [0, 1, 2, 3, 4, 5, 6].includes(Number(f.mode)) ? Number(f.mode) : 0,
         code: backupCleanStr(f.code, 20),
         dest: backupCleanStr(f.dest, 80),
         stopName: backupCleanStr(f.stopName, 80),
@@ -10344,6 +10507,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.38', '輕鐵同港鐵巴士正式加入，另加除夕逐線提示、收藏改動提示、搜尋容錯同分享圖 QR：米揀咗做 1、3、4、6、7、8、10（電車、渡輪按米指示暫時唔加）。而家查路線打 505、751、K12 等即刻搵到輕鐵同港鐵巴士（K 字頭）逐站詳情，附近、附近最快開出同行程規劃都會包括，模式掣多咗「輕鐵」「港鐵巴士」；輕鐵用港鐵官方即時到站，港鐵巴士用港鐵官方到站資料，按班次表嘅會標明，攞唔到即時就用班次估算，唔扮即時。車費按官方輕鐵分段車費同港鐵巴士票價；751P 繁忙時間特別班次未喺港鐵公開路線資料入面，暫時未加；輕鐵同港鐵巴士冇可靠無障礙資料入檔，唔亂標 ♿。除夕（12月31日）已核實九巴公布嘅延長尾班逐線寫入路線詳情（6、31、43、234B、31M、36M、235M、34、37M、243M、81K、83K、281A、283、288 至凌晨約1時，HK1 至午夜，另有 N43、N243、N272 特別通宵班次同 N241 增停尖沙咀碼頭），過咗元旦凌晨自動消失；城巴、嶼巴同綠色小巴除夕完整名單喺12月27日晚未公布，唔估，12月29至30日每日檢查再補。290E 元旦加強到12月27日晚仍未見九巴官方正式公布，所以班次保持現狀，唔當官方消息，每日檢查繼續跟進。收藏路線如果總站、方向或站數改咗，開收藏頁會提示一次，㩒「知道喇」之後唔會次次彈；舊收藏第一次會靜靜記錄，唔會誤報。搜尋打錯一隻字或者易混淆名（例如太平邨／天平邨）會俾正確建議，唔再空手而回；打「兆康輕鐵」會先出輕鐵站。嶼巴英文站名逐個對返官方英文名，英文模式唔留中文殘留。分享行程圖加咗網站 QR（掃碼即用）同日期，冇付款 QR、冇版本號。實際班次、車費同節日安排以營辦商公布同現場為準。',
+    '轻铁和港铁巴士正式加入，另加除夕逐线提示、收藏改动提示、搜寻容错和分享图 QR：米选了做 1、3、4、6、7、8、10（电车、渡轮按米指示暂时不加）。现在查路线打 505、751、K12 等立刻找到轻铁和港铁巴士（K 字头）逐站详情，附近、附近最快开出和行程规划都会包括，模式按钮多了「轻铁」「港铁巴士」；轻铁用港铁官方实时到站，港铁巴士用港铁官方到站资料，按班次表的会标明，拿不到实时就用班次估算，不扮实时。车费按官方轻铁分段车费和港铁巴士票价；751P 繁忙时间特别班次未在港铁公开路线资料里面，暂时未加；轻铁和港铁巴士没有可靠无障碍资料入档，不乱标 ♿。除夕（12月31日）已核实九巴公布的延长尾班逐线写入路线详情（6、31、43、234B、31M、36M、235M、34、37M、243M、81K、83K、281A、283、288 至凌晨约1时，HK1 至午夜，另有 N43、N243、N272 特别通宵班次和 N241 增停尖沙咀码头），过了元旦凌晨自动消失；城巴、屿巴和绿色小巴除夕完整名单在12月27日晚未公布，不估，12月29至30日每日检查再补。290E 元旦加强到12月27日晚仍未见九巴官方正式公布，所以班次保持现状，不当官方消息，每日检查继续跟进。收藏路线如果总站、方向或站数改了，开收藏页会提示一次，按「知道了」之后不会次次弹；旧收藏第一次会静静记录，不会误报。搜寻打错一字或易混淆名（例如太平邨／天平邨）会给正确建议，不再空手而回；打「兆康轻铁」会先出轻铁站。屿巴英文站名逐个对回官方英文名，英文模式不留中文残留。分享行程图加了网站 QR（扫码即用）和日期，没有付款 QR、没有版本号。实际班次、车费和节日安排以营办商公布和现场为准。',
+    'Light Rail and MTR Bus join, plus New Year’s Eve route notes, saved-route change alerts, typo-tolerant search and a share-image QR: Mai picked items 1, 3, 4, 6, 7, 8 and 10 (trams and ferries stay out for now, as Mai asked). Search 505, 751, K12 and other Light Rail / MTR Bus (K-prefix) routes for stop-by-stop detail; Nearby, Soonest first and journey planning include them, with new Light Rail and MTR Bus mode chips. Light Rail uses official MTR live arrivals; MTR Bus uses official MTR arrival data, timetable-based times labelled, falling back to frequency estimates rather than faking live times. Fares follow the official Light Rail sectional fares and MTR Bus fares; peak special 751P is not in MTR’s public route data and is not added yet; no ♿ badge is guessed for Light Rail or MTR Bus without bundled accessibility evidence. Verified KMB New Year’s Eve last-bus extensions are shown route by route in route detail (6, 31, 43, 234B, 31M, 36M, 235M, 34, 37M, 243M, 81K, 83K, 281A, 283 and 288 to about 01:00, HK1 to midnight, plus N43, N243 and N272 special overnight services and N241 calling at Tsim Sha Tsui Ferry Pier), disappearing by themselves after the early hours of 1 Jan; full Citybus, NLB and green-minibus NYE lists were not yet published on the evening of 27 Dec, so nothing is guessed — the daily check rechecks on 29–30 Dec. The 290E New Year enhancement still had no official KMB announcement on the evening of 27 Dec, so its timetable is unchanged and the daily check keeps following it. If a saved route’s terminus, direction or stop count changes, Favourites shows a one-time notice; tapping “Got it” stops it repeating, and existing favourites are baselined silently first so there are no false alarms. One-character typos and easily confused names (such as Tai Ping Estate / Tin Ping Estate) now get suggestions instead of an empty result, and “Siu Hong Light Rail” resolves to the Light Rail stop first. NLB English stop names were checked against the official English names with no Chinese residue in English mode. Journey share images now carry the website QR (scan to open) and the date — no payment QR and no version number. Actual services, fares and festival arrangements follow operator announcements and conditions on the day.'],
   ['v3.37', '未生效就用返舊資料，生效日自動轉新：米話標示唔夠，未到生效日要用返舊資料。而家 12月28日生效嗰批，生效前顯示舊安排，同九巴 app 一致：270 往天平邨（循環線）／往翠麗花園由天平邨開出、273B 舊循環線、49 總站青富苑、49E 未開辦唔顯示、X42C 未有新特班。到 12月28日凌晨零時（香港時間）自動轉新資料：270 翠麗花園↔太平邨連特別班次、273B 新安排、49 青衣碼頭總站、49E 開辦、X42C 特班，唔使再更新。270 同 270A（上水↔尖沙咀東）逐項核實冇撈亂。實際班次以九巴公布同現場為準。',
     '未生效就用回旧资料，生效日自动转新：米说标示不够，未到生效日要用回旧资料。现在 12月28日生效那批，生效前显示旧安排，和九巴 app 一致：270 往天平邨（循环线）／往翠丽花园由天平邨开出、273B 旧循环线、49 总站青富苑、49E 未开办不显示、X42C 未有新特班。到 12月28日凌晨零时（香港时间）自动转新资料：270 翠丽花园↔太平邨连特别班次、273B 新安排、49 青衣码头总站、49E 开办、X42C 特班，不用再更新。270 和 270A（上水↔尖沙咀东）逐项核实没搞混。实际班次以九巴公布和现场为准。',
     'Old data until the effective date, then it switches by itself: Mai said a label was not enough — before the effective date the old arrangement must be shown. The 28 Dec batch now shows the old arrangement before then, matching the KMB app: 270 to Tin Ping Estate (circular) / to Tsui Lai Garden from Tin Ping Estate, 273B old circular, 49 terminus Ching Fu Court, 49E not shown before it launches, X42C without the new specials. At midnight Hong Kong time on 28 Dec it switches automatically to the new data: 270 Tsui Lai Garden ↔ Tai Ping Estate with special departures, 273B new arrangement, 49 Tsing Yi Ferry terminus, 49E launched, X42C specials — no further update needed. Routes 270 and 270A (Sheung Shui ↔ Tsim Sha Tsui East) checked item by item, not mixed up. Actual services follow KMB announcements and conditions on the day.'],
@@ -10629,10 +10795,81 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
+function favRouteSig(routeIdx) {
+  const stops = routeStops(routeIdx);
+  return [routeOrig(routeIdx), routeDest(routeIdx), stops.length,
+    stopName(stops[0]), stopName(stops[stops.length - 1])].join('|');
+}
+function favRouteChanges(favs, resolve) {
+  const changes = [];
+  for (const f of favs || []) {
+    const resolved = resolve(f);
+    if (!resolved) continue;
+    const sig = favRouteSig(resolved[0]);
+    if (f.sig && f.sig !== sig && f.sigSeen !== sig)
+      changes.push({ fav: f, route: resolved[0], sig,
+        from: f.dest, to: routeDest(resolved[0]) });
+  }
+  return changes;
+}
+/* v2.71 分享行程靚圖: canvas image + text together. */
+function journeyShareImageData(from, to, option, fareTotal, opts) {
+  const o = opts || {};
+  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
+  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
+  const depMs = option.departMs != null ? option.departMs : nowMs;
+  const arrMs = option.arrivalMs != null ? option.arrivalMs
+    : depMs + option.total * 60000;
+  const eta = !option._walkOnly &&
+    (option._firstEtas || []).find(e => e && e.mins != null);
+  return {
+    lang,
+    from: lang === 'en' && from.nameEn ? from.nameEn
+      : shareName(from.name, lang),
+    to: lang === 'en' && to.nameEn ? to.nameEn
+      : shareName(to.name, lang),
+    total: Math.round(option.total), nowMs,
+    fare: fareTotal, walk: Math.round(optionWalkM(option)),
+    depart: clockText(depMs), arrive: clockText(arrMs),
+    live: eta ? {
+      checked: clockText(nowMs),
+      wait: Math.max(0, Math.round(
+        ((eta.at != null ? eta.at : nowMs + eta.mins * 60000) - nowMs) /
+        60000)),
+      departs: clockText(eta.at != null ? eta.at
+        : nowMs + eta.mins * 60000),
+      code: option.legs.length ? routeCode(option.legs[0].route) : ''
+    } : null,
+    noLive: !eta && option._liveFirst === false && !option._walkOnly,
+    legs: option.legs.map(leg => ({
+      code: routeCode(leg.route),
+      dest: shareName(routeDest(leg.route), lang),
+      board: shareName(stopName(leg.boardStop), lang),
+      alight: shareName(stopName(leg.alightStop), lang),
+      stops: leg.alightPos - leg.boardPos, mins: Math.round(leg.rideMin)
+    }))
+  };
+}
+/* v3.38 item 10: website QR for share images. Module matrix
+   sampled from the decode-verified poster QR for
+   https://ricelee1106-create.github.io/hk-transport/ (37x37
+   incl. quiet zone); drawn on canvas, no payment QR, no version
+   number (Mai's poster rule), date shown instead. */
+const SITE_QR_MATRIX = ['0000000000000000000000000000000000000','0000000000000000000000000000000000000','0011111110110110011100000100111111100','0010000010011010001101010010100000100','0010111010010101011001010110101110100','0010111010110110100110100010101110100','0010111010100101100011101100101110100','0010000010100011001111001010100000100','0011111110101010101010101010111111100','0000000000110100011100010010000000000','0010001011100000000101111111111100100','0011011000100011111010000101000111000','0001110111011000010100111110100100000','0010110101111010100110111111100000100','0010111110100111100010111011101101100','0011101101001100001001000101010100000','0000101011010011101111010111111111000','0010100101001000100111110101110000000','0001110011011010010100110010101001000','0001110000111000111110111100000111000','0010001110110011111010000111110101000','0001011000000001000001110001010001000','0000101011010000111001111010101100100','0011000001001100000011101100010001000','0000111110011011010100111100000001000','0000110001000010111111110000100000100','0011111011011111000100010011111001100','0000000000111001010000101010001010000','0011111110111110110100001010101101000','0010000010000010110110011010001000000','0010111010101011100011111011111101000','0010111010010000001000101110111100000','0010111010010111001110011110111010000','0010000010011011000100110011000100000','0011111110100010110101010111100000100','0000000000000000000000000000000000000','0000000000000000000000000000000000000'];
+function drawSiteQr(ctx, x, y, size) {
+  const n = SITE_QR_MATRIX.length, cell = size / n;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, size, size);
+  ctx.fillStyle = '#065f46';
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++)
+      if (SITE_QR_MATRIX[r][c] === '1')
+        ctx.fillRect(x + c * cell, y + r * cell,
+          Math.ceil(cell), Math.ceil(cell));
+}
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initData, initFreq, nearbyRoutes, searchRoutes, suggestPlaces, planJourney,
@@ -10715,6 +10952,9 @@ if (typeof module !== 'undefined' && module.exports) {
     FEEDBACK_EMAIL, FEEDBACK_TYPES, FEEDBACK_PLACEHOLDERS,
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
+    confusableHint, fuzzyNameSuggestions, NYE_BUS_EXTENSIONS,
+    nyeBusNote, favRouteSig, favRouteChanges, journeyShareImageData,
+    SITE_QR_MATRIX, MODE_KEYS, MODE_NAMES, MODE_SHORT,
     severeAlertKey, severeAlertCollapsed,
     proactivePromptItems, nearestWeather, localRainActive,
     HKO_STATION_COORDS, HKO_DISTRICT_COORDS, parseReleaseVersion, isNewerRelease, CHANGELOG, CHANGELOG_DATES, CHANGELOG_VISIBLE, changelogVisible,
@@ -11249,8 +11489,8 @@ const mapsTransitUrl = (a, b, option) => googleTransitUrl(a, b, option);
 /* --- state --- */
 const state = {
   tab: 'journey',
-  modes: { nearby: new Set([0, 1, 2, 3, 4]), journey: new Set([0, 1, 2, 3, 4]),
-           routes: new Set([0, 1, 2, 3, 4]) },
+  modes: { nearby: new Set([0, 1, 2, 3, 4, 5, 6]), journey: new Set([0, 1, 2, 3, 4, 5, 6]),
+           routes: new Set([0, 1, 2, 3, 4, 5, 6]) },
   centre: storeJson('manualCentre', null),
   lastGps: null, // in-session GPS fix only; never stored/transmitted
   radius: 500, nearbySort: store.get('nearbySort') === 'eta' ? 'eta' : 'dist',
@@ -11379,6 +11619,21 @@ function syncDestToSavedPlace(dest) {
   store.set('savedPlaces', JSON.stringify(state.savedPlaces));
 }
 const favSet = () => new Set(state.favs.map(f => f.key));
+/* v3.38 item 6: saved-route change notice. Each favourite stores a
+   fingerprint of its route-direction (termini + stop count + end
+   stops). On load, a changed fingerprint (rerouting / terminus
+   move) shows one dismissible notice; dismissing records the new
+   fingerprint so it never nags twice for the same change.
+   Existing favourites without a fingerprint are baselined silently
+   on first run — no false alarms. */
+function baselineFavSigs() {
+  let dirty = false;
+  for (const f of state.favs) {
+    const resolved = favKeyIndex.get(f.key);
+    if (resolved && !f.sig) { f.sig = favRouteSig(resolved[0]); dirty = true; }
+  }
+  if (dirty) saveFavs();
+}
 function saveFavs() { store.set('favourites', JSON.stringify(state.favs)); }
 function toggleFav(routeIdx, stopIdx) {
   const key = favKey(routeIdx, stopIdx);
@@ -11387,6 +11642,7 @@ function toggleFav(routeIdx, stopIdx) {
   else state.favs.push({
     key, mode: routeMode(routeIdx), code: routeCode(routeIdx),
     dest: routeDest(routeIdx), stopName: stopName(stopIdx),
+    sig: favRouteSig(routeIdx),
     pos: routeStops(routeIdx).indexOf(stopIdx), stopId: stopId(stopIdx),
     group: state.favGroupFilter !== 'all' ? state.favGroupFilter : '',
     ord: itemsInGroup(state.favs,
@@ -11553,11 +11809,29 @@ function refreshGmbLiveBadges(routeIdx) {
     });
 }
 async function fetchEta(routeIdx, stopIdx, pos) {
-  const json = await httpGetJson(etaUrl(routeIdx, stopIdx, pos));
+  let json;
+  if (routeMode(routeIdx) === 6) {
+    // MTR Bus official API is POST {language:'zh', routeName}.
+    // Server can be slow; time out and fall back to frequency
+    // estimate rather than hanging or faking live times.
+    try {
+      json = await Promise.race([
+        fetch(etaUrl(routeIdx, stopIdx, pos), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ language: 'zh',
+            routeName: routeCode(routeIdx) })
+        }).then(r => r.ok ? r.json() : null),
+        new Promise(r => setTimeout(() => r(null), 8000))
+      ]);
+    } catch (e) { json = null; }
+  } else {
+    json = await httpGetJson(etaUrl(routeIdx, stopIdx, pos));
+  }
   if (!json) return null;
   state.lastLiveAt = Date.now();
   store.set('lastLiveAt', String(state.lastLiveAt));
-  const etas = parseEta(routeIdx, json);
+  const etas = parseEta(routeIdx, json, null, stopIdx);
   if (routeMode(routeIdx) === 2) {
     const st = gmbLiveStateFromEtas(etas);
     if (st && gmbLiveCache.get(routeIdx) !== st) {
@@ -13483,7 +13757,7 @@ function updateInlineJourney() {
   // All modes/lines, whatever the nearby filter chips say; pool
   // includes pure-MTR journeys so 港鐵搭法 is always choosable.
   try {
-    const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3, 4]),
+    const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3, 4, 5, 6]),
       { maxResults: 30 });
     state.inlineJourney = { key, pool, options: [], from, to,
                             etaAt: Date.now() };
@@ -15182,7 +15456,19 @@ function renderRouteSearch() {
   const results = searchRoutes(q, state.modes.routes, 80);
   const stationHits = searchStations(q, state.modes.routes, 6);
   if (!results.length && !stationHits.length) {
-    box.innerHTML = '<div class="empty">搵唔到相關路線，試吓入少啲字。</div>';
+    const hint = confusableHint(q);
+    const sugg = fuzzyNameSuggestions(q, 6);
+    box.innerHTML = '<div class="empty">搵唔到相關路線，試吓入少啲字。' +
+      (hint ? '<br>' + esc(hint) : '') +
+      (sugg.length ? '<br>你係咪想搵：' + sugg.map(e =>
+        '<button type="button" class="chip" data-fuzzy-q="' +
+        esc(e.name) + '">' + esc(e.name) + '</button>').join(' ') : '') +
+      '</div>';
+    box.querySelectorAll('[data-fuzzy-q]').forEach(b =>
+      b.addEventListener('click', () => {
+        $('#route-q').value = b.dataset.fuzzyQ;
+        renderRouteSearch();
+      }));
     renderRouteNearby();
     return;
   }
@@ -15682,6 +15968,9 @@ function openDetail(routeIdx, opts) {
     (reverse >= 0 ? '<button class="btn small" id="btn-reverse">⇅ 回程</button>' : '') +
     '</div>' + gpsBtn + goBtn +
     detailFareHtml(routeIdx, primaryPos) +
+    (nyeBusNote(routeIdx)
+      ? '<div class="card nye-note-card">' + esc(nyeBusNote(routeIdx)) + '</div>'
+      : '') +
     detailDisruptionHtml(routeIdx) +
     (primaryPos != null ? lastBusHtml(routeIdx, primaryPos) : '') +
     '<div class="card traffic-detail-card" id="detail-traffic">' +
@@ -15786,8 +16075,18 @@ function closeDetail() {
 /* --- 收藏 --- */
 async function renderFavs() {
   const box = $('#fav-results');
+  baselineFavSigs();
+  const favChanges = favRouteChanges(state.favs,
+    f => favKeyIndex.get(f.key));
+  const favChangeHtml = favChanges.length
+    ? '<div class="card fav-change-card"><strong>⚠️ 你收藏嘅路線有改動</strong>' +
+      favChanges.map(c => '<p class="hint">' + esc(c.fav.code) +
+        ' 往 ' + esc(c.to) + '（之前往 ' + esc(c.from) +
+        '）。㩒入去睇新安排，唔好去錯總站。</p>').join('') +
+      '<button type="button" class="btn small" data-fav-change-ok>知道喇</button></div>'
+    : '';
   if (!state.favs.length) {
-    box.innerHTML = '<div class="card">' +
+    box.innerHTML = favChangeHtml + '<div class="card">' +
       favHeadHtml('routes', '⭐ 收藏路線', '（0條路線）') +
       favBodyHtml('routes',
         '<div class="empty">未有收藏。<br>喺「附近」或者路線詳情㩒 ☆，<br>就可以收藏常用路線同車站。</div>') +
@@ -15824,7 +16123,7 @@ async function renderFavs() {
       '</div>';
   };
   const secs = visibleFavSections();
-  box.innerHTML = '<div class="card">' +
+  box.innerHTML = favChangeHtml + '<div class="card">' +
     favHeadHtml('routes', '⭐ 收藏路線',
       '（' + state.favs.length + '條路線）') +
     favBodyHtml('routes', secs.length
@@ -15835,6 +16134,13 @@ async function renderFavs() {
           : '<p class="hint">呢組未有收藏。喺每項下面嘅' +
             '「分組」揀返呢組就得。</p>')).join('')
     : state.favs.map(favCard).join('')) + '</div>';
+  const favOk = box.querySelector('[data-fav-change-ok]');
+  if (favOk) favOk.addEventListener('click', () => {
+    for (const c of favChanges) {
+      c.fav.sigSeen = c.sig; c.fav.sig = c.sig; c.fav.dest = c.to;
+    }
+    saveFavs(); renderFavs();
+  });
   bindFavCollapse(box);
   bindGroupControls(box);
   box.querySelectorAll('[data-fav-countdown]').forEach(btn =>
@@ -16445,7 +16751,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.37-web.1' +
+    foot.textContent = '米等車網站版 v3.38-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16454,7 +16760,7 @@ function renderDataStatus() {
       '去「設定」可以檢查同更新資料，網站新版會自動更新。';
   }
   const dd = $('#data-date');
-  if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴</span>' +
+  if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 小巴 · 嶼巴 · 輕鐵 · 港鐵巴士</span>' +
     '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>' +
     '<span class="appbar-sub-line">米等車 v' + currentAppVersion() + '版本</span>';
 }
@@ -17048,44 +17354,6 @@ async function systemShare(title, text, url) {
   }
   return false;
 }
-/* v2.71 分享行程靚圖: canvas image + text together. */
-function journeyShareImageData(from, to, option, fareTotal, opts) {
-  const o = opts || {};
-  const lang = ['tc', 'sc', 'en'].includes(o.lang) ? o.lang : 'tc';
-  const nowMs = o.nowMs == null ? Date.now() : o.nowMs;
-  const depMs = option.departMs != null ? option.departMs : nowMs;
-  const arrMs = option.arrivalMs != null ? option.arrivalMs
-    : depMs + option.total * 60000;
-  const eta = !option._walkOnly &&
-    (option._firstEtas || []).find(e => e && e.mins != null);
-  return {
-    lang,
-    from: lang === 'en' && from.nameEn ? from.nameEn
-      : shareName(from.name, lang),
-    to: lang === 'en' && to.nameEn ? to.nameEn
-      : shareName(to.name, lang),
-    total: Math.round(option.total),
-    fare: fareTotal, walk: Math.round(optionWalkM(option)),
-    depart: clockText(depMs), arrive: clockText(arrMs),
-    live: eta ? {
-      checked: clockText(nowMs),
-      wait: Math.max(0, Math.round(
-        ((eta.at != null ? eta.at : nowMs + eta.mins * 60000) - nowMs) /
-        60000)),
-      departs: clockText(eta.at != null ? eta.at
-        : nowMs + eta.mins * 60000),
-      code: option.legs.length ? routeCode(option.legs[0].route) : ''
-    } : null,
-    noLive: !eta && option._liveFirst === false && !option._walkOnly,
-    legs: option.legs.map(leg => ({
-      code: routeCode(leg.route),
-      dest: shareName(routeDest(leg.route), lang),
-      board: shareName(stopName(leg.boardStop), lang),
-      alight: shareName(stopName(leg.alightStop), lang),
-      stops: leg.alightPos - leg.boardPos, mins: Math.round(leg.rideMin)
-    }))
-  };
-}
 function wrapCanvasText(ctx, text, x, y, maxW, lineH, maxLines) {
   const chars = String(text).split(''); let line = '', lines = 0;
   for (const ch of chars) {
@@ -17190,10 +17458,17 @@ async function makeJourneyShareImage(from, to, option, fareTotal, opts) {
       88, y, W - 176, compact ? 46 : 56, 2);
     y += compact ? 22 : 36;
   });
+  drawSiteQr(ctx, W - 64 - 176, 1136, 176);
   ctx.fillStyle = '#ffffff'; ctx.font = '700 40px sans-serif';
   ctx.fillText(IMG.open, 64, 1200);
-  ctx.font = '400 36px sans-serif';
-  y = wrapCanvasText(ctx, L.identity, 64, 1264, W - 128, 44, 1);
+  ctx.font = '400 34px sans-serif';
+  const shareDate = new Date(d.nowMs || Date.now());
+  const dateText = shareDate.getFullYear() + '-' +
+    String(shareDate.getMonth() + 1).padStart(2, '0') + '-' +
+    String(shareDate.getDate()).padStart(2, '0');
+  ctx.fillText('掃碼即用，唔使安裝 · ' + dateText, 64, 1256);
+  ctx.font = '400 32px sans-serif';
+  y = wrapCanvasText(ctx, L.identity, 64, 1312, W - 300, 40, 1);
   return new Promise(resolve => cv.toBlob(resolve, 'image/png'));
 }
 /* 4. share journey */
@@ -17808,7 +18083,7 @@ async function renderCommuteCard() {
       const opts = planJourneyDiverse(
         { name: fromP.name, lat: fromP.lat, lng: fromP.lng },
         { name: toP.name, lat: toP.lat, lng: toP.lng },
-        new Set([0, 1, 2, 3, 4]), { maxResults: 10 });
+        new Set([0, 1, 2, 3, 4, 5, 6]), { maxResults: 10 });
       if (opts.length) {
         const best = sortOptions(opts, 'fast', state.fareType)[0];
         journeyLine = (dir === 'work' ? '💼 返工' : '🏠 返屋企') + '：' +
@@ -19561,7 +19836,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.37-web.1';
+    supportVer.textContent = '米等車網站版 v3.38-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
