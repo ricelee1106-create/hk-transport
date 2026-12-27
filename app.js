@@ -4,10 +4,10 @@
 'use strict';
 /* 米等車 Android — UI + logic. Pure logic is exported for node tests. */
 try { console.log('%c© 2026 米等車（RICE LEE）版權所有\n官方網站：https://ricelee1106-create.github.io/hk-transport/\n未經授權不得複製、改作、冒充或作商業用途／收費轉售。', 'color:#047857;font-weight:bold'); } catch (e) {}
-const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr'];
-const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵'];
-const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵'];
-const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1'];
+const MODE_KEYS = ['kmb', 'ctb', 'gmb', 'mtr', 'nlb'];
+const MODE_NAMES = ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴'];
+const MODE_SHORT = ['九巴', '城巴', '小巴', '港鐵', '嶼巴'];
+const MODE_COLOURS = ['#c8102e', '#0057a8', '#009444', '#0369a1', '#e67e22'];
 /* MTR line colours as shown on the MTR system map (Wikipedia line
    infoboxes "Color on map", cross-checked 2026-12-21; 屯馬綫 brown
    inherited from 馬鞍山綫 #923011). Text colour chosen per line for
@@ -34,9 +34,9 @@ function badgeStyleFor(mode, code) {
   const c = mtrLineColour(code);
   return ' style="background:' + c.bg + ';color:' + c.fg + '"';
 }
-const WAIT_EST = [5, 6, 7, 3];        // default wait minutes per mode
-const SPEED_KMH = [21, 21, 24, 38];   // in-vehicle speed estimate
-const DWELL_MIN = [0.35, 0.35, 0.3, 0.5];
+const WAIT_EST = [5, 6, 7, 3, 6];        // default wait minutes per mode
+const SPEED_KMH = [21, 21, 24, 38, 21];   // in-vehicle speed estimate
+const DWELL_MIN = [0.35, 0.35, 0.3, 0.5, 0.35];
 
 const PLACES = [
   ['中環',22.2819,114.1582],['金鐘',22.2799,114.1648],['灣仔',22.2770,114.1736],
@@ -919,7 +919,7 @@ function windowApplies(w, serviceDate) {
 }
 /* Fallback for route-directions with no frequency data (mostly special
    event routes): conservative generic hours, clearly labelled in UI. */
-const FALLBACK_HEADWAY = [12, 12, 15, 6];
+const FALLBACK_HEADWAY = [12, 12, 15, 6, 12];
 function freqWindows(routeIdx) {
   const wins = FREQ && FREQ.routes && FREQ.routes[routeIdx];
   if (wins && wins.length) return { wins, fallback: false };
@@ -1878,6 +1878,11 @@ function etaUrl(routeIdx, stopIdx, pos) {
   }
   if (mode === 1) return 'https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/' +
     encodeURIComponent(sid) + '/' + encodeURIComponent(code);
+  if (mode === 4) { // NLB param = routeId; official estimated arrivals
+    return 'https://rt.data.gov.hk/v2/transport/nlb/stop.php?' +
+      'action=estimatedArrivals&routeId=' + encodeURIComponent(param) +
+      '&stopId=' + encodeURIComponent(sid) + '&language=zh';
+  }
   if (mode === 2) { // gmb param = routeId/routeSeq ; stop_seq = pos+1
     const [rid, rseq] = param.split('/');
     return 'https://data.etagmb.gov.hk/eta/route-stop/' + rid + '/' + rseq + '/' + (pos + 1);
@@ -1935,6 +1940,15 @@ function parseEta(routeIdx, json, nowMs) {
           mins: gmins, at: etaTargetMs(e.timestamp, gmins, nowMs),
           rmk: (e.remarks_tc || '').trim(), dest: routeDest(routeIdx)
         });
+      }
+    } else if (mode === 4) {
+      // NLB estimatedArrivals: estimatedArrivalTime 'YYYY-MM-DD HH:MM:SS'
+      // (HKT); departed=1 already left terminus, noGPS = timetable-based.
+      for (const e of (json && json.estimatedArrivals) || []) {
+        const iso = String(e.estimatedArrivalTime || '').replace(' ', 'T') + '+08:00';
+        const mins = minsUntil(iso, nowMs);
+        out.push({ mins, at: etaTargetMs(iso, mins, nowMs),
+          rmk: e.noGPS ? '按班次表' : '', dest: routeDest(routeIdx) });
       }
     } else {
       if (!json || json.status !== 1) return out;
@@ -2504,7 +2518,7 @@ function legFare(leg, fareType) {
         child = seg ? seg[1] : null;
       }
     }
-    source = ['九巴／龍運車費表', '城巴車費表', '綠色小巴車費表'][mode];
+    source = ['九巴／龍運車費表', '城巴車費表', '綠色小巴車費表', '', '嶼巴車費表'][mode];
   }
   if (adult == null || !(adult > 0)) return null;
   let fare, estimated = false;
@@ -2698,7 +2712,7 @@ function wheelchairInfo(routeIdx, boardStop, alightStop) {
   }
   return { badge: false, kind: null };
 }
-const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
+const WHEELCHAIR_LEGEND = '♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴同嶼巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。';
 
 /* v3.17 無障礙模式 (item 10): per-option accessibility score for
    the opt-in mode. Evidence only, same honesty rules as the ♿
@@ -2719,6 +2733,7 @@ function optionAccessInfo(option) {
     const mode = routeMode(leg.route);
     if (mode === 0 || mode === 1) { score += 2; knownGood++; continue; }
     if (mode === 2) { score -= 3; hasGmb = true; unknownLegs++; continue; }
+    if (mode === 4) { unknownLegs++; continue; } // NLB: no fleet data bundled
     const a = ACCESS_DATA && ACCESS_DATA.stations
       ? ACCESS_DATA.stations[stopId(leg.boardStop)] : null;
     const b = ACCESS_DATA && ACCESS_DATA.stations
@@ -3609,7 +3624,7 @@ function destEtaEstimate(origin, place) {
     const opts = planJourneyDiverse(
       { name: origin.name || '', lat: origin.lat, lng: origin.lng },
       { name: place.name || '', lat: place.lat, lng: place.lng },
-      new Set([0, 1, 2, 3]), { maxResults: 12 })
+      new Set([0, 1, 2, 3, 4]), { maxResults: 12 })
       .filter(o => !o._absurdWalk && isFinite(o.total));
     if (!opts.length) return null;
     const best = opts.reduce((a, b) => (b.total < a.total ? b : a));
@@ -3641,7 +3656,7 @@ function destFastestSummary(origin, place, nowMs) {
     const opts = planJourneyDiverse(
       { name: origin.name || '', lat: origin.lat, lng: origin.lng },
       { name: place.name || '', lat: place.lat, lng: place.lng },
-      new Set([0, 1, 2, 3]),
+      new Set([0, 1, 2, 3, 4]),
       { maxResults: 12, nowMs: nowMs == null ? Date.now() : nowMs })
       .filter(o => !o._absurdWalk && isFinite(o.total));
     if (!opts.length) return null;
@@ -5938,7 +5953,7 @@ function searchRouteCodes(prefix, modes, limit) {
    section: KMB/LWB, Citybus, green minibus, MTR order, each
    group nearest-first, capped per group unless expanded. */
 function groupNearbyByMode(list, perMode) {
-  const groups = [[], [], [], []];
+  const groups = [[], [], [], [], []];
   (list || []).forEach(item => {
     const m = routeMode(item.route);
     if (groups[m]) groups[m].push(item);
@@ -6927,9 +6942,9 @@ function locationShareText(opts) {
    on Android); nothing is uploaded. */
 const TRIP_LOG_KEY = 'tripLogV1';
 const TRIP_MODE_NAMES = {
-  tc: ['九巴／龍運', '城巴', '綠色小巴', '港鐵'],
-  sc: ['九巴／龙运', '城巴', '绿色小巴', '港铁'],
-  en: ['KMB/LWB', 'Citybus', 'Green minibus', 'MTR']
+  tc: ['九巴／龍運', '城巴', '綠色小巴', '港鐵', '嶼巴'],
+  sc: ['九巴／龙运', '城巴', '绿色小巴', '港铁', '屿巴'],
+  en: ['KMB/LWB', 'Citybus', 'Green minibus', 'MTR', 'NLB']
 };
 function monthKeyOf(atMs) {
   const d = new Date(atMs);
@@ -6946,7 +6961,7 @@ function sanitizeTripEntry(e) {
   const at = Number(e.at);
   if (!isFinite(at) || at <= 0) return null;
   const legs = (Array.isArray(e.legs) ? e.legs : [])
-    .filter(l => l && [0, 1, 2, 3].includes(Number(l.mode)))
+    .filter(l => l && [0, 1, 2, 3, 4].includes(Number(l.mode)))
     .map(l => ({ mode: Number(l.mode),
       code: String(l.code || '').slice(0, 24),
       fare: l.fare == null || !isFinite(Number(l.fare))
@@ -6989,7 +7004,7 @@ function tripEntryFromOption(from, to, option, fare, atMs) {
 function manualTripEntry(input) {
   const o = input || {};
   const mode = Number(o.mode);
-  if (![0, 1, 2, 3].includes(mode)) return { error: 'mode' };
+  if (![0, 1, 2, 3, 4].includes(mode)) return { error: 'mode' };
   const fare = Number(o.fare);
   if (o.fare === '' || o.fare == null || !isFinite(fare) || fare < 0 ||
       fare > 1000) return { error: 'fare' };
@@ -7270,7 +7285,7 @@ function t(key, lang) {
    proper names are not in this table and stay original. */
 const I18N_PHRASES = [
 ['米等車','米等车','Mai Dang Che'],
-['九巴 · 城巴 · 港鐵 · 綠色小巴','九巴 · 城巴 · 港铁 · 绿色小巴','KMB · Citybus · MTR · Green minibuses'],
+['九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴','九巴 · 城巴 · 港铁 · 绿色小巴 · 屿巴','KMB · Citybus · MTR · Green minibuses · NLB'],
 ['九巴／龍運','九巴／龙运','KMB/LWB'],
 ['綠色小巴','绿色小巴','Green minibus'],
 ['九巴','九巴','KMB'],['城巴','城巴','Citybus'],['港鐵','港铁','MTR'],
@@ -7350,7 +7365,7 @@ const I18N_PHRASES = [
 ['© 2026 米等車（RICE LEE）版權所有','© 2026 米等车（RICE LEE）版权所有','© 2026 Mai Dang Che (RICE LEE). All rights reserved'],
 ['官方網站：','官方网站：','Official website: '],
 ['未經授權不得複製、改作、冒充或作商業用途／收費轉售。','未经授权不得复制、改作、冒充或作商业用途／收费转售。','No unauthorised copying, adaptation, impersonation, commercial use or paid resale.'],
-['即時班次：九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、香港鐵路有限公司（港鐵）同各綠色專線小巴營辦商公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、香港铁路有限公司（港铁）和各绿色专线小巴营办商公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: open data from The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), MTR Corporation Limited (MTR) and green minibus operators; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
+['即時班次：九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、新大嶼山巴士（1973）有限公司（嶼巴）、香港鐵路有限公司（港鐵）同各綠色專線小巴營辦商公開數據；天氣：香港天文台；地址搜尋：政府地址搜尋服務；路面交通：運輸署主要幹道車速、行車時間顯示同特別交通消息（路段配對按車站位置估計）。紅色小巴冇即時數據，所以唔包括。等候時間只供參考，以營辦商公佈為準。','实时班次：九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、新大屿山巴士（1973）有限公司（屿巴）、香港铁路有限公司（港铁）和各绿色专线小巴营办商公开数据；天气：香港天文台；地址搜索：政府地址搜索服务；路面交通：运输署主要干道车速、行车时间显示和特别交通消息（路段配对按车站位置估计）。红色小巴没有实时数据，所以不包括。等候时间只供参考，以营办商公布为准。','Live times: open data from The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), MTR Corporation Limited (MTR) and green minibus operators; weather: Hong Kong Observatory; address search: Government Address Lookup Service; road traffic: TD speeds, journey-time indicators and special traffic news (segment matching estimated from stop locations). Red minibuses have no live data and are excluded. Waiting times are for reference; operators prevail.'],
 ['← 返回','← 返回','← Back'],['地圖','地图','Map'],
 ['如果大家覺得個 App 好用，歡迎隨心支持小弟繼續研發更多方便香港人嘅 App，請我飲杯茶、食個包 ☕','如果大家觉得这个 App 好用，欢迎随心支持开发者继续研发更多方便香港人的 App，请我喝杯茶、吃个包 ☕','If this app helps you, voluntary support to keep building useful apps for Hong Kong people is welcome — treat me to tea and a bun ☕'],
 ['唔支持都完全冇問題，個 App 照樣免費任用！','不支持也完全没问题，这个 App 照样免费任用！','No support is completely fine — the app stays free to use!'],
@@ -7365,11 +7380,11 @@ const I18N_PHRASES = [
 ['1. 免費個人使用','1. 免费个人使用','1. Free personal use'],
 ['本 App／網站供個人、非商業用途免費使用。你唔可以將本 App／網站或者入面嘅資料用作收費服務、轉售，或者冒充官方渠道向其他人收費。','本 App／网站供个人、非商业用途免费使用。你不可以将本 App／网站或里面的资料用作收费服务、转售，或冒充官方渠道向其他人收费。','For personal, non-commercial use only. You must not use the App/Website or its data for paid services, resale, or impersonating official channels to charge others.'],
 ['2. 資料來源','2. 资料来源','2. Data sources'],
-['路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、香港鐵路有限公司（下稱「港鐵」）、九龍巴士（一九三三）有限公司（下稱「九巴」）、龍運巴士有限公司（下稱「龍運」）、城巴有限公司（下稱「城巴」）、各綠色專線小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。介面入面用簡稱（例如九巴、港鐵）只係方便閱讀，正式名稱以本段為準。','路线、车站、实时等候时间、车费、路面交通、天气、地图和地址等资料，来自官方公开数据，包括运输署、香港铁路有限公司（下称「港铁」）、九龙巴士（一九三三）有限公司（下称「九巴」）、龙运巴士有限公司（下称「龙运」）、城巴有限公司（下称「城巴」）、各绿色专线小巴营办商、香港天文台、地政总署（地图）和政府地址搜索服务等，版权属各资料提供者所有。本 App／网站只是将公开资料整理显示，方便大家查阅。界面里面用简称（例如九巴、港铁）只是方便阅读，正式名称以本段为准。','Routes, stops, live waiting times, fares, traffic, weather, maps and addresses come from official open data, including the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), green minibus operators, the Hong Kong Observatory, Lands Department maps and the Address Lookup Service. Copyright belongs to the providers; this app only organises public data for easy checking. Short names in the interface (e.g. KMB, MTR) are for readability; the full names in this section prevail.'],
+['路線、車站、即時等候時間、車費、路面交通、天氣、地圖同地址等資料，嚟自官方公開數據，包括運輸署、香港鐵路有限公司（下稱「港鐵」）、九龍巴士（一九三三）有限公司（下稱「九巴」）、龍運巴士有限公司（下稱「龍運」）、城巴有限公司（下稱「城巴」）、新大嶼山巴士（1973）有限公司（下稱「嶼巴」）、各綠色專線小巴營辦商、香港天文台、地政總署（地圖）同政府地址搜尋服務等，版權屬各資料提供者所有。本 App／網站只係將公開資料整理顯示，方便大家查閱。介面入面用簡稱（例如九巴、港鐵）只係方便閱讀，正式名稱以本段為準。','路线、车站、实时等候时间、车费、路面交通、天气、地图和地址等资料，来自官方公开数据，包括运输署、香港铁路有限公司（下称「港铁」）、九龙巴士（一九三三）有限公司（下称「九巴」）、龙运巴士有限公司（下称「龙运」）、城巴有限公司（下称「城巴」）、新大屿山巴士（1973）有限公司（下称「屿巴」）、各绿色专线小巴营办商、香港天文台、地政总署（地图）和政府地址搜索服务等，版权属各资料提供者所有。本 App／网站只是将公开资料整理显示，方便大家查阅。界面里面用简称（例如九巴、港铁）只是方便阅读，正式名称以本段为准。','Routes, stops, live waiting times, fares, traffic, weather, maps and addresses come from official open data, including the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators, the Hong Kong Observatory, Lands Department maps and the Address Lookup Service. Copyright belongs to the providers; this app only organises public data for easy checking. Short names in the interface (e.g. KMB, MTR) are for readability; the full names in this section prevail.'],
 ['3. 資料只供參考，唔保證準確','3. 资料只供参考，不保证准确','3. Reference only, no accuracy guarantee'],
 ['公開數據可能有延誤、遺漏或者錯誤；顯示嘅等候時間、行程時間、車費、塞車情況、節日加密／通宵班次頻率等，有部分係按班次頻率同一般情況作出嘅估計，唔係營辦商嘅正式承諾。實際班次、收費同服務安排，一律以營辦商同官方最新公布為準。出門搭車前，特別係趕時間、尾班車或者節日特別安排，請再核對官方消息。','公开数据可能有延误、遗漏或错误；显示的等候时间、行程时间、车费、塞车情况、节日加密／通宵班次频率等，有部分是按班次频率和一般情况作出的估计，不是营办商的正式承诺。实际班次、收费和服务安排，一律以营办商和官方最新公布为准。出门乘车前，特别是赶时间、末班车或节日特别安排，请再核对官方消息。','Open data may be delayed, incomplete or wrong. Waiting/journey times, fares, congestion and festival/overnight frequencies are partly estimates, not operator commitments. Actual services and fares follow operators’ latest announcements — check official sources for tight connections, last services and festival arrangements.'],
 ['4. 同營辦商／政府冇關','4. 与营办商／政府无关','4. No affiliation'],
-['本 App／網站係獨立個人項目，同香港鐵路有限公司、九龍巴士（一九三三）有限公司、龍運巴士有限公司、城巴有限公司、各綠色專線小巴營辦商、運輸署或者香港政府冇任何從屬、合作、授權或者背書關係，亦唔係任何營辦商嘅官方渠道。各公司全名、簡稱、路線名稱、標誌同商標，權利屬其擁有人所有；本 App／網站提及只係為咗識別路線同服務，唔代表有關公司認可或者推薦本 App／網站。','本 App／网站是独立个人项目，与香港铁路有限公司、九龙巴士（一九三三）有限公司、龙运巴士有限公司、城巴有限公司、各绿色专线小巴营办商、运输署或香港政府没有任何从属、合作、授权或背书关系，也不是任何营办商的官方渠道。各公司全名、简称、路线名称、标志和商标，权利属其拥人所有；本 App／网站提及只是为了识别路线和服务，不代表有关公司认可或推荐本 App／网站。','An independent personal project with no affiliation, partnership, authorisation or endorsement from MTR Corporation Limited, The Kowloon Motor Bus Co. (1933) Ltd, Long Win Bus Company Limited, Citybus Limited, green minibus operators, the Transport Department or the Hong Kong Government, and not an official channel of any operator. Company full/short names, route names, logos and trademarks belong to their owners; mentions here only identify routes and services and do not imply endorsement.'],
+['本 App／網站係獨立個人項目，同香港鐵路有限公司、九龍巴士（一九三三）有限公司、龍運巴士有限公司、城巴有限公司、新大嶼山巴士（1973）有限公司、各綠色專線小巴營辦商、運輸署或者香港政府冇任何從屬、合作、授權或者背書關係，亦唔係任何營辦商嘅官方渠道。各公司全名、簡稱、路線名稱、標誌同商標，權利屬其擁有人所有；本 App／網站提及只係為咗識別路線同服務，唔代表有關公司認可或者推薦本 App／網站。','本 App／网站是独立个人项目，与香港铁路有限公司、九龙巴士（一九三三）有限公司、龙运巴士有限公司、城巴有限公司、新大屿山巴士（1973）有限公司、各绿色专线小巴营办商、运输署或香港政府没有任何从属、合作、授权或背书关系，也不是任何营办商的官方渠道。各公司全名、简称、路线名称、标志和商标，权利属其拥人所有；本 App／网站提及只是为了识别路线和服务，不代表有关公司认可或推荐本 App／网站。','An independent personal project with no affiliation, partnership, authorisation or endorsement from MTR Corporation Limited, The Kowloon Motor Bus Co. (1933) Ltd, Long Win Bus Company Limited, Citybus Limited, New Lantao Bus Company (1973) Limited, green minibus operators, the Transport Department or the Hong Kong Government, and not an official channel of any operator. Company full/short names, route names, logos and trademarks belong to their owners; mentions here only identify routes and services and do not imply endorsement.'],
 ['5. 免責同責任限制','5. 免责和责任限制','5. Disclaimer & liability'],
 ['本 App／網站按「現況」提供，唔保證冇錯誤、唔中斷或者完全符合你嘅需要。你根據本 App／網站資料作出嘅出行決定，由你自己負責。喺香港法律容許嘅最大範圍內，開發者唔會就使用或者無法使用本 App／網站而引致嘅任何損失（包括錯過班車、遲到、額外車費等）承擔責任。呢條唔會影響你喺法律下唔可以被排除嘅權利。','本 App／网站按「现状」提供，不保证没错误、不中断或完全符合你的需要。你根据本 App／网站资料作出的出行决定，由你自己负责。在香港法律容许的最大范围内，开发者不会就使用或无法使用本 App／网站而引致的任何损失（包括错过班车、迟到、额外车费等）承担责任。这条不会影响你在法律下不可以被排除的权利。','Provided “as is” without guarantee of being error-free, uninterrupted or fit for your needs. Travel decisions are your own. To the maximum extent permitted by Hong Kong law, the developer is not liable for losses from using or being unable to use it (missed services, lateness, extra fares). Non-excludable legal rights are unaffected.'],
 ['6. 私隱及個人資料政策','6. 私隐及个人资料政策','6. Privacy & personal data policy'],
@@ -7457,7 +7472,7 @@ const I18N_PHRASES = [
 ['♿ 巴士低地台可供輪椅上落；車站路面無障礙資料不詳','♿ 巴士低地台可供轮椅上落；车站路面无障碍资料不详','♿ Low-floor bus, wheelchair boarding; stop surface access unknown'],
 ['低地台巴士，可供輪椅上落','低地台巴士，可供轮椅上落','Low-floor bus, wheelchair boarding'],
 ['無障礙出入口','无障碍出入口','Step-free entrance'],
-['♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。','♿ 轮椅标志：九巴／龙运、城巴路线牌旁有 ♿，代表营办商车队属低地台巴士，可供轮椅上落（实际车辆和轮椅位以到站车辆为准）；港铁有 ♿ 代表上落车站按港铁设施资料有无障碍出入口（不是升降机实时状态）。绿色小巴没有可靠无障碍资料，所以不标；没有标不等于一定上不到，路面和车站环境请以现场为准。','♿ Wheelchair badge: ♿ beside a KMB/LWB or Citybus route means the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). ♿ on MTR means boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). Green minibuses have no reliable accessibility data, so they are not badged; no badge does not always mean boarding is impossible — check conditions on site.'],
+['♿ 輪椅標誌：九巴／龍運、城巴路線牌旁有 ♿，代表營辦商車隊屬低地台巴士，可供輪椅上落（實際車輛同輪椅位以到站車輛為準）；港鐵有 ♿ 代表上落車站按港鐵設施資料有無障礙出入口（唔係升降機即時狀態）。綠色小巴同嶼巴冇可靠無障礙資料，所以唔標；冇標唔等於一定上唔到，路面同車站環境請以現場為準。','♿ 轮椅标志：九巴／龙运、城巴路线牌旁有 ♿，代表营办商车队属低地台巴士，可供轮椅上落（实际车辆和轮椅位以到站车辆为准）；港铁有 ♿ 代表上落车站按港铁设施资料有无障碍出入口（不是升降机实时状态）。绿色小巴和屿巴没有可靠无障碍资料，所以不标；没有标不等于一定上不到，路面和车站环境请以现场为准。','♿ Wheelchair badge: ♿ beside a KMB/LWB or Citybus route means the operator fleet is low-floor with wheelchair boarding (actual vehicle and wheelchair space depend on the bus that arrives). ♿ on MTR means boarding and alighting stations have step-free entrances in MTR facilities data (not live lift status). Green minibuses and NLB have no reliable accessibility data bundled, so they are not badged; no badge does not always mean boarding is impossible — check conditions on site.'],
 ['♿ 港鐵站有無障礙出入口','♿ 港铁站有无障碍出入口','♿ MTR stations have step-free entrances'],
 ['♿ 無障礙資料不詳','♿ 无障碍资料不详','♿ Step-free data unknown'],
 ['⚠️ 服務提示','⚠️ 服务提示','⚠️ Service alerts'],
@@ -8148,7 +8163,7 @@ const I18N_PHRASES_V249 = [
 ['ℹ️ 關於米等車','ℹ️ 关于米等车','ℹ️ About Mai Dang Che'],
 ['🧢 米仔陪你等車，唔使俾廣告阻住。','🧢 米仔陪你等车，不用被广告挡住。','🧢 Mai Jai waits with you — no ads in the way.'],
 ['♥ 由一個普通香港人自己研發，方便大眾嘅交通 APP——一個網站查齊九巴／龍運、城巴、港鐵同綠色小巴，唔使逐個 app 切換。','♥ 由一个普通香港人自己研发，方便大众的交通 APP——一个网站查齐九巴／龙运、城巴、港铁和绿色小巴，不用逐个 app 切换。','♥ Built by an ordinary Hong Konger for everyone — one site for KMB/LWB, Citybus, MTR and green minibuses, no switching between apps.'],
-['資料來源：運輸署、香港鐵路有限公司（港鐵）、九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、各綠色專線小巴營辦商同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、香港铁路有限公司（港铁）、九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、各绿色专线小巴营办商和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Sources: open data from the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), green minibus operators and the Hong Kong Observatory; Address Lookup Service for addresses. Waiting times are for reference; operators prevail.'],
+['資料來源：運輸署、香港鐵路有限公司（港鐵）、九龍巴士（一九三三）有限公司（九巴）、龍運巴士有限公司（龍運）、城巴有限公司（城巴）、各綠色專線小巴營辦商同香港天文台嘅公開數據；地址搜尋用政府地址搜尋服務。等候時間只供參考，以營辦商公佈為準。','资料来源：运输署、香港铁路有限公司（港铁）、九龙巴士（一九三三）有限公司（九巴）、龙运巴士有限公司（龙运）、城巴有限公司（城巴）、各绿色专线小巴营办商和香港天文台的公开数据；地址搜索用政府地址搜索服务。等候时间只供参考，以营办商公布为准。','Sources: open data from the Transport Department, MTR Corporation Limited (MTR), The Kowloon Motor Bus Co. (1933) Ltd (KMB), Long Win Bus Company Limited (LWB), Citybus Limited (Citybus), New Lantao Bus Company (1973) Limited (NLB), green minibus operators and the Hong Kong Observatory; Address Lookup Service for addresses. Waiting times are for reference; operators prevail.'],
 ['完全免費、唔使登入、唔使俾密碼、冇廣告。定位只用嚟查附近路線，唔會儲存或者傳送。','完全免费、不用登录、不用给密码、没有广告。定位只用来查附近路线，不会储存或者传送。','Completely free, no login, no password, no ads. Location is only used to find nearby routes and is never stored or sent anywhere.'],
 ['想支持小弟，可以去下面獨立嘅「☕ 支持小弟（官方收款碼）」卡，嗰度有官方收款碼。','想支持开发者，可以去下面独立的「☕ 支持开发者（官方收款码）」卡，那里有官方收款码。','To support the developer, see the separate “☕ Support the developer (official codes)” card below for the official payment codes.'],
 ['💬 去意見收集箱','💬 去意见收集箱','💬 Go to the feedback box'],
@@ -8452,6 +8467,13 @@ const I18N_PHRASES_V331 = [
 ['暫時冇即時班次','暂时没有即时班次','No live times right now'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V331);
+const I18N_PHRASES_V332 = [
+['嶼巴','屿巴','NLB'],
+['嶼巴車費表','屿巴车费表','NLB fare table'],
+['九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴','九巴 · 城巴 · 港铁 · 绿色小巴 · 屿巴','KMB · Citybus · MTR · Green minibuses · NLB'],
+['按班次表','按班次表','Scheduled'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V332);
 const I18N_PHRASES_V331B = [
 ['♿ 無障礙出口：','♿ 无障碍出口：','♿ Step-free exits: '],
 ['同層出入口','同层出入口','same-level entrance'],
@@ -9212,7 +9234,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.31';
+const APP_VERSION = '3.32';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9581,7 +9603,7 @@ function backupCleanData(d) {
       const key = backupCleanStr(f.key, 200);
       if (!key) return null;
       return { key,
-        mode: [0, 1, 2, 3].includes(Number(f.mode)) ? Number(f.mode) : 0,
+        mode: [0, 1, 2, 3, 4].includes(Number(f.mode)) ? Number(f.mode) : 0,
         code: backupCleanStr(f.code, 20),
         dest: backupCleanStr(f.dest, 80),
         stopName: backupCleanStr(f.stopName, 80),
@@ -10199,6 +10221,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.32', '補返嶼巴 B2／XB2／B2P，查路線終於搜尋到：朋友話查路線搜尋唔到 XB2 同 B2，查證係米等車資料集之前冇嶼巴（新大嶼山巴士）呢間營辦商，所以成個深圳灣 B2 系列都缺席，唔係搜尋壞咗。而家按嶼巴官方公開資料補齊 B2（元朗港鐵站↔深圳灣口岸）、XB2 假日特快（星期六、日及公眾假期，元朗港鐵站 07:35–15:35、深圳灣口岸 17:40–22:40，每20分鐘）同 B2P（天水圍天慈邨↔深圳灣口岸）：查路線打 B2／XB2 即刻搵到（大小寫都得，鍵盤字母都配到），路線詳情逐站睇到，嶼巴官方即時到站時間照接（按班次表嘅會標明），車費同班次按運輸署公開資料（B2／XB2 全程 $15.8，洪水橋起 $11.3；B2P 全程 $11.3），行程規劃同附近最快開出都會包括埋，模式掣多咗「嶼巴」。老實講明：B2X 現時暫停服務、NB2 通宵循環線未有齊公開班次資料，暫時未加；大嶼山其他嶼巴路線亦未包括。嶼巴冇可靠無障礙車隊資料，唔會亂標 ♿。多謝朋友指出 🙏',
+    '补回屿巴 B2／XB2／B2P，查路线终于搜寻到：朋友说查路线搜寻不到 XB2 和 B2，查证是米等车资料集之前没有屿巴（新大屿山巴士）这间营办商，所以整个深圳湾 B2 系列都缺席，不是搜寻坏了。现在按屿巴官方公开资料补齐 B2（元朗港铁站↔深圳湾口岸）、XB2 假日特快（星期六、日及公众假期，元朗港铁站 07:35–15:35、深圳湾口岸 17:40–22:40，每20分钟）和 B2P（天水围天慈邨↔深圳湾口岸）：查路线打 B2／XB2 立刻找到（大小写都可以，键盘字母也配到），路线详情逐站看到，屿巴官方实时到站时间照接（按班次表的会标明），车费和班次按运输署公开资料（B2／XB2 全程 $15.8，洪水桥起 $11.3；B2P 全程 $11.3），行程规划和附近最快开出也会包括，模式按钮多了「屿巴」。老实说明：B2X 现时暂停服务、NB2 通宵循环线未有齐公开班次资料，暂时未加；大屿山其他屿巴路线也未包括。屿巴没有可靠无障碍车队资料，不会乱标 ♿。多谢朋友指出 🙏',
+    'NLB B2 / XB2 / B2P added — route search finds them at last: a friend reported XB2 and B2 could not be found in route search. The cause: the dataset had no New Lantao Bus (NLB) operator at all, so the whole Shenzhen Bay B2 family was missing — search itself was fine. From official NLB open data we have added B2 (Yuen Long MTR Station ↔ Shenzhen Bay Port), XB2 weekend/holiday express (Sat, Sun & public holidays, Yuen Long 07:35–15:35, Shenzhen Bay Port 17:40–22:40, every 20 min) and B2P (Tin Shui Wai Tin Tsz Estate ↔ Shenzhen Bay Port): search B2 / XB2 in either case (keypad letters included), open full stop-by-stop detail, live NLB arrival times connected (timetable-based ones labelled), fares and frequencies from Transport Department open data (B2/XB2 full fare $15.8, $11.3 from Hung Shui Kiu; B2P $11.3), and they now appear in journey planning and the nearby soonest-first list, with a new “NLB” mode chip. Honestly: B2X is currently suspended and the NB2 overnight circular has no complete public frequency data, so neither is added yet; other Lantau NLB routes are not included either. No reliable NLB accessibility fleet data is bundled, so no ♿ badge is guessed. Thank you to our friend for spotting it 🙏'],
   ['v3.31', '附近加「最快開出」一覽，綠色小巴 ETA 消失唔再空白：多謝 Threads 朋友 afterworkaiapps.hk 留言支持，指出行去車站途中想一眼睇晒附近唔同巴士／小巴邊架最快有車走，同埋綠色小巴 ETA 成日突然消失好難估。而家附近頁頂有大掣揀「最近車站」定「⚡ 最快開出」（記住你嘅選擇）：最快開出將附近巴士同綠色小巴撈埋一張表，按等車時間最短排，每行大字寫路線、方向、車站、步行約幾多分鐘（估計）同等車幾多分鐘，仲有「✅ 夠時間／🏃 要快步／❌ 趕唔切呢班」提示——用等車時間減步行時間計，趕唔切嗰班會直接顯示下一班，唔叫你追唔切嘅車。綠色小巴 ETA 突然消失嗰陣，唔會即刻空白：會灰色保留「剛剛消失，可能已開出」加最後見到時間幾分鐘，同時顯示下一班即時時間，冇就俾按班次估算嘅下一班（標明估算）同資料更新時間；過幾分鐘自動清除，重新有時間即恢復正常。附近、路線詳情、車站、收藏同行程入面嘅小巴時間都適用。步行同班次估算以現場為準。另外做埋 Alison 建議嘅快捷出站第一階段：行程港鐵段會建議落車用邊個出口（97 個站出口資料：OpenStreetMap），並列出邊啲出口有升降機／斜道／同層無障礙出入口（90 個站、241 個出口，港鐵開放數據無障礙設施資料，唔係升降機即時狀態）；開咗無障礙模式，會優先建議最近目的地嘅無障礙出口。老實講明：邊卡車邊道門對應邊個出口，港鐵冇公開資料（開放數據只有路線、車費同無障礙設施），米等車唔會估車卡編號；想按出口知邊卡上車，介面會提你用 MTR Mobile「快捷出站」查。',
     '附近加「最快开出」一览，绿色小巴 ETA 消失不再空白：多谢 Threads 朋友 afterworkaiapps.hk 留言支持，指出行去车站途中想一眼看尽附近不同巴士／小巴哪架最快有车走，以及绿色小巴 ETA 经常突然消失很难估。现在附近页顶有大按钮选「最近车站」还是「⚡ 最快开出」（记住你的选择）：最快开出将附近巴士和绿色小巴汇成一张表，按等车时间最短排，每行大字写路线、方向、车站、步行约多少分钟（估计）和等车多少分钟，还有「✅ 够时间／🏃 要快步／❌ 赶不上这班」提示——用等车时间减步行时间计，赶不上那班会直接显示下一班，不叫你追赶不上的车。绿色小巴 ETA 突然消失时，不会即刻空白：会灰色保留「刚刚消失，可能已开出」加最后见到时间几分钟，同时显示下一班即时时间，没有就给按班次估算的下一班（标明估算）和资料更新时间；过几分钟自动清除，重新有时间即恢复正常。附近、路线详情、车站、收藏和行程里面的小巴时间都适用。步行和班次估算以现场为准。另外做埋 Alison 建议的快捷出站第一阶段：行程港铁段会建议下车用哪个出口（97 个站出口资料：OpenStreetMap），并列出哪些出口有升降机／斜道／同层无障碍出入口（90 个站、241 个出口，港铁开放数据无障碍设施资料，不是升降机实时状态）；开了无障碍模式，会优先建议最近目的地的无障碍出口。老实讲明：哪卡车哪道门对应哪个出口，港铁没有公开资料（开放数据只有路线、车费和无障碍设施），米等车不会估车卡编号；想按出口知哪卡上车，界面会提你用 MTR Mobile「快捷出站」查。',
     'Nearby gains a “Soonest first” list, and vanishing green-minibus ETAs no longer go blank — thank you to Threads friend afterworkaiapps.hk, who pointed out that walking to a stop you want one glance at which nearby bus or minibus leaves soonest, and that green-minibus ETAs keep suddenly disappearing. The Nearby page now has big buttons at the top, “Nearest stops” or “⚡ Soonest first” (your choice is remembered): Soonest first merges nearby buses and green minibuses into one list sorted by shortest wait, each row in large text with route, direction, stop, about how many minutes’ walk (estimate) and how long the wait is, plus a “✅ Plenty of time / 🏃 Hurry / ❌ Can’t catch this one” cue worked out from wait minus walk — a bus you cannot catch is replaced by the next one instead of sending you running. When a green-minibus ETA suddenly vanishes it no longer blanks out: a grey “Just disappeared — may have left” note with the last-seen time stays for a few minutes beside the next live time, or a timetable-estimated next bus (labelled estimate) and the data update time when there is none; it clears by itself after a few minutes and normal display returns as soon as times reappear. Applies to minibus times in Nearby, route detail, station, favourites and journeys. Walking and frequency estimates depend on conditions on site. Also phase one of Alison’s quick-exit suggestion: MTR legs now suggest which exit to use when alighting (exit data for 97 stations from OpenStreetMap) and list which exits have a lift, ramp or same-level step-free entrance (90 stations, 241 exits, from MTR open-data barrier-free facilities — not live lift status); with Accessible mode on, the step-free exit nearest your destination is recommended first. Said plainly: which car and door line up with which exit is not published by MTR (its open data covers only lines, fares and barrier-free facilities), so Mai Dang Che does not guess car numbers — the hint points you to “Quick Exit” in MTR Mobile for boarding car by exit.'],
@@ -10466,7 +10491,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11082,8 +11107,8 @@ const mapsTransitUrl = (a, b, option) => googleTransitUrl(a, b, option);
 /* --- state --- */
 const state = {
   tab: 'journey',
-  modes: { nearby: new Set([0, 1, 2, 3]), journey: new Set([0, 1, 2, 3]),
-           routes: new Set([0, 1, 2, 3]) },
+  modes: { nearby: new Set([0, 1, 2, 3, 4]), journey: new Set([0, 1, 2, 3, 4]),
+           routes: new Set([0, 1, 2, 3, 4]) },
   centre: storeJson('manualCentre', null),
   lastGps: null, // in-session GPS fix only; never stored/transmitted
   radius: 500, nearbySort: store.get('nearbySort') === 'eta' ? 'eta' : 'dist',
@@ -13316,7 +13341,7 @@ function updateInlineJourney() {
   // All modes/lines, whatever the nearby filter chips say; pool
   // includes pure-MTR journeys so 港鐵搭法 is always choosable.
   try {
-    const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3]),
+    const pool = planJourneyDiverse(from, to, new Set([0, 1, 2, 3, 4]),
       { maxResults: 30 });
     state.inlineJourney = { key, pool, options: [], from, to,
                             etaAt: Date.now() };
@@ -16272,7 +16297,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.31-web.1' +
+    foot.textContent = '米等車網站版 v3.32-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16281,7 +16306,7 @@ function renderDataStatus() {
       '去「設定」可以檢查同更新資料，網站新版會自動更新。';
   }
   const dd = $('#data-date');
-  if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 綠色小巴</span>' +
+  if (dd) dd.innerHTML = '<span class="appbar-sub-line">九巴 · 城巴 · 港鐵 · 綠色小巴 · 嶼巴</span>' +
     '<span class="appbar-sub-line">路線資料 ' + (DATA.date || '') + '</span>' +
     '<span class="appbar-sub-line">米等車 v' + currentAppVersion() + '版本</span>';
 }
@@ -17634,7 +17659,7 @@ async function renderCommuteCard() {
       const opts = planJourneyDiverse(
         { name: fromP.name, lat: fromP.lat, lng: fromP.lng },
         { name: toP.name, lat: toP.lat, lng: toP.lng },
-        new Set([0, 1, 2, 3]), { maxResults: 10 });
+        new Set([0, 1, 2, 3, 4]), { maxResults: 10 });
       if (opts.length) {
         const best = sortOptions(opts, 'fast', state.fareType)[0];
         journeyLine = (dir === 'work' ? '💼 返工' : '🏠 返屋企') + '：' +
@@ -19386,7 +19411,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.31-web.1';
+    supportVer.textContent = '米等車網站版 v3.32-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
