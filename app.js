@@ -3131,6 +3131,121 @@ const GMB_LIVE_BADGE = {
 function gmbLiveBadgeText(state) {
   return GMB_LIVE_BADGE[state] || GMB_LIVE_BADGE.system;
 }
+/* v3.31 (Threads feedback afterworkaiapps.hk): walking to a stop,
+   riders want one glance at which nearby bus/minibus leaves
+   soonest, and whether they can actually catch it. Buffer =
+   wait minus walk (walk estimated at 75 m/min): >=2 min spare
+   is comfortable, 0-2 means hurry, negative means that bus is
+   not catchable from here — show the next one instead of
+   sending people running for a bus they will miss. */
+function catchState(waitMin, walkMin) {
+  if (waitMin == null || walkMin == null) return null;
+  const buffer = waitMin - walkMin;
+  if (buffer >= 2) return 'ok';
+  if (buffer >= 0) return 'hurry';
+  return 'miss';
+}
+const CATCH_LABEL = {
+  ok: '✅ 夠時間',
+  hurry: '🏃 要快步',
+  miss: '❌ 趕唔切呢班'
+};
+function etaWaitMins(e, nowMs) {
+  if (!e) return null;
+  if (e.at != null) return etaMinsLeft(e.at, nowMs);
+  return e.mins != null ? e.mins : null;
+}
+/* Merge nearby items + their ETAs into soonest-first rows.
+   items: [{route,stop,pos,dist}]; etaMap: Map 'route:stop'->etas
+   (undefined = still loading, [] = no live times). A missed
+   first bus is replaced by the next one as the row's wait, with
+   the missed wait kept for display. No-ETA rows sink to the
+   bottom by distance; ties break by distance then route so the
+   order stays stable between refreshes. */
+function nearbyFastestRows(items, etaMap, nowMs) {
+  const rows = (items || []).map(item => {
+    const etas = etaMap && etaMap.get(item.route + ':' + item.stop);
+    const usable = (etas || [])
+      .map(e => ({ e, wait: etaWaitMins(e, nowMs) }))
+      .filter(x => x.wait != null && x.wait >= -1)
+      .sort((a, b) => a.wait - b.wait);
+    const walkMin = walkMinutes(item.dist || 0);
+    const first = usable[0] || null;
+    const firstCatch = first ? catchState(first.wait, walkMin) : null;
+    const chosen = firstCatch === 'miss' && usable[1]
+      ? usable[1] : first;
+    return {
+      ...item, etas: etas === undefined ? null : etas,
+      walkMin, waitMin: chosen ? chosen.wait : null,
+      firstWaitMin: first ? first.wait : null,
+      missedWaitMin: firstCatch === 'miss' ? first.wait : null,
+      catch: chosen ? catchState(chosen.wait, walkMin) : null,
+      bufferMin: chosen ? chosen.wait - walkMin : null,
+      loading: etas === undefined
+    };
+  });
+  // Catchable buses first by wait; a bus you cannot catch (and
+  // no next one known) sinks below them, no-ETA rows last.
+  const rank = r => r.waitMin == null ? 2 : r.catch === 'miss' ? 1 : 0;
+  rows.sort((a, b) => {
+    const wa = a.waitMin == null ? 9999 : a.waitMin;
+    const wb = b.waitMin == null ? 9999 : b.waitMin;
+    return rank(a) - rank(b) || wa - wb ||
+      (a.dist || 0) - (b.dist || 0) || a.route - b.route;
+  });
+  return rows;
+}
+/* v3.31: green-minibus ETA suddenly vanishing. The etagmb feed
+   can drop a bus that was showing minutes ago (vehicle left,
+   GPS lost, operator stopped supplying) and the row used to go
+   blank, leaving riders guessing. Track per route-stop: when a
+   recently-seen ETA disappears (no times, or the next time
+   jumps far later), keep a grey 'just disappeared, may have
+   left' note with the last-seen clock for a few minutes, next
+   to whatever next time exists. It expires by itself, clears
+   if a similar time reappears, and never re-triggers for the
+   same vanished bus. A failed fetch is unknown, not vanished:
+   callers only feed successful responses in here. */
+const GMB_ETA_GONE_MS = 4 * 60000;
+const GMB_ETA_RECENT_MS = 3 * 60000;
+function trackGmbEta(prev, nextEtas, nowMs) {
+  const st = prev || { lastEtas: null, lastSeenMs: 0, gone: null,
+    goneDoneFor: 0 };
+  const usable = (nextEtas || [])
+    .filter(e => e && etaWaitMins(e, nowMs) != null);
+  let gone = st.gone || null;
+  if (gone && nowMs - gone.sinceMs > GMB_ETA_GONE_MS) {
+    st.goneDoneFor = gone.lastSeenMs;
+    gone = null;
+  }
+  const prevFirst = st.lastEtas && st.lastEtas[0];
+  const prevExpected = prevFirst ? etaWaitMins(prevFirst, nowMs) : null;
+  const recent = st.lastSeenMs &&
+    nowMs - st.lastSeenMs <= GMB_ETA_RECENT_MS;
+  if (usable.length) {
+    const nextWait = etaWaitMins(usable[0], nowMs);
+    if (!gone && recent && prevExpected != null &&
+        prevExpected <= 12 && nextWait - prevExpected >= 9 &&
+        st.goneDoneFor !== st.lastSeenMs) {
+      gone = { sinceMs: nowMs, lastSeenMs: st.lastSeenMs,
+        eta: prevFirst };
+    } else if (gone) {
+      const goneExpected = etaWaitMins(gone.eta, nowMs);
+      if (goneExpected != null && nextWait <= goneExpected + 4) {
+        st.goneDoneFor = gone.lastSeenMs;
+        gone = null; // a similar time is back: recovered
+      }
+    }
+    st.lastEtas = usable;
+    st.lastSeenMs = nowMs;
+  } else if (!gone && recent && prevFirst &&
+      st.goneDoneFor !== st.lastSeenMs) {
+    gone = { sinceMs: nowMs, lastSeenMs: st.lastSeenMs,
+      eta: prevFirst };
+  }
+  st.gone = gone;
+  return { state: st, gone };
+}
 function prioritizeLiveOptions(sorted, limit, opts) {
   const live = sorted.filter(o => o._liveFirst === true);
   const unknown = sorted.filter(o => o._liveFirst !== true &&
@@ -6986,24 +7101,79 @@ function countdownLabel(etas, nowMs) {
    labelled. Never invent an exit letter. */
 const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function mtrStationHint(stopIdx, destLat, destLng, exitsData) {
-  if (routeMode === undefined) return '';
+const STEP_FREE_KIND = {
+  same: '同層出入口', ramp: '斜道', lift: '升降機',
+  liftNonMtr: '升降機（非港鐵管理）'
+};
+/* v3.31 (Alison suggestion, honest phase 1): which exit, and
+   which exits are step-free. Sources checked 2026-12-27:
+   exit letters/positions from OpenStreetMap (97 stations, 645
+   exits, bundled exits.js); step-free exit letters + kind
+   (same-level/ramp/lift) from MTR open-data barrier-free
+   facilities (90 stations, 241 exits, access.js). Car-door to
+   exit mapping is NOT published: MTR open data has only
+   lines/fares/barrier-free CSVs, Exit_Coordinate_X_Y is empty
+   in every row, and 快捷出站 car/door advice lives only inside
+   MTR Mobile. So we never invent a car number; the hint says
+   so and points riders who want it to MTR Mobile. */
+function mtrExitAdvice(stopIdx, destLat, destLng, exitsData,
+    accessData, accessible) {
   const code = stopId(stopIdx);
-  const exits = exitsData && exitsData[code];
-  if (exits && exits.length) {
-    let best = exits[0], bestD = Infinity;
-    if (destLat != null) exits.forEach(e => {
-      if (e.lat == null) return;
-      const d = haversine(destLat, destLng, e.lat, e.lng);
-      if (d < bestD) { bestD = d; best = e; }
+  const raw = (exitsData && exitsData[code]) || [];
+  const byExit = new Map();
+  raw.forEach(e => {
+    if (!e || !e.exit) return;
+    const d = destLat != null && e.lat != null
+      ? haversine(destLat, destLng, e.lat, e.lng) : null;
+    const prev = byExit.get(e.exit);
+    if (!prev || (d != null && (prev.distM == null || d < prev.distM)))
+      byExit.set(e.exit, { exit: e.exit, desc: e.desc || '',
+        lat: e.lat, lng: e.lng, distM: d });
+  });
+  const exits = [...byExit.values()];
+  const stepFree = ((accessData && accessData.exits &&
+    accessData.exits[code]) || []).map(x => {
+      const hit = byExit.get(x.exit);
+      return { exit: x.exit, kind: x.kind,
+        distM: hit ? hit.distM : null,
+        desc: hit ? hit.desc : '' };
     });
-    return '🚪 ' + stopName(stopIdx) + '建議用 ' +
-      '<span class="nowrap">' + escHtml(best.exit) + ' 出口</span>' +
-      (best.desc ? '（' + escHtml(best.desc) + '）' : '') +
-      (bestD !== Infinity ? '，<span class="nowrap">距目的地約 ' +
-        Math.round(bestD) + ' 米</span>' : '') +
-      '（出口資料：OpenStreetMap，僅供參考，以站內指示牌為準）';
+  if (!exits.length && !stepFree.length) return null;
+  const nearest = list => list.filter(x => x.distM != null)
+    .sort((a, b) => a.distM - b.distM)[0] || list[0] || null;
+  let main = nearest(exits);
+  if (accessible && stepFree.length) {
+    const sf = nearest(stepFree);
+    if (sf) main = { exit: sf.exit, desc: sf.desc,
+      distM: sf.distM, stepFreeKind: sf.kind };
   }
+  return { code, main, exits, stepFree,
+    stationStepFree: accessData && accessData.stations
+      ? accessData.stations[code] : null };
+}
+function mtrStationHint(stopIdx, destLat, destLng, exitsData,
+    accessible) {
+  if (routeMode === undefined) return '';
+  const advice = mtrExitAdvice(stopIdx, destLat, destLng,
+    exitsData, ACCESS_DATA, accessible);
+  if (advice && advice.main) {
+    const m = advice.main;
+    let html = '🚪 ' + stopName(stopIdx) + '建議用 ' +
+      '<span class="nowrap">' + escHtml(m.exit) + ' 出口</span>' +
+      (m.desc ? '（' + escHtml(m.desc) + '）' : '') +
+      (m.distM != null ? '，<span class="nowrap">距目的地約 ' +
+        Math.round(m.distM) + ' 米</span>' : '');
+    if (advice.stepFree.length)
+      html += '；♿ 無障礙出口：' + advice.stepFree.map(x =>
+        escHtml(x.exit) + '（' +
+        (STEP_FREE_KIND[x.kind] || x.kind) + '）').join('、') +
+        '（港鐵無障礙設施資料，唔係升降機即時狀態）';
+    html += '（出口資料：OpenStreetMap，僅供參考，以站內指示牌為準）' +
+      '<br>🚇 車廂門對應出口未有公開資料，米等車唔估車卡編號；' +
+      '想按出口知邊卡邊道門上車，可用 MTR Mobile「快捷出站」查。';
+    return html;
+  }
+  const code = stopId(stopIdx);
   const acc = ACCESS_DATA && ACCESS_DATA.stations
     ? ACCESS_DATA.stations[code] : null;
   if (acc === true)
@@ -8257,6 +8427,45 @@ const I18N_PHRASES_V329 = [
 ['紫外線','紫外线','UV '],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V329);
+/* v3.31 nearby soonest-first + GMB ETA vanished */
+const I18N_PHRASES_V331 = [
+['⚡ 最快開出','⚡ 最快开出','⚡ Soonest first'],
+['最近車站','最近车站','Nearest stops'],
+['✅ 夠時間','✅ 够时间','✅ Plenty of time'],
+['🏃 要快步','🏃 要快步','🏃 Hurry'],
+['❌ 趕唔切呢班','❌ 赶不上这班','❌ Can’t catch this one'],
+['趕唔切','赶不上','can’t catch'],
+['步行約 ','步行约 ','Walk about '],
+['分鐘（估計）','分钟（估计）',' min walk (estimate)'],
+['等車 ','等车 ','Wait '],
+['下一班約 ','下一班约 ','Next about '],
+['剛剛消失，可能已開出','刚刚消失，可能已开出','Just disappeared — may have left'],
+['最後見到 ','最后见到 ','last seen '],
+['下一班估計約 ','下一班估计约 ','Next bus estimated in about '],
+['分鐘（按班次估算）','分钟（按班次估算）',' min (timetable estimate)'],
+['下一班暫時冇資料','下一班暂时没有资料','No next-bus data right now'],
+['資料更新 ','资料更新 ','Updated '],
+['班次可能不穩，以現場為準','班次可能不稳，以现场为准','Times may be unstable — check on site'],
+['⚡ 最快開出一覽：附近巴士同綠色小巴按等車時間最短排，步行時間係估計，趕唔切嗰班顯示下一班。',
+ '⚡ 最快开出一览：附近巴士和绿色小巴按等车时间最短排，步行时间是估计，赶不上那班显示下一班。',
+ '⚡ Soonest first: nearby buses and green minibuses sorted by shortest wait. Walking time is an estimate; a bus you can’t catch is replaced by the next one.'],
+['暫時冇即時班次','暂时没有即时班次','No live times right now'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V331);
+const I18N_PHRASES_V331B = [
+['♿ 無障礙出口：','♿ 无障碍出口：','♿ Step-free exits: '],
+['同層出入口','同层出入口','same-level entrance'],
+['斜道','斜道','ramp'],
+['升降機（非港鐵管理）','升降机（非港铁管理）','lift (not MTR-managed)'],
+['升降機','升降机','lift'],
+['（港鐵無障礙設施資料，唔係升降機即時狀態）','（港铁无障碍设施资料，不是升降机实时状态）',' (MTR barrier-free facilities data, not live lift status)'],
+['🚇 車廂門對應出口未有公開資料，米等車唔估車卡編號；想按出口知邊卡邊道門上車，可用 MTR Mobile「快捷出站」查。',
+ '🚇 车厢门对应出口未有公开资料，米等车不估车卡编号；想按出口知哪卡哪道门上车，可用 MTR Mobile「快捷出站」查。',
+ '🚇 Car-door to exit mapping is not published, so Mai Dang Che does not guess car numbers. For which car and door to board for your exit, check “Quick Exit” in MTR Mobile.'],
+['建議用 ','建议用 ','use '],
+['距目的地約 ','距目的地约 ','about '],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V331B);
 Object.keys(HKO_STATION_COORDS).forEach(k => {
   const c = HKO_STATION_COORDS[k];
   I18N_PHRASES.push([k, c[2], c[3]]);
@@ -9003,7 +9212,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.30';
+const APP_VERSION = '3.31';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9990,6 +10199,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.31', '附近加「最快開出」一覽，綠色小巴 ETA 消失唔再空白：多謝 Threads 朋友 afterworkaiapps.hk 留言支持，指出行去車站途中想一眼睇晒附近唔同巴士／小巴邊架最快有車走，同埋綠色小巴 ETA 成日突然消失好難估。而家附近頁頂有大掣揀「最近車站」定「⚡ 最快開出」（記住你嘅選擇）：最快開出將附近巴士同綠色小巴撈埋一張表，按等車時間最短排，每行大字寫路線、方向、車站、步行約幾多分鐘（估計）同等車幾多分鐘，仲有「✅ 夠時間／🏃 要快步／❌ 趕唔切呢班」提示——用等車時間減步行時間計，趕唔切嗰班會直接顯示下一班，唔叫你追唔切嘅車。綠色小巴 ETA 突然消失嗰陣，唔會即刻空白：會灰色保留「剛剛消失，可能已開出」加最後見到時間幾分鐘，同時顯示下一班即時時間，冇就俾按班次估算嘅下一班（標明估算）同資料更新時間；過幾分鐘自動清除，重新有時間即恢復正常。附近、路線詳情、車站、收藏同行程入面嘅小巴時間都適用。步行同班次估算以現場為準。另外做埋 Alison 建議嘅快捷出站第一階段：行程港鐵段會建議落車用邊個出口（97 個站出口資料：OpenStreetMap），並列出邊啲出口有升降機／斜道／同層無障礙出入口（90 個站、241 個出口，港鐵開放數據無障礙設施資料，唔係升降機即時狀態）；開咗無障礙模式，會優先建議最近目的地嘅無障礙出口。老實講明：邊卡車邊道門對應邊個出口，港鐵冇公開資料（開放數據只有路線、車費同無障礙設施），米等車唔會估車卡編號；想按出口知邊卡上車，介面會提你用 MTR Mobile「快捷出站」查。',
+    '附近加「最快开出」一览，绿色小巴 ETA 消失不再空白：多谢 Threads 朋友 afterworkaiapps.hk 留言支持，指出行去车站途中想一眼看尽附近不同巴士／小巴哪架最快有车走，以及绿色小巴 ETA 经常突然消失很难估。现在附近页顶有大按钮选「最近车站」还是「⚡ 最快开出」（记住你的选择）：最快开出将附近巴士和绿色小巴汇成一张表，按等车时间最短排，每行大字写路线、方向、车站、步行约多少分钟（估计）和等车多少分钟，还有「✅ 够时间／🏃 要快步／❌ 赶不上这班」提示——用等车时间减步行时间计，赶不上那班会直接显示下一班，不叫你追赶不上的车。绿色小巴 ETA 突然消失时，不会即刻空白：会灰色保留「刚刚消失，可能已开出」加最后见到时间几分钟，同时显示下一班即时时间，没有就给按班次估算的下一班（标明估算）和资料更新时间；过几分钟自动清除，重新有时间即恢复正常。附近、路线详情、车站、收藏和行程里面的小巴时间都适用。步行和班次估算以现场为准。另外做埋 Alison 建议的快捷出站第一阶段：行程港铁段会建议下车用哪个出口（97 个站出口资料：OpenStreetMap），并列出哪些出口有升降机／斜道／同层无障碍出入口（90 个站、241 个出口，港铁开放数据无障碍设施资料，不是升降机实时状态）；开了无障碍模式，会优先建议最近目的地的无障碍出口。老实讲明：哪卡车哪道门对应哪个出口，港铁没有公开资料（开放数据只有路线、车费和无障碍设施），米等车不会估车卡编号；想按出口知哪卡上车，界面会提你用 MTR Mobile「快捷出站」查。',
+    'Nearby gains a “Soonest first” list, and vanishing green-minibus ETAs no longer go blank — thank you to Threads friend afterworkaiapps.hk, who pointed out that walking to a stop you want one glance at which nearby bus or minibus leaves soonest, and that green-minibus ETAs keep suddenly disappearing. The Nearby page now has big buttons at the top, “Nearest stops” or “⚡ Soonest first” (your choice is remembered): Soonest first merges nearby buses and green minibuses into one list sorted by shortest wait, each row in large text with route, direction, stop, about how many minutes’ walk (estimate) and how long the wait is, plus a “✅ Plenty of time / 🏃 Hurry / ❌ Can’t catch this one” cue worked out from wait minus walk — a bus you cannot catch is replaced by the next one instead of sending you running. When a green-minibus ETA suddenly vanishes it no longer blanks out: a grey “Just disappeared — may have left” note with the last-seen time stays for a few minutes beside the next live time, or a timetable-estimated next bus (labelled estimate) and the data update time when there is none; it clears by itself after a few minutes and normal display returns as soon as times reappear. Applies to minibus times in Nearby, route detail, station, favourites and journeys. Walking and frequency estimates depend on conditions on site. Also phase one of Alison’s quick-exit suggestion: MTR legs now suggest which exit to use when alighting (exit data for 97 stations from OpenStreetMap) and list which exits have a lift, ramp or same-level step-free entrance (90 stations, 241 exits, from MTR open-data barrier-free facilities — not live lift status); with Accessible mode on, the step-free exit nearest your destination is recommended first. Said plainly: which car and door line up with which exit is not published by MTR (its open data covers only lines, fares and barrier-free facilities), so Mai Dang Che does not guess car numbers — the hint points you to “Quick Exit” in MTR Mobile for boarding car by exit.'],
   ['v3.30', '除夕通宵班次改用港鐵公布版本：之前除夕凌晨一律估每8至15分鐘一班，散場時間會估得太耐。而家按港鐵12月19日公布逐綫估算：元旦凌晨00:30–02:30港島綫約3.6分鐘、荃灣綫3.1–3.6分鐘、觀塘綫5分鐘、東鐵綫（金鐘至上水）3.5–6分鐘、屯馬綫3–6分鐘、東涌綫6–8分鐘、南港島綫8分鐘、將軍澳綫6–12分鐘一班；02:30–03:30約8–15分鐘，03:30後約20分鐘。迪士尼綫延長至凌晨2時、每5分鐘一班；東鐵往羅湖尾班車金鐘01:56照舊。平安夜同平日班次冇改。實際班次以港鐵公布同現場為準。',
     '除夕通宵班次改用港铁公布版本：之前除夕凌晨一律估每8至15分钟一班，散场时间会估得太久。现在按港铁12月19日公布逐线估算：元旦凌晨00:30–02:30港岛线约3.6分钟、荃湾线3.1–3.6分钟、观塘线5分钟、东铁线（金钟至上水）3.5–6分钟、屯马线3–6分钟、东涌线6–8分钟、南港岛线8分钟、将军澳线6–12分钟一班；02:30–03:30约8–15分钟，03:30后约20分钟。迪士尼线延长至凌晨2时、每5分钟一班；东铁往罗湖尾班车金钟01:56照旧。平安夜和平日班次没有改。实际班次以港铁公布和现场为准。',
     'New Year’s Eve overnight frequencies now follow the MTR announcement: previously the whole night was estimated at every 8–15 minutes, overstating post-countdown journeys. Now estimated per line from the MTR 19 Dec announcement — 00:30–02:30 on 1 Jan: Island about every 3.6 min, Tsuen Wan 3.1–3.6, Kwun Tong 5, East Rail (Admiralty–Sheung Shui) 3.5–6, Tuen Ma 3–6, Tung Chung 6–8, South Island 8, Tseung Kwan O 6–12; 02:30–03:30 about 8–15 min, after 03:30 about 20 min. Disneyland Resort Line to 02:00 every 5 min; last East Rail train to Lo Wu still leaves Admiralty at 01:56. Christmas Eve and normal days unchanged. Actual services follow MTR announcements and conditions on the night.'],
@@ -10254,7 +10466,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10270,6 +10482,8 @@ if (typeof module !== 'undefined' && module.exports) {
     mtrInterchangeMinutes, isMtrInterchangePair, transferMinutesAt,
     transferMinutesBetween, transferMinutesSum,
     gmbInEtaSystem, gmbLiveStateFromEtas, gmbLiveBadgeText,
+    catchState, CATCH_LABEL, nearbyFastestRows, trackGmbEta,
+    GMB_ETA_GONE_MS,
     GMB_LIVE_BADGE,
     isChristmasPeriod, XMAS_GREETING,
     isNewYearPeriod, newYearGreeting, NY_GREETING, SHARE_STRINGS, SHARE_SITE_URL,
@@ -10322,7 +10536,7 @@ if (typeof module !== 'undefined' && module.exports) {
     roadSegmentSpeedKmh, rideMinutes,
     rainActive, rainBoostSort, shareJourneyText,
     commuteDirection, countdownLabel, etaTargetMs, etaMinsLeft,
-    etaCountdownText, mtrStationHint, I18N, LANGS, t,
+    etaCountdownText, mtrStationHint, mtrExitAdvice, STEP_FREE_KIND, I18N, LANGS, t,
     I18N_PHRASES, translateUiText, STREET_NAMES, titleCaseEn,
     registerPlaceNames, placeDisplayName, googleTransitUrl, googleWalkUrl,
     MAP_OPEN_MODES, mapOpenModeOf, googlePinUrl, googleRouteStopsUrl,
@@ -10872,7 +11086,8 @@ const state = {
            routes: new Set([0, 1, 2, 3]) },
   centre: storeJson('manualCentre', null),
   lastGps: null, // in-session GPS fix only; never stored/transmitted
-  radius: 500, nearbySort: 'dist', nearbyList: [], nearbyEta: new Map(),
+  radius: 500, nearbySort: store.get('nearbySort') === 'eta' ? 'eta' : 'dist',
+  nearbyList: [], nearbyEta: new Map(),
   jFrom: null, jTo: null, jTimeMode: 'now', jSearched: false,
   detailRoute: null, detailTimer: null, detailOpts: null,
   detailReturnScroll: 0,
@@ -11108,14 +11323,41 @@ function initOfflineStatus() {
   }
   setInterval(refreshOfflineBanner, 30000);
 }
-function etaChipsHtml(etas) {
+function gmbGoneHtml(etas, ctx) {
+  const gone = etas && etas.goneInfo;
+  if (!gone) return '';
+  let html = '<span class="eta-chip gone">⚠️ 剛剛消失，可能已開出' +
+    '（最後見到 ' + clockText(gone.lastSeenMs) + '）</span>';
+  const usable = etas.filter(e => e && e.mins != null);
+  if (!usable.length) {
+    let est = null;
+    if (ctx && ctx.route != null) {
+      try {
+        const nd = nextDeparture(ctx.route, ctx.pos || 0,
+          Date.now(), 240);
+        if (nd && nd.waitMin != null) est = Math.round(nd.waitMin);
+      } catch (e) { est = null; }
+    }
+    html += est != null
+      ? '<span class="eta-chip none">下一班估計約 ' + est +
+        ' 分鐘（按班次估算）</span>'
+      : '<span class="eta-chip none">下一班暫時冇資料</span>';
+  }
+  if (etas.fetchedAt)
+    html += '<span class="eta-rmk">資料更新 ' +
+      clockText(etas.fetchedAt) + ' · 班次可能不穩，以現場為準</span>';
+  return html;
+}
+function etaChipsHtml(etas, ctx) {
   if (etas == null) return '<span class="eta-chip none">載入中…</span>';
+  const goneHtml = gmbGoneHtml(etas, ctx);
   if (!etas.length || etas.every(e => e.mins == null)) {
     const rmk = etas.map(e => e.rmk).filter(Boolean)[0];
-    return '<span class="eta-chip none">暫時冇車' +
-      (rmk ? ' · ' + esc(rmk) : '') + '</span>';
+    return goneHtml + (goneHtml ? ''
+      : '<span class="eta-chip none">暫時冇車' +
+        (rmk ? ' · ' + esc(rmk) : '') + '</span>');
   }
-  return etas.filter(e => e.mins != null).map(e => {
+  return goneHtml + etas.filter(e => e.mins != null).map(e => {
     return '<span class="eta-chip' + (e.mins <= 3 ? ' soon' : '') + '">' +
       etaSpanHtml(e) + '</span>' +
       (e.rmk ? '<span class="eta-rmk">' + esc(e.rmk) + '</span>' : '');
@@ -11123,6 +11365,10 @@ function etaChipsHtml(etas) {
 }
 /* v3.14: per-route GMB live state learned from real fetches. */
 const gmbLiveCache = new Map();
+/* v3.31: per route-stop GMB ETA disappearance tracking (session
+   only, never stored). fetchEta feeds every successful GMB
+   response through trackGmbEta and stamps the result. */
+const gmbEtaTrack = new Map();
 function gmbLiveBadgeHtml(routeIdx) {
   if (!gmbInEtaSystem(routeIdx)) return '';
   const st = gmbLiveCache.get(routeIdx) || 'system';
@@ -11151,6 +11397,12 @@ async function fetchEta(routeIdx, stopIdx, pos) {
       gmbLiveCache.set(routeIdx, st);
       refreshGmbLiveBadges(routeIdx);
     }
+    const key = routeIdx + ':' + stopIdx + ':' + pos;
+    const tracked = trackGmbEta(gmbEtaTrack.get(key), etas,
+      Date.now());
+    gmbEtaTrack.set(key, tracked.state);
+    etas.goneInfo = tracked.gone;
+    etas.fetchedAt = Date.now();
   }
   return etas;
 }
@@ -12985,9 +13237,13 @@ function refreshInlineJourneyEtas(box, options) {
     box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
       leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
       if (etas && etas.length && etas[0].mins != null)
-        el.innerHTML = etaChipsPairHtml(etas);
+        el.innerHTML = gmbGoneHtml(etas,
+          { route: leg.route, pos: leg.boardPos }) +
+          etaChipsPairHtml(etas);
       else
-        el.innerHTML = '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
+        el.innerHTML = (etas ? gmbGoneHtml(etas,
+            { route: leg.route, pos: leg.boardPos }) : '') +
+          '<span class="eta-chip none">暫時冇即時班次，唔代表而家有車；等車約 ' +
           leg.waitMin + ' 分鐘（估計）</span>';
     });
   }));
@@ -13209,6 +13465,28 @@ function setCentre(centre, label, save) {
   updateReturnLocationBtn();
   renderNearby(true);
 }
+/* v3.31: catch cue for one nearby row (colour + words, never
+   colour alone). Missed first bus names the next one. */
+function catchChipHtml(item, etas) {
+  if (!etas) return '';
+  const row = nearbyFastestRows([item],
+    new Map([[item.route + ':' + item.stop, etas]]))[0];
+  if (!row || row.waitMin == null)
+    return '<span class="catch-chip none">暫時冇即時班次</span>';
+  const waitText = w => w <= 0 ? '即將到站' : w + ' 分鐘';
+  const walkText = '步行約 ' +
+    Math.max(1, Math.round(row.walkMin)) + ' 分鐘（估計）';
+  if (row.missedWaitMin != null)
+    return '<span class="catch-chip miss">' + CATCH_LABEL.miss +
+      '（' + waitText(row.missedWaitMin) + '）</span>' +
+      '<span class="catch-chip ' + row.catch + '">下一班約 ' +
+      waitText(row.waitMin) + ' · ' + CATCH_LABEL[row.catch] +
+      '</span><span class="catch-walk">' + walkText + '</span>';
+  return '<span class="catch-chip ' + row.catch + '">' +
+    CATCH_LABEL[row.catch] + '</span>' +
+    '<span class="catch-walk">' + walkText + ' · 等車 ' +
+    waitText(row.waitMin) + '</span>';
+}
 async function renderNearby(fetchEtas) {
   const gen = ++nearbyRenderGen;
   updateInlineJourney();
@@ -13234,19 +13512,16 @@ async function renderNearby(fetchEtas) {
   }
   const shown = list.slice(0, 40);
   const etaOf = item => state.nearbyEta.get(item.route + ':' + item.stop);
-  const sorted = state.nearbySort === 'eta'
-    ? [...shown].sort((a, b) => {
-        const ea = etaOf(a), eb = etaOf(b);
-        const ma = ea && ea.length && ea[0].mins != null ? ea[0].mins : 999;
-        const mb = eb && eb.length && eb[0].mins != null ? eb[0].mins : 999;
-        return ma - mb || a.dist - b.dist;
-      })
+  const fastest = state.nearbySort === 'eta';
+  const sorted = fastest
+    ? nearbyFastestRows(shown, state.nearbyEta)
     : shown;
   box.innerHTML =
     '<p class="hint" style="margin:2px 2px 10px">' + esc(listCentre.label || '') +
     '附近上車嘅路線 · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
     (list.length > shown.length ? '（顯示最近 ' + shown.length + ' 條）' : '') +
     ' · 即時時間自動更新</p>' +
+    (fastest ? '<p class="hint fastest-hint">⚡ 最快開出一覽：附近巴士同綠色小巴按等車時間最短排，步行時間係估計，趕唔切嗰班顯示下一班。</p>' : '') +
     sorted.map(item => {
       const r = item.route;
       return '<div class="result-card" data-open-route="' + r +
@@ -13263,7 +13538,11 @@ async function renderNearby(fetchEtas) {
         '<a class="map-link" href="#" data-walk="' + item.stop + '">Google 地圖點行 ›</a>' +
         ' <span class="open-hint">㩒入睇全線等車時間 ›</span></div>' +
         '<div class="eta-row" data-eta-for="' + r + ':' + item.stop + '">' +
-        etaChipsHtml(etaOf(item) === undefined ? null : etaOf(item)) + '</div>' +
+        etaChipsHtml(etaOf(item) === undefined ? null : etaOf(item),
+        { route: r, pos: item.pos }) + '</div>' +
+        '<div class="catch-row" data-catch-for="' + r + ':' +
+        item.stop + '">' +
+        catchChipHtml(item, etaOf(item)) + '</div>' +
         lastBusHtml(r, item.pos) +
         '<div class="action-row"><button class="btn small" data-countdown="' +
         r + ':' + item.stop + ':' + item.pos + '">' + T('countdown') +
@@ -13288,7 +13567,11 @@ async function renderNearby(fetchEtas) {
     if (gen !== nearbyRenderGen) return; // centre/list changed meanwhile
     state.nearbyEta.set(item.route + ':' + item.stop, etas || []);
     const el = box.querySelector('[data-eta-for="' + item.route + ':' + item.stop + '"]');
-    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas,
+        { route: item.route, pos: item.pos }) : etaFailedHtml());
+    const catchEl = box.querySelector('[data-catch-for="' +
+      item.route + ':' + item.stop + '"]');
+    if (catchEl) catchEl.innerHTML = catchChipHtml(item, etas);
     if (--pending === 0 && state.nearbySort === 'eta' && state.tab === 'nearby')
       renderNearby(false);
   });
@@ -14897,7 +15180,8 @@ async function loadDetailEtas(routeIdx) {
     const etas = await fetchEta(routeIdx, stopIdx, pos);
     if (state.detailRoute !== routeIdx) return;
     const el = document.querySelector('[data-detail-eta="' + pos + '"]');
-    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas,
+      { route: routeIdx, pos }) : etaFailedHtml());
   });
 }
 function detailFareHtml(routeIdx, boardPos) {
@@ -15988,7 +16272,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.30-web.1' +
+    foot.textContent = '米等車網站版 v3.31-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -16515,7 +16799,7 @@ function mtrHintHtml(leg, dest) {
   if (routeMode(leg.route) !== 3) return '';
   const hint = mtrStationHint(leg.alightStop,
     dest ? dest.lat : null, dest ? dest.lng : null,
-    window.MTR_EXITS || null);
+    window.MTR_EXITS || null, accessModeOn());
   return hint ? '<div class="mtr-hint">' + hint + '</div>' : ''; // hint escapes its data parts; contains nowrap spans (v2.23)
 }
 /* 1. full-screen big countdown */
@@ -17823,7 +18107,8 @@ async function loadStationEtas(stopIdx) {
     const etas = await fetchEta(item.route, item.stop, item.pos);
     if (state.stationStop !== stopIdx) return;
     const el = document.querySelector('[data-station-eta="' + i + '"]');
-    if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
+    if (el) el.innerHTML = (etas ? etaChipsHtml(etas,
+      { route: item.route, pos: item.pos }) : etaFailedHtml());
   });
 }
 function openStation(stopIdx) {
@@ -18891,11 +19176,16 @@ async function init() {
     state.nearbyEta.clear();
     renderNearby(true);
   }));
-  $$('#nearby-sort button').forEach(b => b.addEventListener('click', () => {
-    $$('#nearby-sort button').forEach(x => x.classList.toggle('on', x === b));
-    state.nearbySort = b.dataset.s;
-    renderNearby(false);
-  }));
+  $$('#nearby-sort button').forEach(b => {
+    b.classList.toggle('on', b.dataset.s === state.nearbySort);
+    b.addEventListener('click', () => {
+      $$('#nearby-sort button').forEach(x =>
+        x.classList.toggle('on', x === b));
+      state.nearbySort = b.dataset.s;
+      store.set('nearbySort', state.nearbySort);
+      renderNearby(false);
+    });
+  });
   if (state.centre) {
     // Remembered centre is always a manual place (GPS never stored);
     // keep it, but show the one-tap return button straight away.
@@ -19096,7 +19386,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.30-web.1';
+    supportVer.textContent = '米等車網站版 v3.31-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
