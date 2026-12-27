@@ -6283,6 +6283,81 @@ function favReminderAt(nowMs, etaMins, leadMin) {
   const at = nowMs + (etaMins - leadMin) * 60000;
   return at > nowMs + 20000 ? at : null;
 }
+/* v3.40 pure helpers: last-bus due window, arrival alert, voice
+   language, station favourites, nearby station list, ETA source. */
+function lastBusDue(lastMs, nowMs, leadMin) {
+  if (!lastMs) return false;
+  const mins = (lastMs - nowMs) / 60000;
+  return mins > 0 && mins <= (leadMin || 30);
+}
+function arrivalAlertDue(mins, threshold) {
+  return mins != null && mins >= 0 && mins <= (threshold == null ? 2 : threshold);
+}
+function voiceLangFor(lang) {
+  return lang === 'en' ? 'en-HK' : lang === 'sc' ? 'zh-CN' : 'yue-Hant-HK';
+}
+function etaSourceLabel(eta) {
+  if (!eta) return '';
+  return /按班次表/.test(eta.rmk || '') ? '按班次表' : '即時';
+}
+function stationFavKey(stopIdx) {
+  return stopMode(stopIdx) + '|' + stopId(stopIdx) + '|' + stopName(stopIdx);
+}
+function cleanFavStations(list) {
+  const seen = new Set(), out = [];
+  for (const x of (Array.isArray(list) ? list : []).slice(0, 100)) {
+    if (!x || typeof x !== 'object') continue;
+    const name = String(x.name || '').trim().slice(0, 80);
+    const sid = String(x.stopId || '').trim().slice(0, 60);
+    const mode = [0,1,2,3,4,5,6].includes(Number(x.mode)) ? Number(x.mode) : 0;
+    if (!name || !sid) continue;
+    const key = mode + '|' + sid + '|' + name;
+    if (seen.has(key)) continue;
+    seen.add(key); out.push({ mode, stopId: sid, name });
+  }
+  return out;
+}
+function resolveFavStation(fav) {
+  for (let i = 0; i < DATA.stops.length; i++)
+    if (stopMode(i) === fav.mode && stopId(i) === fav.stopId &&
+        stopName(i) === fav.name) return i;
+  for (let i = 0; i < DATA.stops.length; i++)
+    if (stopMode(i) === fav.mode && stopId(i) === fav.stopId) return i;
+  return null;
+}
+function nearbyStationList(lat, lng, radiusM, modes, limit) {
+  const byKey = new Map();
+  for (const { stop, dist } of stopsNear(lat, lng, radiusM)) {
+    if (modes && !modes.has(stopMode(stop))) continue;
+    const key = stopMode(stop) + '|' + stopName(stop);
+    const cur = byKey.get(key);
+    const routes = new Set((stopRoutes[stop] || [])
+      .filter(([r, pos]) => pos < routeStops(r).length - 1)
+      .map(([r]) => routeCode(r)));
+    if (!cur) byKey.set(key, { stop, dist, routes });
+    else {
+      routes.forEach(c => cur.routes.add(c));
+      if (dist < cur.dist) { cur.stop = stop; cur.dist = dist; }
+    }
+  }
+  return [...byKey.values()]
+    .filter(x => x.routes.size)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, limit || 20)
+    .map(x => ({ stop: x.stop, dist: x.dist,
+      routeCount: x.routes.size,
+      codes: [...x.routes].slice(0, 8) }));
+}
+/* Get-off staging: 2 = alert now, 1 = early heads-up, 0 = wait.
+   Requires approach evidence for the final alert unless very
+   close, so a passing parallel road does not false-fire. */
+function getOffStage(dAlight, dPrev, dPrevPrev, lastDAlight) {
+  const approaching = lastDAlight == null || dAlight <= lastDAlight + 30;
+  if (dAlight < 350 || (dPrev < 200 && dAlight < 700 && approaching))
+    return 2;
+  if (dPrevPrev < 250 && dAlight >= 350) return 1;
+  return 0;
+}
 
 /* ---------- service disruption (pure matching) ----------
    Disruption item: {id, source, title, detail, lines:[MTR line names],
@@ -9515,7 +9590,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.39';
+const APP_VERSION = '3.40';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -9838,7 +9913,7 @@ const BACKUP_SETTING_KEYS = ['theme', 'lang', 'fontSize', 'verseOff',
   'accessMode', 'fareType', 'sortMode', 'jModePref', 'leadMin',
   'rainBoost', 'commuteOff', 'smartSuggestOff', 'getOffVibrate',
   'routeSearchMode', 'dataAutoCheck', 'nightSafety', 'mapOpenMode',
-  'basemapProvider'];
+  'basemapProvider', 'lastBusAuto', 'arrivalAlert'];
 const BACKUP_SETTING_VALUES = {
   lang: ['tc', 'sc', 'en'],
   fontSize: ['standard', 'large', 'xl'],
@@ -9852,7 +9927,8 @@ const BACKUP_SETTING_VALUES = {
   routeSearchMode: ['code', 'text'], dataAutoCheck: ['0', '1'],
   nightSafety: ['on', 'off', ''],
   mapOpenMode: ['inapp', 'google'],
-  basemapProvider: ['osm', 'landsd']
+  basemapProvider: ['osm', 'landsd'], lastBusAuto: ['0','1'],
+  arrivalAlert: ['0','1']
 };
 function backupCleanStr(v, max) {
   return typeof v === 'string' ? v.trim().slice(0, max || 120) : '';
@@ -9937,6 +10013,7 @@ function backupCleanData(d) {
     }
   }
   return { favourites, favDestinations, favGroups, favJourneys,
+           favStations: cleanFavStations(src.favStations),
            savedPlaces, settings: backupCleanSettings(src.settings) };
 }
 function buildBackup(data, nowMs) {
@@ -10020,7 +10097,7 @@ function backupCounts(data) {
   return { favourites: d.favourites.length,
     destinations: d.favDestinations.length,
     groups: d.favGroups.length,
-    journeys: d.favJourneys.length,
+    journeys: d.favJourneys.length, stations: d.favStations.length,
     settings: Object.keys(d.settings).length };
 }
 /* Merge: keep current, add imported items not already present
@@ -10066,10 +10143,15 @@ function mergeBackup(current, imported, mode) {
   const journeyKeys = new Set(cur.favJourneys.map(journeyKey));
   const favJourneys = [...cur.favJourneys,
     ...imp.favJourneys.filter(j => !journeyKeys.has(journeyKey(j)))];
+  const stKeys = new Set(cur.favStations.map(x =>
+    x.mode + '|' + x.stopId + '|' + x.name));
+  const favStations = [...cur.favStations,
+    ...imp.favStations.filter(x =>
+      !stKeys.has(x.mode + '|' + x.stopId + '|' + x.name))];
   const savedPlaces = { ...imp.savedPlaces, ...cur.savedPlaces };
   const settings = { ...imp.settings, ...cur.settings };
   return { favourites, favDestinations, favGroups: groups,
-           favJourneys, savedPlaces, settings };
+           favJourneys, favStations, savedPlaces, settings };
 }
 const BACKUP_STRINGS = {
   tc: { title: '💾 收藏備份／還原',
@@ -10507,6 +10589,9 @@ function toggleFavCollapse(map, id) {
 }
 
 const CHANGELOG = [
+  ['v3.40', '米揀咗 6、7、8、11、12、16、17：站點收藏、附近車站清單、語音搜尋、尾班同到站提示、落車提醒加強。站點收藏：喺車站頁㩒 ☆ 收藏成個站，收藏頁新加「🚏 收藏車站」，㩒入去睇晒嗰站所有車同等車時間，備份／還原都包括。附近頁新加「🚏 附近車站」清單，按距離排，㩒入去睇嗰站所有車。語音搜尋：去邊度目的地同附近搜尋旁邊有 🎤 大掣，講廣東話目的地就幫你填入搜尋（裝置／瀏覽器支援語音辨識先用到，唔支援會老實話你知，照打字就得；語音由裝置辨識，米等車唔儲存錄音）。尾班車提示：設定可以開「尾班車自動提示」，收藏路線尾班前 30 分鐘開收藏頁會大大隻字提示兼震機一次（唔係出發倒數，唔會催你出門）；網站版要頁面開住先提示到，App 版照舊可以逐條設定尾班提醒通知。收藏到站提示：設定開咗之後，收藏頁開住嗰陣架車 2 分鐘內到會震機提示一次；網站版閂咗頁面就唔會響。落車提醒加強：仲有兩個站會先輕震提示「準備落車」，下一站先全屏大字加強震，仲要確認緊係接近落車站先響，減少誤震。港鐵巴士即時到站：按港鐵官方規格再核實咗實作（POST routeName、busStopId 對站、isScheduled 標「按班次表」、冇車哨兵值唔顯示），等車時間會分清「即時」定「按班次表」；12月28日凌晨實測官方伺服器深夜無回應，未能即場驗證到即時數據，已記入每日檢查日間再驗，唔扮已驗證，攞唔到即時會用班次估算並標明。通知、震機同語音要真機先驗到，請米試吓話返我知。',
+    '米选了 6、7、8、11、12、16、17：站点收藏、附近车站清单、语音搜寻、尾班和到站提示、下车提醒加强。站点收藏：在车站页按 ☆ 收藏整个站，收藏页新加「🚏 收藏车站」，按进去看完该站所有车和等车时间，备份／还原都包括。附近页新加「🚏 附近车站」清单，按距离排，按进去看该站所有车。语音搜寻：去边度目的地和附近搜寻旁边有 🎤 大按钮，讲广东话目的地就帮你填入搜寻（装置／浏览器支持语音辨识才用到，不支持会老实告诉你，照打字就行；语音由装置辨识，米等车不储存录音）。尾班车提示：设置可以开「尾班车自动提示」，收藏路线尾班前 30 分钟开收藏页会大大只字提示兼震机一次（不是出发倒数，不会催你出门）；网站版要页面开着才提示到，App 版照旧可以逐条设定尾班提醒通知。收藏到站提示：设置开了之后，收藏页开着时车 2 分钟内到会震机提示一次；网站版关了页面就不会响。下车提醒加强：还有两个站会先轻震提示「准备下车」，下一站才全屏大字加强震，还要确认真是接近下车站才响，减少误震。港铁巴士实时到站：按港铁官方规格再核实了实作（POST routeName、busStopId 对站、isScheduled 标「按班次表」、没有车哨兵值不显示），等车时间会分清「实时」还是「按班次表」；12月28日凌晨实测官方服务器深夜无回应，未能即场验证到实时数据，已记入每日检查日间再验，不扮已验证，拿不到实时会用班次估算并标明。通知、震机和语音要真机才验到，请米试试告诉我。',
+    'Mai picked items 6, 7, 8, 11, 12, 16 and 17: saved stations, nearby station list, voice search, last-bus and arrival alerts, stronger get-off reminders. Saved stations: tap ☆ on a station page to save the whole station; Favourites gains a “🚏 Saved stations” section — tap to see every route and waiting time at that station, and backup/restore includes them. Nearby gains a “🚏 Nearby stations” list sorted by distance; tap a station to see all its routes. Voice search: a big 🎤 button beside the destination and Nearby search boxes — say a destination in Cantonese and it fills the search (only where the device/browser supports speech recognition; if not, it says so plainly and typing still works; recognition runs on your device and Mai Dang Che stores no audio). Last-bus alert: turn on “automatic last-bus alert” in Settings and opening Favourites within 30 minutes of a saved route’s last bus shows a large warning and vibrates once (not a leave-now countdown); on the website the page must be open, while the app keeps per-route last-bus notification reminders. Saved-route arrival alert: with it on in Settings, while Favourites is open a saved bus arriving within 2 minutes vibrates once; closing the website page stops it. Get-off reminders: a gentle buzz two stops ahead (“get ready”), then the full-screen alert at the next stop, only once you are confirmed approaching your stop, to cut false alarms. MTR Bus live arrivals: implementation re-checked against the official MTR spec (POST routeName, busStopId matching, isScheduled labelled “timetable”, no-service sentinel hidden) and waiting times now distinguish live from timetable; a real test in the early hours of 28 Dec found the official server not responding overnight, so live data could not be verified on the spot — it is logged for daytime re-verification in the daily check, not claimed as verified, and timetable estimates are labelled when live data is unavailable. Notifications, vibration and voice need a real phone to confirm — please try them and tell me.'],
   ['v3.39', '分享圖 QR 排版修復：米截圖發現行程分享圖底部 QR code 俾網址文字遮住一部分，影響掃碼。而家 QR 完整露出連留白邊，底部文字全部縮喺 QR 左邊欄位，網址太長自動縮細字，唔再重疊；掃碼提示三語同步（之前簡體同英文圖都出繁體字，一併改返）。節日卡同求助卡冇 QR，檢查過冇重疊。日期保留，冇付款 QR、冇版本號，QR 已解碼驗證係米等車網站。',
     '分享图 QR 排版修复：米截图发现行程分享图底部 QR code 被网址文字遮住一部分，影响扫码。现在 QR 完整露出连留白边，底部文字全部缩在 QR 左边栏位，网址太长自动缩小字，不再重叠；扫码提示三语同步（之前简体和英文图都出繁体字，一并改回）。节日卡和求助卡没有 QR，检查过没有重叠。日期保留，没有付款 QR、没有版本号，QR 已解码验证是米等车网站。',
     'Share-image QR layout fix: Mai’s screenshot showed the website QR at the bottom of journey share images partly covered by the URL text, which could affect scanning. The QR now sits fully clear with its quiet zone, all footer text stays in the column to its left, and the long URL shrinks to fit instead of overlapping; the scan hint now follows your language (Simplified and English images previously showed Traditional text). Festival and help cards carry no QR and were checked clear of overlap. Date kept, no payment QR, no version number, and the QR was decode-verified as the Mai Dang Che site.'],
@@ -10798,7 +10883,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -10932,7 +11017,9 @@ if (typeof module !== 'undefined' && module.exports) {
     pendingRouteNote,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
-    lastDeparture, leaveReminderAt, favReminderAt,
+    lastDeparture, leaveReminderAt, favReminderAt, lastBusDue,
+    arrivalAlertDue, voiceLangFor, etaSourceLabel, cleanFavStations,
+    nearbyStationList, getOffStage,
     legDisruptions, optionDisruption, validateDataset, validateFreq,
     parseCsvRows, buildDatasetFromSources, remapByRouteIdentity,
     parseMtrRyg, parseMtrAlerts, parseTdNotices, stripHtml,
@@ -11504,6 +11591,7 @@ const state = {
   traffic: null, trafficAt: 0, trafficTimer: null, jTrafficCtx: null,
   favs: storeJson('favourites', []),
   favGroups: storeJson('favGroups', []), // v3.16 custom groups
+  favStations: cleanFavStations(storeJson('favStations', [])), // v3.40
   favGroupFilter: store.get('favGroupFilter') || 'all',
   lastLiveAt: Number(store.get('lastLiveAt')) || 0,
   offlineCacheAt: Number(store.get('offlineCacheAt')) || 0,
@@ -13960,7 +14048,22 @@ async function renderNearby(fetchEtas) {
   const sorted = fastest
     ? nearbyFastestRows(shown, state.nearbyEta)
     : shown;
-  box.innerHTML =
+  const nearStations = nearbyStationList(listCentre.lat,
+    listCentre.lng, state.radius, state.modes.nearby, 20);
+  const stationListHtml = nearStations.length
+    ? '<details class="card nearby-stations"><summary>🚏 附近車站（' +
+      nearStations.length + ' 個站，按距離排）</summary>' +
+      nearStations.map(x =>
+        '<button type="button" class="nearby-station-row" ' +
+        'data-open-station="' + x.stop + '"><span><b>' +
+        esc(stopName(x.stop)) + '</b> <span class="rc-sub">' +
+        MODE_NAMES[stopMode(x.stop)] + ' · ' + x.routeCount +
+        ' 條路線：' + esc(x.codes.join('、')) +
+        '</span></span><span class="nowrap">約 ' +
+        Math.round(x.dist) + ' 米 ›</span></button>').join('') +
+      '</details>'
+    : '';
+  box.innerHTML = stationListHtml +
     '<p class="hint" style="margin:2px 2px 10px">' + esc(listCentre.label || '') +
     '附近上車嘅路線 · ' + state.radius + ' 米內 ' + list.length + ' 條路線' +
     (list.length > shown.length ? '（顯示最近 ' + shown.length + ' 條）' : '') +
@@ -16230,7 +16333,171 @@ async function renderFavs() {
     const [r, pos] = resolved;
     const etas = await fetchEta(r, routeStops(r)[pos], pos);
     if (el) el.innerHTML = (etas ? etaChipsHtml(etas) : etaFailedHtml());
+    maybeArrivalAlert(f, etas);
   });
+}
+/* v3.40 item 17: saved-route arrival alert while Favourites open. */
+const arrivalAlerted = new Set();
+function maybeArrivalAlert(f, etas) {
+  if (store.get('arrivalAlert') !== '1' || !etas || !etas.length)
+    return;
+  const e = etas.find(x => arrivalAlertDue(x.mins, 2));
+  if (!e) return;
+  const key = f.key + '|' + (e.at || Math.round(Date.now() / 600000));
+  if (arrivalAlerted.has(key)) return;
+  arrivalAlerted.add(key);
+  try {
+    if (bridge && bridge.vibrate) bridge.vibrate();
+    else if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  } catch (err) {}
+  toastMsg('🔔 ' + f.code + ' 往' + f.dest + '就快到「' +
+    f.stopName + '」（約 ' + Math.max(0, e.mins) + ' 分鐘）');
+}
+/* v3.40 item 7: automatic last-bus heads-up for saved routes.
+   Not a leave-now countdown: only warns the last bus is near. */
+function checkLastBusAlerts() {
+  const box = $('#fav-lastbus-alert');
+  if (!box) return;
+  if (store.get('lastBusAuto') !== '1') { box.innerHTML = ''; return; }
+  const now = Date.now(), hits = [];
+  for (const f of state.favs) {
+    const resolved = favKeyIndex.get(f.key);
+    if (!resolved) continue;
+    const last = lastDeparture(resolved[0], resolved[1], now);
+    if (lastBusDue(last, now, 30))
+      hits.push({ f, last });
+  }
+  box.innerHTML = hits.map(h =>
+    '<div class="card lastbus-alert-card"><strong>🌙 尾班車提示：' +
+    esc(h.f.code) + ' 往' + esc(h.f.dest) + '</strong>' +
+    '<p class="hint">' + esc(h.f.stopName) + '今晚尾班車約 ' +
+    clockText(h.last) + ' 開出（按班次頻率估計，唔係確實時間），' +
+    '唔好錯過。網站版要頁面開住先提示到。</p></div>').join('');
+  const dayKey = new Date().toDateString();
+  for (const h of hits) {
+    const k = 'lastBusAlerted:' + h.f.key;
+    if (store.get(k) === dayKey) continue;
+    store.set(k, dayKey);
+    try {
+      if (bridge && bridge.vibrate) bridge.vibrate();
+      else if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } catch (e) {}
+  }
+}
+/* v3.40 item 11: saved stations section. */
+function saveFavStations() {
+  store.set('favStations', JSON.stringify(state.favStations));
+}
+function toggleFavStation(stopIdx) {
+  const item = { mode: stopMode(stopIdx), stopId: stopId(stopIdx),
+    name: stopName(stopIdx) };
+  const i = state.favStations.findIndex(x =>
+    x.mode === item.mode && x.stopId === item.stopId &&
+    x.name === item.name);
+  if (i >= 0) state.favStations.splice(i, 1);
+  else state.favStations.push(item);
+  saveFavStations();
+  renderFavStations();
+  return i < 0;
+}
+function renderFavStations() {
+  const box = $('#fav-stations');
+  if (!box) return;
+  box.innerHTML = '<div class="card">' +
+    favHeadHtml('stations', '🚏 收藏車站',
+      '（' + state.favStations.length + '個站）') +
+    favBodyHtml('stations', state.favStations.length
+      ? state.favStations.map((x, i) => {
+          const stopIdx = resolveFavStation(x);
+          return '<div class="result-card"' +
+            (stopIdx != null ? ' data-open-station="' + stopIdx + '"' : '') +
+            '><div class="rc-top"><div class="rc-dest">🚏 ' +
+            esc(x.name) + '</div>' +
+            '<button class="star on" data-unfav-station="' + i +
+            '" aria-label="取消收藏車站">★</button></div>' +
+            '<div class="rc-sub">' + MODE_NAMES[x.mode] +
+            (stopIdx != null
+              ? ' · <span class="open-hint">㩒入睇呢個站所有車同等車時間 ›</span>'
+              : ' · 路線資料已更新，搵唔返呢個站') +
+            '</div></div>';
+        }).join('')
+      : '<div class="empty">未有收藏車站。<br>喺附近或者車站頁㩒「☆ 收藏呢個站」，<br>就可以一㩒睇晒嗰站所有車。</div>') +
+    '</div>';
+  bindFavCollapse(box);
+  box.querySelectorAll('[data-unfav-station]').forEach(b =>
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      state.favStations.splice(Number(b.dataset.unfavStation), 1);
+      saveFavStations(); renderFavStations();
+    }));
+}
+/* v3.40 item 12: voice search (device speech recognition). */
+function startVoiceSearch(input, onDone) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    toastMsg('呢部裝置／瀏覽器唔支援語音搜尋，請打字入目的地。');
+    if (input) input.focus();
+    return false;
+  }
+  try {
+    const rec = new SR();
+    rec.lang = voiceLangFor(curLang());
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    toastMsg('🎤 講目的地啦，例如「荃灣廣場」…');
+    rec.onresult = ev => {
+      const text = ev.results && ev.results[0] &&
+        ev.results[0][0] && ev.results[0][0].transcript;
+      if (text && input) {
+        input.value = String(text).trim();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (onDone) onDone(input.value);
+      }
+    };
+    rec.onerror = () =>
+      toastMsg('聽唔清楚或者未俾咪高峰權限，請再試或者打字。');
+    rec.start();
+    return true;
+  } catch (e) {
+    toastMsg('開唔到語音搜尋，請打字入目的地。');
+    return false;
+  }
+}
+function initV340() {
+  const bindVoice = (btnId, inputId, done) => {
+    const b = $(btnId), inp = $(inputId);
+    if (b && inp) b.addEventListener('click', () =>
+      startVoiceSearch(inp, done));
+  };
+  bindVoice('#btn-voice-to', '#j-to', () => {
+    const b = $('#btn-j-search'); if (b) b.click();
+  });
+  bindVoice('#btn-voice-nearby', '#nearby-place', () => {
+    const b = $('#btn-nearby-place'); if (b) b.click();
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-fav-station]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const added = toggleFavStation(Number(b.dataset.favStation));
+    b.textContent = added ? '★ 已收藏呢個站' : '☆ 收藏呢個站';
+    toastMsg(added ? '已收藏呢個站，去「收藏」頁一㩒睇晒所有車。'
+      : '已取消收藏呢個站。');
+  });
+  const bindToggle = (id, key) => {
+    const el = $(id);
+    if (!el) return;
+    el.checked = store.get(key) === '1';
+    el.addEventListener('change', () => {
+      store.set(key, el.checked ? '1' : '0');
+      if (key === 'lastBusAuto') checkLastBusAlerts();
+      if (key === 'arrivalAlert' && el.checked)
+        toastMsg('收藏到站提示已開：收藏頁開住嗰陣，架車2分鐘內到會震機。網站版閂咗頁面就唔會響。');
+    });
+  };
+  bindToggle('#lastbus-auto-toggle', 'lastBusAuto');
+  bindToggle('#arrival-alert-toggle', 'arrivalAlert');
+  renderFavStations();
 }
 
 /* --- 天氣 --- */
@@ -16754,7 +17021,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.39-web.1' +
+    foot.textContent = '米等車網站版 v3.40-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -18016,19 +18283,40 @@ function startGetOffWatch(leg) {
   target.lng = stopLng(leg.alightStop);
   const prev = prevPos > leg.boardPos
     ? { lat: stopLat(stops[prevPos]), lng: stopLng(stops[prevPos]) } : null;
+  const prevPrevPos = leg.alightPos - 2;
+  const prevPrev = prevPrevPos > leg.boardPos
+    ? { lat: stopLat(stops[prevPrevPos]),
+        lng: stopLng(stops[prevPrevPos]) } : null;
   if (!navigator.geolocation || !navigator.geolocation.watchPosition)
     return false;
   if (getOffWatchId != null)
     navigator.geolocation.clearWatch(getOffWatchId);
-  let fired = false;
+  let fired = false, earlyFired = false, lastD = null;
   getOffWatchId = navigator.geolocation.watchPosition(p => {
     if (fired) return;
+    if (p.coords.accuracy && p.coords.accuracy > 200) return;
     const here = { lat: p.coords.latitude, lng: p.coords.longitude };
     state.lastGps = here;
     const dAlight = haversine(here.lat, here.lng, target.lat, target.lng);
     const dPrev = prev
       ? haversine(here.lat, here.lng, prev.lat, prev.lng) : Infinity;
-    if (dAlight < 500 || dPrev < 250) {
+    const dPrevPrev = prevPrev
+      ? haversine(here.lat, here.lng, prevPrev.lat, prevPrev.lng)
+      : Infinity;
+    const stage = getOffStage(dAlight, dPrev, dPrevPrev, lastD);
+    lastD = dAlight;
+    if (stage === 1 && !earlyFired) {
+      earlyFired = true;
+      if (getOffVibrateEnabled()) {
+        try {
+          if (bridge && bridge.vibrate) bridge.vibrate();
+          else if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        } catch (e) {}
+      }
+      toastMsg('🔔 準備落車：仲有約兩個站到「' +
+        stopName(leg.alightStop) + '」');
+    }
+    if (stage === 2) {
       fired = true;
       showGetOffAlert(stopName(leg.alightStop) + ' · ' + T('getOffAt'));
     }
@@ -18583,8 +18871,14 @@ function openStation(stopIdx) {
   state.stationStop = stopIdx;
   const list = stationRouteList(stopIdx);
   $('#station-title').textContent = '🚏 ' + stopName(stopIdx);
+  const isFavSt = state.favStations.some(x =>
+    x.mode === stopMode(stopIdx) && x.stopId === stopId(stopIdx) &&
+    x.name === stopName(stopIdx));
   $('#station-body').innerHTML =
-    '<div class="card"><b>呢個站所有路線</b>' +
+    '<div class="card"><b>呢個站所有路線</b> ' +
+    '<button type="button" class="btn small" data-fav-station="' +
+    stopIdx + '">' + (isFavSt ? '★ 已收藏呢個站' :
+    '☆ 收藏呢個站') + '</button>' +
     '<p class="hint" style="margin:4px 0 0">㩒路線睇全線等車時間 · 即時時間 30 秒自動更新</p></div>' +
     (list.length ? list.slice(0, 40).map((item, i) => {
       const r = item.route;
@@ -18699,7 +18993,7 @@ function switchTab(tab) {
   $$('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   ['nearby', 'journey', 'routes', 'favs', 'settings'].forEach(t =>
     $('#tab-' + t).classList.toggle('hidden', t !== tab));
-  if (tab === 'favs') { renderFavGroups(); renderFavDestinations(); renderFavJourneys(); renderFavs(); renderTripLog(); }
+  if (tab === 'favs') { renderFavGroups(); renderFavStations(); renderFavDestinations(); renderFavJourneys(); renderFavs(); renderTripLog(); checkLastBusAlerts(); }
   if (tab === 'settings') {
     renderNotifStatus(); renderReminderList();
     renderDataStatus();
@@ -18832,6 +19126,7 @@ function collectBackupData() {
   }
   return { favourites: state.favs, favDestinations: state.favDests,
     favGroups: state.favGroups, favJourneys: state.favJourneys,
+    favStations: state.favStations,
     savedPlaces: state.savedPlaces, settings };
 }
 function applyBackupData(data) {
@@ -18839,11 +19134,13 @@ function applyBackupData(data) {
   state.favDests = sortDestinations(data.favDestinations);
   state.favGroups = normalizeFavGroups(data.favGroups);
   state.favJourneys = data.favJourneys;
+  state.favStations = cleanFavStations(data.favStations);
   state.savedPlaces = data.savedPlaces || {};
   store.set('favourites', JSON.stringify(state.favs));
   store.set('favDestinations', JSON.stringify(state.favDests));
   store.set('favGroups', JSON.stringify(state.favGroups));
   store.set('favJourneys', JSON.stringify(state.favJourneys));
+  store.set('favStations', JSON.stringify(state.favStations));
   store.set('savedPlaces', JSON.stringify(state.savedPlaces));
   for (const k of BACKUP_SETTING_KEYS) {
     if (data.settings && data.settings[k] != null)
@@ -18863,6 +19160,7 @@ function applyBackupData(data) {
   renderSavedBox();
   if (typeof renderHomeCommon === 'function') renderHomeCommon();
   if (typeof renderFavGroups === 'function') renderFavGroups();
+  renderFavStations();
   renderFavDestinations();
   renderFavJourneys();
   renderFavs();
@@ -19424,6 +19722,7 @@ async function init() {
   renderModeChips();
   renderSavedBox();
   initV244();
+  initV340();
   loadDisruptions();
   setInterval(loadDisruptions, 300000);
   maybeAutoCheckData();
@@ -19854,7 +20153,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.39-web.1';
+    supportVer.textContent = '米等車網站版 v3.40-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
