@@ -10,9 +10,9 @@
      fallback, so fresh code is never masked by an old cache;
      data/images stale-while-revalidate; version.txt/sw.js/APK
      chunks network-only. */
-const VERSION = '3.45-web.1';
+const VERSION = '3.46-web.1';
 const CACHE = 'hk-transport-' + VERSION;
-const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "names.js", "fares.js", "access.js", "exits.js", "freq.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon-32.png"];
+const PRECACHE = ["./", "index.html", "style.css", "app.js", "web.js", "data.js", "names.js", "fares.js", "access.js", "exits.js", "freq.js", "bbi.js", "traffic-segments.js", "leaflet.js", "leaflet.css", "landsd-logo.jpg", "qr-payme.jpg", "qr-fps.jpg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png", "apple-touch-icon.png", "favicon-32.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(
     PRECACHE.map(u => c.add(new Request(u, { cache: 'reload' }))))
@@ -20,9 +20,14 @@ self.addEventListener('install', e => {
       new Response(String(Date.now())))))
     .then(() => self.skipWaiting()));
 });
+const TILE_CACHE = 'hk-transport-tiles';
+const TILE_HOSTS = ['tile.openstreetmap.org',
+  'mapapi.hkmapservice.gov.hk'];
+const TILE_MAX = 400;
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(k => k.startsWith('hk-transport-') && k !== CACHE)
+    keys.filter(k => k.startsWith('hk-transport-') && k !== CACHE &&
+        k !== TILE_CACHE)
         .map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('message', e => {
@@ -30,7 +35,27 @@ self.addEventListener('message', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin)
+  if (e.request.method !== 'GET') return;
+  /* v3.46 offline map: cache map tiles the user actually viewed
+     (normal browsing only, no bulk prefetch — OSM tile policy),
+     capped, so viewed areas + stop pins work offline. */
+  if (TILE_HOSTS.includes(url.hostname)) {
+    e.respondWith(caches.open(TILE_CACHE).then(async c => {
+      const hit = await c.match(e.request);
+      if (hit) return hit;
+      const r = await fetch(e.request);
+      if (r.ok) {
+        await c.put(e.request, r.clone());
+        const keys = await c.keys();
+        if (keys.length > TILE_MAX)
+          await Promise.all(keys.slice(0, keys.length - TILE_MAX)
+            .map(k => c.delete(k)));
+      }
+      return r;
+    }));
+    return;
+  }
+  if (url.origin !== self.location.origin)
     return; // live APIs: straight to network, never cached
   if (url.pathname.endsWith('.apk')) return; // APK download: network only
   if (/apk-part-[0-9]+[.]txt$/.test(url.pathname)) return; // APK chunks

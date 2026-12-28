@@ -2751,6 +2751,8 @@ function summariseOptionTraffic(option, traffic) {
    comes from those datasets — unknown fares stay unknown, never guessed. */
 let FARE_DATA = null;    // see tools/build_fares.py for schema
 let ACCESS_DATA = null;  // MTR station step-free/lift data (access.js)
+let BBI_DATA = null;     // KMB/LWB interchange discounts (bbi.js)
+function initBbi(b) { BBI_DATA = b || null; }
 function initFares(f) { FARE_DATA = f || null; if (FARE_DATA && _preEffRemoved) _spliceAligned(FARE_DATA.routes); }
 function initAccess(a) { ACCESS_DATA = a || null; }
 
@@ -2852,10 +2854,44 @@ function legFare(leg, fareType) {
    [{fromMode, fromCode|'*', toMode, toCode|'*', discount, note}]
    Applied only when a rule matches both legs; discount capped at the
    second leg's fare. Returns {discount, note} or null. */
-function transferDiscount(legA, legB, fareB, fareType) {
-  if (!FARE_DATA || !Array.isArray(FARE_DATA.bbi) || fareB == null)
+/* v3.46: KMB/LWB bus-bus interchange discount from KMB's
+   official BBI data (bbi.js, 2026-12-27). Pair must match and,
+   for named interchange stops, the journey must actually change
+   there (stop-name match); any-stop schemes match anywhere.
+   Discount is the minimum published for the pair, capped at the
+   second fare. Pairs not in the data are not counted. */
+function bbiDiscount(legA, legB, fareB) {
+  if (!BBI_DATA || !BBI_DATA.r || fareB == null) return null;
+  if (routeMode(legA.route) !== 0 || routeMode(legB.route) !== 0)
     return null;
+  const row = BBI_DATA.r[routeCode(legA.route)];
+  if (!row) return null;
+  const want = routeCode(legB.route) + ':';
+  const hit = row.split(';').find(x => x.startsWith(want));
+  if (!hit) return null;
+  const [, dStr, xStr] = hit.split(':');
+  const discount = Math.min(parseFloat(dStr), fareB);
+  if (!(discount > 0)) return null;
+  const xchange = BBI_DATA.x[Number(xStr)] || '';
+  const ANY = '任何能接駁第二程路線的巴士站';
+  if (xchange && xchange !== ANY) {
+    const core = xchange.replace(/轉車站/g, '')
+      .replace(/\s*-\s*.*$/, '').trim();
+    const names = [stopName(legA.alightStop), stopName(legB.boardStop)];
+    const ok = names.some(n => n && core &&
+      (n.includes(core) || core.includes(n.replace(/轉車站/g, ''))));
+    if (!ok) return null;
+  }
+  return { discount,
+    note: '九巴轉乘優惠' + (xchange && xchange !== ANY
+      ? '（喺' + xchange + '轉乘）' : '') +
+      '，八達通／電子支付，實際以收費為準' };
+}
+function transferDiscount(legA, legB, fareB, fareType) {
+  if (fareB == null) return null;
   if (fareType === 'concession') return null; // $2 already applied
+  const bbi = fareType === 'adult' ? bbiDiscount(legA, legB, fareB) : null;
+  if (!FARE_DATA || !Array.isArray(FARE_DATA.bbi)) return bbi;
   const mA = routeMode(legA.route), mB = routeMode(legB.route);
   const cA = routeCode(legA.route), cB = routeCode(legB.route);
   let best = null;
@@ -2867,6 +2903,7 @@ function transferDiscount(legA, legB, fareB, fareType) {
     if (d > 0 && (!best || d > best.discount))
       best = { discount: d, note: rule.note || '轉乘優惠' };
   }
+  if (bbi && (!best || bbi.discount > best.discount)) best = bbi;
   return best;
 }
 
@@ -5900,25 +5937,47 @@ function addPlaceHistory(list, place, max) {
   const cur = Array.isArray(list) ? list : [];
   if (!place || !place.name || place.name === '我嘅位置' ||
       !isFinite(place.lat) || !isFinite(place.lng)) return cur;
+  const key = placeHistoryKey(place);
+  const prev = cur.find(e => e && placeHistoryKey(e) === key);
   const entry = {
     name: place.name, nameEn: place.nameEn || '',
     sub: (place.sub || place.kind || '')
-      .replace(/^🕘 最近入過( · )?/, ''),
+      .replace(/^🕘 最近入過( · )?/, '')
+      .replace(/^⭐ 常去[^·]*( · )?/, ''),
     subEn: place.subEn || '',
-    lat: place.lat, lng: place.lng, kind: place.kind || ''
+    lat: place.lat, lng: place.lng, kind: place.kind || '',
+    /* v3.46 smart search ranking: on-device use count + last-used
+       time only; cleared with search history in Settings. */
+    uses: (prev ? Math.max(0, Math.floor(Number(prev.uses) || 0)) : 0) + 1,
+    lastAt: place.at != null ? place.at : Date.now()
   };
-  const key = placeHistoryKey(entry);
   return [entry, ...cur.filter(e => e && e.name &&
     isFinite(e.lat) && isFinite(e.lng) && placeHistoryKey(e) !== key)]
     .slice(0, max || PLACE_HISTORY_MAX);
 }
-function filterPlaceHistory(list, query) {
+/* v3.46: rank history by how often + how recently a place is
+   chosen, so frequent destinations surface first. Score decays
+   with age; ties keep most-recent-first order. Pure + testable. */
+function placeHistoryScore(e, nowMs) {
+  const uses = Math.max(0, Math.floor(Number(e && e.uses) || 0));
+  const ageDays = e && e.lastAt
+    ? Math.max(0, ((nowMs || Date.now()) - e.lastAt) / 86400000) : 30;
+  return uses * 10 + Math.max(0, 14 - ageDays);
+}
+function sortPlaceHistory(list, nowMs) {
+  return (Array.isArray(list) ? list : [])
+    .map((e, i) => ({ e, i, score: placeHistoryScore(e, nowMs) }))
+    .sort((a, b) => (b.score - a.score) || (a.i - b.i))
+    .map(x => x.e);
+}
+function filterPlaceHistory(list, query, nowMs) {
   const q = (query || '').trim();
   const cur = (Array.isArray(list) ? list : [])
     .filter(e => e && e.name && isFinite(e.lat) && isFinite(e.lng));
-  if (!q) return cur;
-  return cur.filter(e => e.name.includes(q) ||
-    (e.sub || '').includes(q));
+  const hits = !q ? cur : cur.filter(e => e.name.includes(q) ||
+    (e.sub || '').includes(q) ||
+    (e.nameEn || '').toLowerCase().includes(q.toLowerCase()));
+  return sortPlaceHistory(hits, nowMs);
 }
 function toggleFavJourney(list, entry) {
   const key = journeyKey(entry.from, entry.to);
@@ -7075,6 +7134,37 @@ function serviceGapInfo(etas, headwayMin, opts) {
            gapMin: Math.round(waitMin),
            extraMin: Math.max(1, Math.round(waitMin - headwayMin)) };
 }
+/* v3.46 到站準時度 (honest version): no historical punctuality
+   dataset exists, so never claim one. What we can show is how
+   regular the live departures are right now: gaps between the
+   next few live ETAs vs the published headway. Labelled as a
+   live-regularity estimate wherever shown. */
+function headwayRegularity(etas, scheduledHeadway, nowMs) {
+  if (!etas || !etas.length) return null;
+  const now = nowMs == null ? Date.now() : nowMs;
+  const waits = etas
+    .filter(e => e && !/未開出/.test(e.rmk || ''))
+    .map(e => e.at != null ? (e.at - now) / 60000 : e.mins)
+    .filter(v => v != null && isFinite(v) && v >= -1)
+    .sort((a, b) => a - b);
+  if (waits.length < 3) return null;
+  const gaps = [];
+  for (let i = 1; i < waits.length; i++)
+    if (waits[i] - waits[i - 1] > 0.4) gaps.push(waits[i] - waits[i - 1]);
+  if (gaps.length < 2) return null;
+  const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  const sd = Math.sqrt(gaps.reduce((a, g) =>
+    a + (g - avg) * (g - avg), 0) / gaps.length);
+  const cv = avg > 0 ? sd / avg : 1;
+  const level = cv <= 0.25 ? 'regular' : cv <= 0.5 ? 'fair' : 'irregular';
+  return { level, avgGapMin: Math.round(avg * 10) / 10,
+    scheduledHeadway: scheduledHeadway || null,
+    samples: waits.length };
+}
+const REGULARITY_LABEL = {
+  regular: '🟢 班次規律', fair: '🟡 班次大致規律',
+  irregular: '🟠 班次唔太規律，預鬆少少'
+};
 /* Card-level gap check for an option's first leg from its live
    ETAs. Before the first service a long wait is expected, not
    sparse; fallback routes (no published headway) never warn. */
@@ -7435,20 +7525,20 @@ const TRIP_STRINGS = {
     total: '本月估計總車費：$', trips: '程數：', trips2: ' 程',
     unknown: '（另有 ', unknown2: ' 程車費資料暫缺，未計入總數）',
     byMode: '按交通工具（估計）：', modeTrips: ' 程',
-    note: '⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。',
+    note: '⚠️ 車費係估算：九巴／龍運轉乘優惠按九巴官方資料計入，城巴等其他轉乘優惠未計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。',
     site: '米等車：' },
   sc: { head: '🧾 米等车车费月结估算（', head2: '）',
     total: '本月估计总车费：$', trips: '程数：', trips2: ' 程',
     unknown: '（另有 ', unknown2: ' 程车费资料暂缺，未计入总数）',
     byMode: '按交通工具（估计）：', modeTrips: ' 程',
-    note: '⚠️ 车费是估算：巴士转巴士转乘优惠（BBI）没有公开电子资料，未能计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。',
+    note: '⚠️ 车费是估算：九巴／龙运转乘优惠按九巴官方资料计入，城巴等其他转乘优惠未计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。',
     site: '米等车：' },
   en: { head: '🧾 Mai Dang Che monthly fare estimate (', head2: ')',
     total: 'Estimated fares this month: $', trips: 'Trips: ',
     trips2: '',
     unknown: ' (plus ', unknown2: ' trip(s) with fare data unavailable, excluded from the total)',
     byMode: 'By mode (estimate):', modeTrips: ' trip(s)',
-    note: '⚠️ Fares are estimates: bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.',
+    note: '⚠️ Fares are estimates: KMB/LWB interchange discounts are counted from official KMB data; other operator interchange discounts are not, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.',
     site: 'Mai Dang Che: ' }
 };
 function tripSummaryText(entries, ym, lang, includeSite) {
@@ -7703,7 +7793,7 @@ const I18N_PHRASES = [
 ['長者／合資格 $2','长者／合资格 $2','Elderly / eligible $2'],
 ['車費已計入港鐵一程','车费已计入港铁一程','Fare included in the through MTR fare'],
 ['（港鐵轉綫一程計）','（港铁转线一程计）',' (MTR interchange charged as one journey)'],
-['車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算；港鐵站內轉綫唔出閘，車費按起點站去終點站計一程，唔會逐段相加。轉乘優惠只計港鐵公佈嘅港鐵↔綠色小巴同指定路線優惠，巴士轉巴士優惠冇公開電子資料，未能計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。','车费来源：运输署／港铁公司开放数据（DATA.GOV.HK），按上落车站分段计算；港铁站内转线不出闸，车费按起点站去终点站计一程，不会逐段相加。转乘优惠只计港铁公布的港铁↔绿色小巴和指定路线优惠，巴士转巴士优惠没有公开电子资料，未能计入，总车费可能高于实际。没有资料的路线会写「车费资料暂缺」，不会估。','Fares from Transport Department / MTR open data (DATA.GOV.HK), by boarding/alighting section; MTR interchange within the paid area is charged as one journey from origin to destination station, never summed per line. Only published MTR↔green-minibus and specified interchange discounts are counted; bus-to-bus discounts have no public dataset, so totals may exceed the actual charge. Routes without fare data are labelled, never guessed.'],
+['車費來源：運輸署／港鐵公司開放數據（DATA.GOV.HK），按上落車站分段計算；港鐵站內轉綫唔出閘，車費按起點站去終點站計一程，唔會逐段相加。轉乘優惠計港鐵公佈嘅港鐵↔綠色小巴優惠，同九巴官方資料嘅九巴／龍運巴士轉乘優惠（2026-12-27 資料，組合未齊嘅未計入）；城巴等其他轉乘優惠未計入，總車費可能高過實際。冇資料嘅路線會寫「車費資料暫缺」，唔會估。','车费来源：运输署／港铁公司开放数据（DATA.GOV.HK），按上落车站分段计算；港铁站内转线不出闸，车费按起点站去终点站计一程，不会逐段相加。转乘优惠计港铁公布的港铁↔绿色小巴优惠，和九巴官方资料的九巴／龙运巴士转乘优惠（2026-12-27 资料，组合未齐的未计入）；城巴等其他转乘优惠未计入，总车费可能高于实际。没有资料的路线会写「车费资料暂缺」，不会估。','Fares from Transport Department / MTR open data (DATA.GOV.HK), by boarding/alighting section; MTR interchange within the paid area is charged as one journey from origin to destination station, never summed per line. Published MTR↔green-minibus discounts and KMB/LWB bus interchange discounts from official KMB data (27 Dec 2026; unlisted combinations excluded) are counted; other operator interchange discounts are not, so totals may exceed the actual charge. Routes without fare data are labelled, never guessed.'],
 ['預設提早幾耐提醒出門','默认提前多久提醒出门','Default leave-home reminder lead time'],
 ['通知狀態載入中…','通知状态载入中…','Loading notification status…'],
 ['開啟通知權限','开启通知权限','Enable notifications'],
@@ -8637,7 +8727,7 @@ const I18N_PHRASES_V315 = [
 ['另有 ','另有 ','Plus '],
 [' 程車費資料暫缺，未計入總數。',' 程车费资料暂缺，未计入总数。',' trip(s) with fare data unavailable, excluded from the total.'],
 ['按交通工具（估計）','按交通工具（估计）','By mode (estimate)'],
-['⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。','⚠️ 车费是估算：巴士转巴士转乘优惠（BBI）没有公开电子资料，未能计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。','⚠️ Fares are estimates: bus-to-bus interchange (BBI) discounts have no public dataset and are not counted, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.'],
+['⚠️ 車費係估算：九巴／龍運轉乘優惠按九巴官方資料計入，城巴等其他轉乘優惠未計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。','⚠️ 车费是估算：九巴／龙运转乘优惠按九巴官方资料计入，城巴等其他转乘优惠未计入，实际付的钱可能少些；长者／小童等优惠按你选的车费类型计。记录只存在这部装置，没有上载。','⚠️ Fares are estimates: KMB/LWB interchange discounts are counted from official KMB data; other operator interchange discounts are not, so you may actually pay less. Concession fares follow your chosen fare type. Records stay on this device only — nothing is uploaded.'],
 ['呢個月未有記錄。搭完車喺搭法詳情㩒「搭咗呢程，記低車費」就會記低。','这个月未有记录。乘完车在路线详情点「乘了这程，记下车费」就会记下。','No trips logged this month yet. After riding, tap “I rode this — log the fare” in the journey details.'],
 ['手動加一程','手动加一程','Add a trip manually'],
 ['日期','日期','Date'],
@@ -8894,6 +8984,26 @@ const I18N_PHRASES_V338 = [
 ['掃碼即用，唔使安裝','扫码即用，不用安装','Scan to open, no install needed'],
 ];
 I18N_PHRASES.push(...I18N_PHRASES_V338);
+/* v3.46: BBI / regularity / exit map / offline map / smart search */
+const I18N_PHRASES_V346 = [
+['🟢 班次規律','🟢 班次规律','🟢 Regular headways'],
+['🟡 班次大致規律','🟡 班次大致规律','🟡 Fairly regular headways'],
+['🟠 班次唔太規律，預鬆少少','🟠 班次不太规律，预留多点时间','🟠 Irregular headways — allow extra time'],
+['（即時班距約 ','（实时班距约 ',' (live gap about '],
+[' 分鐘，估計）',' 分钟，估计）',' min, estimate)'],
+['🗺 睇出口地圖','🗺 看出口地图','🗺 Exit map'],
+['出口地圖','出口地图','exit map'],
+['出口位置：OpenStreetMap，僅供參考，以站內指示牌為準。♿ 圈住係無障礙出口（港鐵設施資料，唔係升降機即時狀態）。車廂門對應出口未有公開資料，唔估車卡編號。','出口位置：OpenStreetMap，仅供参考，以站内指示牌为准。♿ 圈住是无障碍出口（港铁设施资料，不是升降机实时状态）。车厢门对应出口未有公开资料，不估车卡编号。','Exit positions from OpenStreetMap — for reference only, follow station signage. ♿ marks step-free exits (MTR facilities data, not live lift status). Car-door positions are not published, so no car number is guessed.'],
+[' 出口',' 出口',' Exit'],
+['♿ 無障礙','♿ 无障碍','♿ step-free'],
+['距目的地約 ','距目的地约 ','about '],
+['目的地','目的地','Destination'],
+['⭐ 常去（用過 ','⭐ 常去（用过 ','⭐ Frequent (used '],
+[' 次）',' 次）',' times)'],
+['📴 離線地圖：睇過嘅地圖範圍會自動留喺呢部機，冇網絡嗰陣照樣睇到嗰啲範圍同車站標示；未睇過嘅範圍離線就只有車站標示，冇底圖。地圖資料日期以路線資料日期為準，圖磚可能唔係最新。','📴 离线地图：看过的地图范围会自动留在这部机，没有网络时照样看到那些范围和车站标示；未看过的范围离线就只有车站标示，没有底图。地图资料日期以路线资料日期为准，图砖可能不是最新。','📴 Offline map: map areas you have viewed stay on this device, so offline you still see those areas and stop pins; areas never viewed show pins only, no basemap. Map data follows the route-data date; tiles may not be the latest.'],
+['九巴轉乘優惠','九巴转乘优惠','KMB interchange discount'],
+];
+I18N_PHRASES.push(...I18N_PHRASES_V346);
 Object.keys(HKO_STATION_COORDS).forEach(k => {
   const c = HKO_STATION_COORDS[k];
   I18N_PHRASES.push([k, c[2], c[3]]);
@@ -9640,7 +9750,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.45';
+const APP_VERSION = '3.46';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10646,6 +10756,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.46', "新加九巴轉乘優惠提示、班次規律、港鐵出口地圖、離線地圖、搜尋常去排序。",
+    "新加九巴转乘优惠提示、班次规律、港铁出口地图、离线地图、搜寻常去排序。",
+    "Added KMB interchange discounts, headway regularity, MTR exit map, offline map and frequent-place search ranking."],
   ['v3.45', "無障礙優先排序修復：最短時間行先，唔再埋咗最快搭法。",
     "无障碍优先排序修复：最短时间行先，不再埋了最快路线。",
     "Step-free-first sorting fixed: shortest journeys lead again."],
@@ -10955,7 +11068,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11072,7 +11185,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
     summariseLegTraffic, summariseOptionTraffic, TRAFFIC_URLS,
     MTR_LINE_COLOURS, mtrLineColour, badgeStyleFor,
-    initFares, initAccess, legFare, optionFare, transferDiscount, fareText,
+    initFares, initAccess, initBbi, bbiDiscount, legFare, optionFare, transferDiscount, fareText,
     mtrThroughTransfer,
     FARE_TYPES, SORT_MODES, sortOptions, stepFreeInfo, optionWalkM,
     wheelchairInfo, WHEELCHAIR_LEGEND,
@@ -11089,6 +11202,8 @@ if (typeof module !== 'undefined' && module.exports) {
     pendingRouteNote,
     ROUTE_NEARBY_FRESH_MS,
     addPlaceHistory, filterPlaceHistory, PLACE_HISTORY_MAX,
+    placeHistoryScore, sortPlaceHistory, headwayRegularity,
+    REGULARITY_LABEL,
     lastDeparture, leaveReminderAt, favReminderAt, lastBusDue,
     arrivalAlertDue, voiceLangFor, etaSourceLabel, cleanFavStations,
     nearbyStationList, getOffStage,
@@ -12291,7 +12406,9 @@ function attachSuggest(input, box, onPick, opts) {
   };
   const historyHits = q => opts.history
     ? filterPlaceHistory(state.placeHistory, q).map(h => ({
-        ...h, sub: '🕘 最近入過' + (h.sub ? ' · ' + h.sub : '')
+        ...h, sub: ((h.uses || 0) >= 3
+          ? '⭐ 常去（用過 ' + h.uses + ' 次）'
+          : '🕘 最近入過') + (h.sub ? ' · ' + h.sub : '')
       }))
     : [];
   const showHistory = () => {
@@ -12321,7 +12438,7 @@ function attachSuggest(input, box, onPick, opts) {
   const renderMerged = (q, suggestions, note) => {
     const hits = mergeWithHistory(q, suggestions);
     renderSuggestBox(input, box, hits, onPick, {
-      ...(hits.some(h => (h.sub || '').startsWith('🕘'))
+      ...(hits.some(h => /^(🕘|⭐)/.test(h.sub || ''))
         ? { header: '🕘 最近入過（只存喺呢部機）',
             onClear: clearPlaceHistory }
         : {}),
@@ -13754,7 +13871,7 @@ function journeySummaryHtml(o, timed) {
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
     '<span class="j-summary-meta">' + liveTag + directTagHtml(o) + feederTagHtml(o) + mtrTagHtml(o) + nightTagHtml(o) +
     optionLastServiceHtml(o, timed) + optionFirstServiceHtml(o, timed) +
-    optionServiceGapHtml(o, timed) +
+    optionServiceGapHtml(o, timed) + optionRegularityHtml(o, timed) +
     (accessModeOn()
       ? '<span class="access-tag">' +
         esc(optionAccessInfo(o).shortLabel) + '</span>' : '') +
@@ -15420,6 +15537,61 @@ async function openMapOverlay(title, note, googleUrl) {
 }
 function closeMap() {
   $('#map-overlay').classList.add('hidden');
+}
+/* v3.46 港鐵出口地圖: station + every known exit letter on the
+   in-app map (OSM exit positions; step-free exits ringed ♿),
+   destination pin when known. No car/door guessing. */
+async function openExitMap(stopIdx, destLat, destLng) {
+  const advice = mtrExitAdvice(stopIdx, destLat, destLng,
+    window.MTR_EXITS || null, ACCESS_DATA, accessModeOn());
+  if (!advice) return;
+  const sfSet = new Set(advice.stepFree.map(x => x.exit));
+  const googleUrl = destLat != null
+    ? googleWalkUrl(stopLat(stopIdx), stopLng(stopIdx), destLat, destLng)
+    : googlePinUrl(stopLat(stopIdx), stopLng(stopIdx));
+  const map = await openMapOverlay(
+    stopName(stopIdx) + '出口地圖',
+    '出口位置：OpenStreetMap，僅供參考，以站內指示牌為準。' +
+    '♿ 圈住係無障礙出口（港鐵設施資料，唔係升降機即時狀態）。' +
+    '車廂門對應出口未有公開資料，唔估車卡編號。',
+    googleUrl);
+  if (!map) return;
+  const layer = state.mapLayer;
+  const pts = [[stopLat(stopIdx), stopLng(stopIdx)]];
+  M.circleMarker(pts[0], { radius: 9, color: '#ffffff', weight: 3,
+    fillColor: '#0369a1', fillOpacity: 1 })
+    .bindTooltip(esc(stopName(stopIdx)), { direction: 'top' })
+    .addTo(layer);
+  advice.exits.filter(e => e.lat != null).forEach(e => {
+    pts.push([e.lat, e.lng]);
+    const sf = sfSet.has(e.exit);
+    const main = advice.main && advice.main.exit === e.exit;
+    M.marker([e.lat, e.lng], {
+      icon: M.divIcon({
+        className: 'detail-pin-wrap',
+        html: '<span class="exit-pin' + (main ? ' is-main' : '') +
+          (sf ? ' is-stepfree' : '') + '">' + esc(e.exit) +
+          (sf ? '♿' : '') + '</span>',
+        iconSize: [44, 30], iconAnchor: [22, 15]
+      }),
+      keyboard: false, zIndexOffset: main ? 1000 : 0
+    }).bindTooltip(esc(e.exit + ' 出口' +
+      (e.desc ? '（' + e.desc + '）' : '') +
+      (sf ? ' ♿ 無障礙' : '') +
+      (e.distM != null ? ' · 距目的地約 ' +
+        Math.round(e.distM) + ' 米' : '')),
+      { permanent: main, direction: 'top',
+        className: 'detail-pin-tip' }).addTo(layer);
+  });
+  if (destLat != null) {
+    pts.push([destLat, destLng]);
+    M.circleMarker([destLat, destLng], { radius: 8, color: '#ffffff',
+      weight: 3, fillColor: '#dc2626', fillOpacity: 1 })
+      .bindTooltip('目的地', { direction: 'top' }).addTo(layer);
+  }
+  map.invalidateSize();
+  if (pts.length === 1) map.setView(pts[0], 17);
+  else map.fitBounds(pts, { padding: [36, 36] });
 }
 function stopMarker(stopIdx, opts) {
   opts = opts || {};
@@ -17093,7 +17265,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.45-web.1' +
+    foot.textContent = '米等車網站版 v3.46-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -17615,13 +17787,41 @@ function optionServiceGapHtml(o, timed) {
       T('serviceGap') + gap.extraMin + T('serviceGapMins') + '</span>';
   } catch (e) { return ''; }
 }
+/* v3.46: live headway regularity chip (not historical
+   punctuality — labelled as live estimate). */
+function optionRegularityHtml(o, timed) {
+  if (timed || !o._firstEtas || !o.legs || !o.legs.length) return '';
+  const leg = o.legs[0];
+  let headway = null;
+  try {
+    const nd = nextDeparture(leg.route, leg.boardPos,
+      Date.now() + walkMinutes(o.walk1) * 60000, 240, leg.alightPos);
+    if (nd && !nd.fallback) headway = nd.headwayHigh;
+  } catch (e) { /* regularity still shows without schedule */ }
+  const r = headwayRegularity(o._firstEtas, headway, Date.now());
+  if (!r) return '';
+  return '<span class="access-tag regularity-tag">' +
+    esc(REGULARITY_LABEL[r.level]) + '（即時班距約 ' +
+    r.avgGapMin + ' 分鐘，估計）</span>';
+}
 /* 9. MTR exit/facility hint for a leg's alighting station */
 function mtrHintHtml(leg, dest) {
   if (routeMode(leg.route) !== 3) return '';
   const hint = mtrStationHint(leg.alightStop,
     dest ? dest.lat : null, dest ? dest.lng : null,
     window.MTR_EXITS || null, accessModeOn());
-  return hint ? '<div class="mtr-hint">' + hint + '</div>' : ''; // hint escapes its data parts; contains nowrap spans (v2.23)
+  if (!hint) return '';
+  const advice = mtrExitAdvice(leg.alightStop,
+    dest ? dest.lat : null, dest ? dest.lng : null,
+    window.MTR_EXITS || null, ACCESS_DATA, accessModeOn());
+  const btn = advice && advice.exits.some(e => e.lat != null)
+    ? '<br><button type="button" class="btn small exit-map-btn" ' +
+      'data-exit-map="' + leg.alightStop + '"' +
+      (dest ? ' data-dest-lat="' + dest.lat +
+        '" data-dest-lng="' + dest.lng + '"' : '') +
+      '>🗺 睇出口地圖</button>'
+    : '';
+  return '<div class="mtr-hint">' + hint + btn + '</div>';
 }
 /* 1. full-screen big countdown */
 let countdownTimer = null, countdownWake = null;
@@ -18149,7 +18349,7 @@ function renderTripLog() {
     (modeRows
       ? '<p class="hint" style="margin-bottom:2px">按交通工具（估計）</p>' +
         modeRows : '') +
-    '<p class="hint">⚠️ 車費係估算：巴士轉巴士轉乘優惠（BBI）冇公開電子資料，未能計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。</p>' +
+    '<p class="hint">⚠️ 車費係估算：九巴／龍運轉乘優惠按九巴官方資料計入，城巴等其他轉乘優惠未計入，實際俾嘅錢可能少啲；長者／小童等優惠以你揀嘅車費類型計。記錄只存喺呢部裝置，冇上載。</p>' +
     (sum.entries.length ? entryRows
       : '<p class="hint">呢個月未有記錄。搭完車喺搭法詳情㩒「搭咗呢程，記低車費」就會記低。</p>') +
     '<h3 class="about-sub">手動加一程</h3>' +
@@ -18599,11 +18799,13 @@ function ensureCoreDatasets() {
       window.ACCESS ? null : loadScriptOnce('access.js'),
       window.TRAFFIC_SEGMENTS ? null : loadScriptOnce('traffic-segments.js'),
       window.NAMES ? null : loadScriptOnce('names.js'),
-      window.MTR_EXITS ? null : loadScriptOnce('exits.js')
+      window.MTR_EXITS ? null : loadScriptOnce('exits.js'),
+      window.BBI ? null : loadScriptOnce('bbi.js')
     ]);
     if (!FREQ) initFreq(updated.freq || window.FREQ);
     if (!FARE_DATA) initFares(updated.fares || window.FARES);
     if (!ACCESS_DATA) initAccess(window.ACCESS);
+    if (!BBI_DATA) initBbi(window.BBI);
     if (!trafficSegs.length) initTrafficSegments(window.TRAFFIC_SEGMENTS);
     if (curLang() !== 'tc') translateDom(document.body, curLang());
     renderDataStatus();
@@ -20196,6 +20398,14 @@ async function init() {
     if (mapOverlayGoogleUrl) openUrl(mapOverlayGoogleUrl);
   });
   $('#btn-map-back').addEventListener('click', closeMap);
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-exit-map]');
+    if (!b) return;
+    e.stopPropagation();
+    openExitMap(Number(b.dataset.exitMap),
+      b.dataset.destLat != null ? Number(b.dataset.destLat) : null,
+      b.dataset.destLng != null ? Number(b.dataset.destLng) : null);
+  });
   $('#btn-notif-perm').addEventListener('click', async () => {
     await ensureNotifPermission();
     renderNotifStatus();
@@ -20226,7 +20436,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.45-web.1';
+    supportVer.textContent = '米等車網站版 v3.46-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
