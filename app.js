@@ -1091,6 +1091,44 @@ function freqWindows(routeIdx) {
   const head = FALLBACK_HEADWAY[routeMode(routeIdx)] * 10;
   return { wins: [[127, 360, 1410, head, head, 0]], fallback: true };
 }
+/* v3.44 dated frequency overrides (official notices checked
+   2026-12-28; TD GTFS headway cut-off 2026-12-21 predates them).
+   Old data shows until the effective date, then switches by itself:
+   - Citybus 795 (TD traffic advice): from 2027-01-01 weekday
+     departures extended (TKO Industrial Estate 07:00/07:30/07:50/
+     08:10/08:40; Hoi Tat 17:20/17:50/18:10/18:30/19:00/19:30),
+     plus Sat/Sun/public-holiday trial 2027-01-01..2027-03-31
+     (TKO 07:05-18:05 every 20 min; Hoi Tat 11:50-23:10 every
+     20 min, 23:10-24:00 every 25 min). After the trial the
+     weekend windows drop unless extended (daily check watches).
+   - Citybus A28X (Citybus 2026-12-21): 2026-12-23..2027-01-01
+     Tseung Kwan O Station departures extended to 05:50-11:50
+     every 30 min. */
+function datedFreqOverride(routeIdx, serviceDate) {
+  if (routeMode(routeIdx) !== 1) return null;
+  const key = dateKey(serviceDate);
+  const code = routeCode(routeIdx);
+  const dir = routeEtaParam(routeIdx);
+  if (code === 'A28X' && key >= '20261223' && key <= '20270101')
+    return [[127, 350, 710, 300, 300, 0]];
+  if (code === '795' && key >= '20270101') {
+    const trial = key <= '20270331';
+    if (dir === 'O') {
+      const wins = [420, 450, 470, 490, 520]
+        .map(m => [31, m, m, 600, 600, 0]);
+      if (trial) wins.push([96, 425, 1085, 200, 200, 0]);
+      return wins;
+    }
+    if (dir === 'I') {
+      const wins = [1040, 1070, 1090, 1110, 1140, 1170]
+        .map(m => [31, m, m, 600, 600, 0]);
+      if (trial) wins.push([96, 710, 1390, 200, 200, 0],
+        [96, 1390, 1440, 250, 250, 0]);
+      return wins;
+    }
+  }
+  return null;
+}
 /* ---------- Christmas / New Year MTR special service (v2.1) ----------
    MTR announcement 2026-12-19 (PR-26-086, via HK01/HKTV News):
    - 冬至 12-22, 平安夜 12-24, 除夕 12-31 from 15:00: 8 local lines
@@ -1160,6 +1198,8 @@ const NYE_BUS_EXTENSIONS = [
   { mode: 0, code: 'N243', note: '元旦凌晨特別通宵班次：青衣站往長青（循環）01:30、01:50、02:10，$8.1（九巴公布）' },
   { mode: 0, code: 'N272', note: '元旦凌晨特別通宵班次：大學站往白石角01:30、02:00、02:30，$8.1（九巴公布）' },
   { mode: 0, code: 'N241', note: '元旦凌晨往青衣班次增停尖沙咀碼頭總站（九巴公布）' },
+  { mode: 4, code: 'NB2', note: '元旦凌晨增設：深圳灣口岸往來元朗站／天水圍站（政府12月28日公布，班次以嶼巴通告為準）' },
+  { mode: 1, code: 'NB3', note: '元旦凌晨增設：深圳灣口岸往來屯門站（政府12月28日公布，班次以城巴通告為準）' },
 ];
 /* Light Rail overnight on Christmas Eve + NYE (MTR PR-26-086):
    505/507/610/614P/615P/751 about every 20 min, 706 every 15 min,
@@ -1447,7 +1487,8 @@ function nextDeparture(routeIdx, boardPos, readyMs, maxWaitMin, alightPos) {
        late-night window (23:30+) on that service date, so the
        published NYE headway is what journeys estimate with. */
     const festOvernight = festWins.some(w => w[1] >= 1410);
-    const dayWins = wins.filter(w => windowApplies(w, base) &&
+    const baseWins = datedFreqOverride(routeIdx, base) || wins;
+    const dayWins = baseWins.filter(w => windowApplies(w, base) &&
         !(festOvernight && w[1] >= 1410)).concat(festWins);
     for (const w of dayWins) {
       const headwayMin = (w[3] + w[4]) / 20; // tenths -> mid minutes
@@ -6241,7 +6282,8 @@ function lastDeparture(routeIdx, boardPos, dayMs, alightPos) {
     const base = new Date(dayMs);
     base.setHours(0, 0, 0, 0);
     base.setDate(base.getDate() + dayOff);
-    const dayWins = wins.filter(w => windowApplies(w, base));
+    const dayWins = (datedFreqOverride(routeIdx, base) || wins)
+      .filter(w => windowApplies(w, base));
     // Festival overnight: last train is not the normal last train.
     // Border destinations keep the normal last train (except 除夕
     // Lo Wu 01:56 from Admiralty), so a warning is never late.
@@ -6934,7 +6976,8 @@ function firstDeparture(routeIdx, boardPos, dayMs, alightPos) {
   const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
   const base = new Date(dayMs);
   base.setHours(0, 0, 0, 0);
-  const dayWins = wins.filter(w => windowApplies(w, base))
+  const dayWins = (datedFreqOverride(routeIdx, base) || wins)
+    .filter(w => windowApplies(w, base))
     .concat(festivalWindows(routeIdx, boardPos, alightPos, base));
   let best = null;
   for (const w of dayWins) {
@@ -9590,7 +9633,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.43';
+const APP_VERSION = '3.44';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10596,6 +10639,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.44', "城巴795元旦起加強班次並試辦周末服務，A28X假期延長至11:50；除夕NB2／NB3已確認。",
+    "城巴795元旦起加强班次并试办周末服务，A28X假期延长至11:50；除夕NB2／NB3已确认。",
+    "Citybus 795 strengthened from 1 Jan with weekend trial; A28X extended to 11:50 over the holidays; NYE NB2/NB3 confirmed."],
   ['v3.43', "交通提示唔再重覆顯示，已解封消息唔再當延誤警告。",
     "交通提示不再重复显示，已解封消息不再当延误警告。",
     "Traffic alerts no longer repeat; reopened roads no longer warn as delays."],
@@ -10899,7 +10945,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11059,7 +11105,7 @@ if (typeof module !== 'undefined' && module.exports) {
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
     confusableHint, fuzzyNameSuggestions, NYE_BUS_EXTENSIONS,
-    nyeBusNote, favRouteSig, favRouteChanges, journeyShareImageData,
+    nyeBusNote, datedFreqOverride, nextDeparture, favRouteSig, favRouteChanges, journeyShareImageData,
     SITE_QR_MATRIX, MODE_KEYS, MODE_NAMES, MODE_SHORT,
     severeAlertKey, severeAlertCollapsed, disruptionResolved,
     proactivePromptItems, nearestWeather, localRainActive,
@@ -17037,7 +17083,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.43-web.1' +
+    foot.textContent = '米等車網站版 v3.44-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -20170,7 +20216,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.43-web.1';
+    supportVer.textContent = '米等車網站版 v3.44-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
