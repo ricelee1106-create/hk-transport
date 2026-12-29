@@ -3320,13 +3320,50 @@ function fastestPureMtrOption(pool) {
    「今次有，但時間應該有最短開始顯示」. The guarantee is
    inclusion only; orderShownOptions then places it by total
    duration like every other card, so the shortest leads. */
+/* v3.49: guarantees must never evict each other. The 2026-12-29
+   audit (2,554 sampled OD pairs) found the live re-rank losing
+   door-to-door direct picks (1,771 picks) because
+   prioritizeLiveOptions never re-inserted them, and
+   placePureMtrNearTop blindly truncating the last card — often
+   the guaranteed direct just re-added. Essential guarantees
+   (walk-first, fastest/door direct, pure MTR, feeder, MTR,
+   night) outrank extra minibus-feeder picks when the 12 slots
+   cannot hold every guarantee; insertion evicts only cards
+   below its own priority, never index 0 (shortest first). */
+/* Guarantee windows (+20/+25 min) measure from the fastest
+   option actually running, not a not-running special whose
+   printed total is unreachable now (audit: MTR option 65 min
+   vs running fastest 52 was excluded by a 43-min not-running
+   direct). Falls back to all options when none run. */
+function fastestRunningTotal(pool) {
+  const running = (pool || []).filter(o =>
+    o._serviceNow !== false && !o._absurdWalk);
+  const src = running.length ? running : (pool || []);
+  return src.length ? Math.min(...src.map(o => o.total)) : Infinity;
+}
+function essentialGuarantee(o) {
+  return !!(o && (o._walkFirst || o._fastestDirect || o._directPick ||
+    o._doorDirectPick || o._feederPick || o._pureMtrPick ||
+    o._mtrPick || o._nightPick || o._fastestOverall));
+}
+function anyGuarantee(o) {
+  return essentialGuarantee(o) || !!(o && o._minibusFeederPick);
+}
+function insertGuaranteed(shown, req, limit, essential) {
+  if (!req || !shown.length || shown.includes(req)) return false;
+  if (shown.length < limit) { shown.push(req); return true; }
+  for (let i = shown.length - 1; i >= 1; i--) {
+    const evictable = essential ? !essentialGuarantee(shown[i])
+      : !anyGuarantee(shown[i]);
+    if (evictable) { shown[i] = req; return true; }
+  }
+  return false;
+}
 function placePureMtrNearTop(shown, sorted, limit) {
   const pure = fastestPureMtrOption(sorted);
   if (!pure || !shown.length || shown.includes(pure)) return shown;
   const out = [...shown];
-  const cap = limit || 12;
-  if (out.length >= cap) out.length = cap - 1;
-  out.push(pure);
+  insertGuaranteed(out, pure, limit || 12, true);
   return out;
 }
 /* v3.07 final display order. Selection (diversity guarantees,
@@ -3400,7 +3437,7 @@ const optionIsMinibusFeeder = o => optionIsFeederMtr(o) &&
   o.legs.length && routeMode(o.legs[0].route) === 2;
 function minibusFeederPicks(pool, maxPicks) {
   if (!pool || !pool.length) return [];
-  const fastest = Math.min(...pool.map(o => o.total));
+  const fastest = fastestRunningTotal(pool);
   const bestByCode = new Map();
   for (const o of pool) {
     if (!optionIsMinibusFeeder(o) || o.total > fastest + 25) continue;
@@ -3460,42 +3497,45 @@ function doorToDoorDirectPicks(pool, maxPicks) {
 function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
   const shown = sorted.slice(0, limit);
   if (!shown.length) return shown;
-  const required = [];
+  /* v3.49: essential guarantees first, extra minibus-feeder
+     picks fill what slots remain (audit: required could reach
+     17 for 12 slots and late essentials — pure MTR, MTR,
+     fastest direct — were the ones dropped). Pick functions
+     run first so every guarantee flag is set before eviction. */
   const walkFirst = sorted.find(o => o._walkOnly && o._walkFirst);
-  if (walkFirst) required.push(walkFirst);
   const direct = fastestDirectOption(sorted);
-  if (direct) required.push(direct);
-  for (const door of doorToDoorDirectPicks(sorted, limit >= 12 ? 4 : 1))
-    if (!required.includes(door)) required.push(door);
-  for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1))
-    if (!required.includes(mini)) required.push(mini);
+  const doors = doorToDoorDirectPicks(sorted, limit >= 12 ? 4 : 1);
+  const minis = minibusFeederPicks(sorted,
+    limit >= 12 ? 8 : limit >= 6 ? 4 : 1);
   const feeder = fastestFeederOption(sorted);
-  if (feeder && feeder.total <= Math.min(...sorted.map(o => o.total)) + 20 &&
-      !required.includes(feeder) &&
-      !(limit < 6 && required.some(o => o._minibusFeederPick)))
-    required.push(feeder);
   const pureMtr = fastestPureMtrOption(sorted);
-  if (pureMtr && !required.includes(pureMtr))
-    required.push(pureMtr);
+  const essential = [];
+  const addEssential = o => {
+    if (o && !essential.includes(o)) essential.push(o);
+  };
+  addEssential(walkFirst);
+  addEssential(direct);
+  doors.forEach(addEssential);
+  addEssential(pureMtr);
+  if (feeder && feeder.total <= fastestRunningTotal(sorted) + 20)
+    addEssential(feeder);
   if (includeMtr && !sorted.some(o => optionHasMtr(o) &&
-      required.includes(o))) {
-    const fastest = Math.min(...sorted.map(o => o.total));
+      essential.includes(o))) {
+    const fastest = fastestRunningTotal(sorted);
     const mtr = sorted.find(o => optionHasMtr(o) &&
-      o.total <= fastest + 20 && !required.includes(o));
-    if (mtr) { mtr._mtrPick = true; required.push(mtr); }
+      o.total <= fastest + 20 && !essential.includes(o));
+    if (mtr) { mtr._mtrPick = true; addEssential(mtr); }
   }
   if (opts && opts.nightMode) {
     const picks = markNightPicks(sorted);
-    for (const req of [picks.night, picks.fastest])
-      if (req && !required.includes(req)) required.push(req);
+    addEssential(picks.night);
+    addEssential(picks.fastest);
   }
-  for (const req of required) {
-    if (shown.includes(req)) continue;
-    if (shown.length < limit) { shown.push(req); continue; }
-    for (let i = shown.length - 1; i >= 1; i--) {
-      if (required.includes(shown[i])) continue;
-      shown[i] = req; break;
-    }
+  for (const req of essential)
+    insertGuaranteed(shown, req, limit, true);
+  for (const mini of minis) {
+    if (essential.includes(mini)) continue;
+    insertGuaranteed(shown, mini, limit, false);
   }
   return orderShownOptions(placePureMtrNearTop(shown, sorted, limit), opts);
 }
@@ -3523,7 +3563,7 @@ function liveCheckPool(sorted, limit) {
 function ensureMtrOption(sorted, limit) {
   const shown = sorted.slice(0, limit);
   if (!shown.length || shown.some(optionHasMtr)) return shown;
-  const fastest = Math.min(...sorted.map(o => o.total));
+  const fastest = fastestRunningTotal(sorted);
   const mtr = sorted.find(o => optionHasMtr(o) &&
     o.total <= fastest + 20);
   if (!mtr) return shown;
@@ -3699,63 +3739,43 @@ function prioritizeLiveOptions(sorted, limit, opts) {
   let hiddenNoLive = hideNoLive ? noLive.length : 0;
   /* v2.62: the fastest direct option is never hidden, even when it
      is slower than every transfer or has no live times yet — it is
-     shown labelled (✅/⚠️) so riders keep the no-transfer choice. */
+     shown labelled (✅/⚠️) so riders keep the no-transfer choice.
+     v3.49: same for door-to-door direct picks (v3.48 guarantee
+     was lost in this live re-rank — audit found 1,771 picks
+     dropped across 2,554 sampled journeys, 270 included).
+     Essential guarantees insert first and evict only
+     non-essential cards; minibus-feeder picks fill the rest. */
   const direct = fastestDirectOption(sorted);
-  if (direct && shown.length && !shown.includes(direct)) {
-    if (shown.length < limit) shown.push(direct);
-    else shown[shown.length - 1] = direct;
-    if (hideNoLive && direct._liveFirst === false && hiddenNoLive > 0)
-      hiddenNoLive--;
-  }
+  const doors = doorToDoorDirectPicks(sorted, limit >= 12 ? 4 : 1);
+  const minis = minibusFeederPicks(sorted,
+    limit >= 12 ? 8 : limit >= 6 ? 4 : 1);
   const feeder = fastestFeederOption(sorted);
-  for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1)) {
-    if (!shown.length || shown.includes(mini)) continue;
-    if (shown.length < limit) shown.push(mini);
-    else {
-      let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
-             shown[idx]._fastestDirect ||
-             shown[idx]._minibusFeederPick)) idx--;
-      if (idx <= 0) break;
-      shown[idx] = mini;
-    }
-    if (hideNoLive && mini._liveFirst === false && hiddenNoLive > 0)
-      hiddenNoLive--;
-  }
-  if (feeder && shown.length && !shown.includes(feeder) &&
-      feeder.total <= Math.min(...sorted.map(o => o.total)) + 20) {
-    if (shown.length < limit) shown.push(feeder);
-    else {
-      let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx] === direct || shown[idx]._walkFirst ||
-             shown[idx]._fastestDirect ||
-             shown[idx]._minibusFeederPick)) idx--;
-      if (idx > 0) shown[idx] = feeder;
-    }
-    if (hideNoLive && feeder._liveFirst === false && hiddenNoLive > 0)
-      hiddenNoLive--;
-  }
   const pureMtr = fastestPureMtrOption(sorted);
-  if (pureMtr && shown.length) {
-    const wasShown = shown.includes(pureMtr);
-    shown = placePureMtrNearTop(shown, sorted, limit);
-    if (!wasShown && hideNoLive && pureMtr._liveFirst === false &&
-        hiddenNoLive > 0)
-      hiddenNoLive--;
-  }
-  if (opts && opts.nightMode && shown.length) {
+  const essential = [];
+  const addEssential = o => {
+    if (o && !essential.includes(o)) essential.push(o);
+  };
+  addEssential(sorted.find(o => o._walkOnly && o._walkFirst));
+  addEssential(direct);
+  doors.forEach(addEssential);
+  addEssential(pureMtr);
+  if (feeder && feeder.total <= fastestRunningTotal(sorted) + 20)
+    addEssential(feeder);
+  if (opts && opts.nightMode) {
     const picks = markNightPicks(sorted);
-    for (const req of [picks.night, picks.fastest]) {
-      if (!req || shown.includes(req)) continue;
-      if (shown.length < limit) { shown.push(req); continue; }
-      let idx = shown.length - 1;
-      while (idx > 0 && (shown[idx]._fastestDirect ||
-             shown[idx]._walkFirst ||
-             shown[idx]._minibusFeederPick ||
-             shown[idx]._nightPick ||
-             shown[idx]._fastestOverall)) idx--;
-      if (idx > 0) shown[idx] = req;
-    }
+    addEssential(picks.night);
+    addEssential(picks.fastest);
+  }
+  const insert = (req, isEssential) => {
+    if (!shown.length || shown.includes(req)) return;
+    if (insertGuaranteed(shown, req, limit, isEssential) &&
+        hideNoLive && req._liveFirst === false && hiddenNoLive > 0)
+      hiddenNoLive--;
+  };
+  for (const req of essential) insert(req, true);
+  for (const mini of minis) {
+    if (essential.includes(mini)) continue;
+    insert(mini, false);
   }
   return { shown: orderShownOptions(shown, opts), hiddenNoLive,
            liveCount: live.length, noLiveCount: noLive.length };
@@ -9833,7 +9853,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.48';
+const APP_VERSION = '3.49';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10839,6 +10859,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.49', "全面檢查行程顯示：直達、全程港鐵等保證搭法即時更新後唔再消失。",
+    "全面检查行程显示：直达、全程港铁等保证路线实时更新后不再消失。",
+    "Journey audit: guaranteed direct and all-MTR options no longer vanish after live updates."],
   ['v3.48', "門到門直達車保證顯示，唔再俾快啲但要行好遠嘅搭法擠走。",
     "门到门直达车保证显示，不再被快些但要走很远的路线挤走。",
     "Door-to-door direct rides are now always shown, not crowded out by faster options with long walks."],
@@ -11157,7 +11180,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.49': '2026-12-29 11:05', 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11270,6 +11293,7 @@ if (typeof module !== 'undefined' && module.exports) {
     optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
     doorToDoorDirectPicks, DOOR_DIRECT_WALK_MAX,
+    essentialGuarantee, anyGuarantee, insertGuaranteed,
     placePureMtrNearTop, orderShownOptions, applyModePref,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
@@ -14172,13 +14196,11 @@ function renderInlineJourneyBox() {
         !options.some(optionHasMtr)) {
       const mtr = sorted.find(o => optionHasMtr(o) &&
         o._liveFirst !== false &&
-        o.total <= Math.min(...sorted.map(x => x.total)) + 20);
+        o.total <= fastestRunningTotal(sorted) + 20);
       if (mtr && !options.includes(mtr)) {
-        // swap out the last card that is not the guaranteed direct
-        for (let i = options.length - 1; i >= 1; i--) {
-          if (options[i]._fastestDirect) continue;
-          options[i] = mtr; break;
-        }
+        // v3.49: swap out only a non-essential card
+        mtr._mtrPick = true;
+        insertGuaranteed(options, mtr, 3, true);
         options = orderShownOptions(options, orderOpts);
       }
     }
@@ -14877,12 +14899,10 @@ function renderJourneyResults() {
         !sorted.some(optionHasMtr)) {
       const mtr = ranked.find(o => optionHasMtr(o) &&
         o._liveFirst !== false &&
-        o.total <= Math.min(...ranked.map(x => x.total)) + 20);
+        o.total <= fastestRunningTotal(ranked) + 20);
       if (mtr && !sorted.includes(mtr)) {
-        for (let i = sorted.length - 1; i >= 1; i--) {
-          if (sorted[i]._fastestDirect) continue;
-          sorted[i] = mtr; break;
-        }
+        mtr._mtrPick = true;
+        insertGuaranteed(sorted, mtr, 12, true);
         sorted = orderShownOptions(sorted, orderOpts);
       }
     }
@@ -17355,7 +17375,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.48-web.1' +
+    foot.textContent = '米等車網站版 v3.49-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -20526,7 +20546,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.48-web.1';
+    supportVer.textContent = '米等車網站版 v3.49-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
