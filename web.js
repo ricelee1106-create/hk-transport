@@ -7,8 +7,69 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 6;
-  const APK_SHA256 = '162faf14552f245d156056e6dea52ea3bf96a30cd35ebb8f766458ebed6d98f0';
-  const APK_WEB_VERSION = '3.50-web.1';
+  const APK_SHA256 = 'c8001592f71575fbce2e7c987e1efbe7e9a0f09056aa5c66925b010f51451d4e';
+  const APK_WEB_VERSION = '3.51-web.1';
+  // v3.51: Facebook/Instagram/etc in-app browsers silently swallow
+  // blob downloads (Penny Leung FB report 2026-12-29: tap download/
+  // install, nothing happens). Detect them, never fake success,
+  // and hand the user a Chrome-open button + copy-link instead.
+  const APK_UA = navigator.userAgent || '';
+  const APK_IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|MicroMessenger|Line\/|musical_ly|TikTok|Snapchat/i.test(APK_UA);
+  const APK_IS_ANDROID = /Android/.test(APK_UA);
+  const apkLang = () => {
+    try { const l = localStorage.getItem('lang');
+      return ['tc', 'sc', 'en'].includes(l) ? l : 'tc';
+    } catch (e) { return 'tc'; }
+  };
+  const APK_TXT = {
+    inApp: {
+      tc: '⚠️ 你而家喺 Facebook／Instagram 內置瀏覽器開緊，呢度下載唔到 App（㩒極都冇反應）。請㩒下面「用 Chrome 開呢頁再下載」，去到 Chrome 再㩒下載掣就得；或者複製連結貼去 Chrome 開。網站版功能一樣齊，唔裝 App 都用得。',
+      sc: '⚠️ 你现在在 Facebook／Instagram 内置浏览器打开，这里下载不到 App（点极都没反应）。请点下面「用 Chrome 打开此页再下载」，到 Chrome 再点下载按钮即可；或复制链接贴到 Chrome 打开。网站版功能一样齐，不装 App 也能用。',
+      en: '⚠️ You are inside the Facebook/Instagram in-app browser, which cannot download the app (tapping does nothing). Tap “Open in Chrome” below, then tap download in Chrome — or copy the link into Chrome. The website has the same features if you prefer not to install.' },
+    chromeBtn: { tc: '🌐 用 Chrome 開呢頁再下載',
+      sc: '🌐 用 Chrome 打开此页再下载', en: '🌐 Open in Chrome to download' },
+    copyBtn: { tc: '📋 複製網站連結', sc: '📋 复制网站链接',
+      en: '📋 Copy website link' },
+    copied: { tc: '✅ 連結已複製，貼去 Chrome 開就得。',
+      sc: '✅ 链接已复制，贴到 Chrome 打开即可。',
+      en: '✅ Link copied — paste it into Chrome.' },
+    preparing: { tc: '準備緊下載…', sc: '准备下载中…',
+      en: 'Preparing download…' },
+    verifying: { tc: '準備緊下載…核對檔案中', sc: '准备下载中…核对档案中',
+      en: 'Preparing download… verifying file' },
+    started: {
+      tc: '✅ 下載開始咗。完成後喺通知欄或者「下載」資料夾㩒 hk-transport.apk，再揀「允許」同「安裝」就得。如果冇任何反應，請用 Chrome 開呢頁再下載一次。',
+      sc: '✅ 下载已开始。完成后在通知栏或「下载」文件夹点 hk-transport.apk，再选「允许」和「安装」即可。如果没有任何反应，请用 Chrome 打开此页再下载一次。',
+      en: '✅ Download started. When it finishes, tap hk-transport.apk in the notification shade or Downloads folder, then Allow and Install. If nothing happens, open this page in Chrome and download again.' },
+    failed: { tc: '⚠️ 下載唔到：', sc: '⚠️ 下载不到：',
+      en: '⚠️ Download failed: ' },
+    retry: { tc: '。請檢查網絡，稍後再㩒一次下載掣重試。',
+      sc: '。请检查网络，稍后再点一次下载按钮重试。',
+      en: '. Check your network and tap download again later.' }
+  };
+  const apkTxt = k => (APK_TXT[k] || {})[apkLang()] || APK_TXT[k].tc;
+  const chromeIntentUrl = () => 'intent://' + location.host +
+    location.pathname + '#Intent;scheme=https;' +
+    'package=com.android.chrome;S.browser_fallback_url=' +
+    encodeURIComponent(location.href) + ';end';
+  function showInAppNote() {
+    const note = document.getElementById('apk-inapp-note');
+    const txt = document.getElementById('apk-inapp-text');
+    const chrome = document.getElementById('apk-open-chrome');
+    const copy = document.getElementById('apk-copy-link');
+    if (txt) txt.textContent = apkTxt('inApp');
+    if (chrome) { chrome.textContent = apkTxt('chromeBtn');
+      chrome.href = chromeIntentUrl(); }
+    if (copy) { copy.textContent = apkTxt('copyBtn');
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(location.href);
+          copy.textContent = apkTxt('copied');
+        } catch (e) { window.prompt(apkTxt('copyBtn'), location.href); }
+      }; }
+    if (note) note.classList.remove('hidden');
+    return note;
+  }
+  if (APK_IN_APP && APK_IS_ANDROID) showInAppNote();
   let apkDownloading = false;
   async function downloadApk(statusEl, btn) {
     if (apkDownloading) return;
@@ -19,21 +80,29 @@
           title: 'Android APK download', event: true });
     } catch (e) {}
     const oldText = btn ? btn.textContent : '';
-    const say = t => {
+    const say = (t, btnText) => {
       if (statusEl) { statusEl.textContent = t;
         statusEl.classList.remove('hidden'); }
-      if (btn) btn.textContent = t;
+      if (btn) btn.textContent = btnText || t;
     };
+    if (APK_IN_APP && APK_IS_ANDROID) {
+      // Blob download would silently do nothing here; guide instead.
+      const note = showInAppNote();
+      say(apkTxt('inApp'), oldText);
+      if (note) note.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      apkDownloading = false;
+      return;
+    }
     try {
       let b64 = '';
       for (let i = 1; i <= APK_PART_COUNT; i++) {
-        say('準備緊下載…（' + i + '/' + APK_PART_COUNT + '）');
+        say(apkTxt('preparing') + '（' + i + '/' + APK_PART_COUNT + '）');
         const r = await fetch('apk-part-' + i + '.txt?v=' +
           encodeURIComponent(APK_WEB_VERSION), { cache: 'no-store' });
         if (!r.ok) throw new Error('part ' + i + ' HTTP ' + r.status);
         b64 += (await r.text()).replace(/\s+/g, '');
       }
-      say('準備緊下載…核對檔案中');
+      say(apkTxt('verifying'));
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -51,12 +120,10 @@
       a.href = url; a.download = 'hk-transport.apk';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      say('✅ 已準備好下載，㩒安裝就得。');
-      if (btn) setTimeout(() => { btn.textContent = oldText; }, 4000);
+      say(apkTxt('started'), oldText);
     } catch (e) {
-      say('⚠️ 下載唔到：' + (e && e.message ? e.message : '網絡問題') +
-        '。請檢查網絡，稍後再㩒一次下載掣重試。');
-      if (btn) setTimeout(() => { btn.textContent = oldText; }, 4000);
+      say(apkTxt('failed') + (e && e.message ? e.message : '網絡問題') +
+        apkTxt('retry'), oldText);
     } finally { apkDownloading = false; }
   }
   const apkBtn = document.getElementById('apk-link');
@@ -76,7 +143,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '3.50-web.1';
+  const RUNNING_VERSION = '3.51-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
@@ -286,14 +353,16 @@
       '同閂頁都響嘅提醒，免費。' +
       '<button type="button" class="btn small primary" id="apk-banner-btn">' +
       '下載 App 版</button>' +
-      '<button class="dismiss" aria-label="唔使喇">✕</button>';
+      '<button class="dismiss" aria-label="唔使喇">✕</button>' +
+      '<span id="apk-banner-status" role="status"></span>';
     apkBar.classList.remove('hidden');
     apkBar.querySelector('.dismiss').onclick = () => {
       localStorage.setItem('apkBannerDismissedAt', String(Date.now()));
       apkBar.classList.add('hidden');
     };
     const bannerBtn = document.getElementById('apk-banner-btn');
-    if (bannerBtn) bannerBtn.onclick = () => downloadApk(null, bannerBtn);
+    if (bannerBtn) bannerBtn.onclick = () => downloadApk(
+      document.getElementById('apk-banner-status'), bannerBtn);
   }
 
   // v2.52 add-to-home prompt: only after first successful search,
