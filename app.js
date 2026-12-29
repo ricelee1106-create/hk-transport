@@ -2015,6 +2015,41 @@ function planJourney(origin, dest, modes, opts) {
         deduped[idx] = mini;
       }
     }
+    /* v3.48: reserve door-to-door direct rides in the candidate
+       pool itself (270 天平邨總站->太平總站 ranked ~33rd on
+       scheduled wait alone and never reached the display list,
+       where the diversity guarantee could have kept it). */
+    if (deduped.length) {
+      const runningTotals = deduped
+        .filter(o => o._serviceNow !== false).map(o => o.total);
+      const fastest = runningTotals.length
+        ? Math.min(...runningTotals) : deduped[0].total;
+      const bestByCode = new Map();
+      for (const o of options) {
+        if (o.legs.length !== 1 || deduped.includes(o)) continue;
+        if ((o.walk1 || 0) > DOOR_DIRECT_WALK_MAX ||
+            (o.walk2 || 0) > DOOR_DIRECT_WALK_MAX) continue;
+        if (serviceNowOf(o) === false || o.total > fastest + 25)
+          continue;
+        const key = routeMode(o.legs[0].route) + '|' +
+          routeCode(o.legs[0].route);
+        const cur = bestByCode.get(key);
+        if (!cur || o.total < cur.total) bestByCode.set(key, o);
+      }
+      const picks = [...bestByCode.values()]
+        .sort((a, b) => a.total - b.total).slice(0, 4);
+      for (const door of picks) {
+        door._doorDirectPick = true;
+        if (deduped.length < maxResults) { deduped.push(door); continue; }
+        let idx = deduped.length - 1;
+        while (idx > 0 && (deduped[idx]._directPick ||
+               deduped[idx]._feederPick ||
+               deduped[idx]._minibusFeederPick ||
+               deduped[idx]._doorDirectPick)) idx--;
+        if (idx <= 0) break;
+        deduped[idx] = door;
+      }
+    }
     return deduped;
   }
   // Timed pool: prefer options whose legs actually run near the chosen
@@ -3389,6 +3424,39 @@ function minibusFeederPicks(pool, maxPicks) {
 function fastestMinibusFeederOption(pool) {
   return minibusFeederPicks(pool, 6)[0] || null;
 }
+/* v3.48: door-to-door direct guarantee. Lily 2026-12-29:
+   天平邨總站 -> 太平總站-北區醫院 showed no 270 — the route
+   boards and alights exactly at the searched termini (0 m walk
+   both ends) but its scheduled wait put it ~22 min, ranked
+   below a dozen options that need 500-680 m walks, so the
+   12-card pool cut it. A direct ride needing almost no walk
+   at either end is a real choice people look for by name;
+   reserve the best few per route code (within +25 min of the
+   fastest, running now), slotted by their own time like every
+   other guarantee, never pinned. */
+const DOOR_DIRECT_WALK_MAX = 200;
+function doorToDoorDirectPicks(pool, maxPicks) {
+  if (!pool || !pool.length) return [];
+  const running = pool.filter(o => o._serviceNow !== false);
+  if (!running.length) return [];
+  const fastest = Math.min(...running.map(o => o.total));
+  const bestByCode = new Map();
+  for (const o of running) {
+    if (!optionIsDirect(o) || o._absurdWalk) continue;
+    if ((o.walk1 || 0) > DOOR_DIRECT_WALK_MAX ||
+        (o.walk2 || 0) > DOOR_DIRECT_WALK_MAX) continue;
+    if (o.total > fastest + 25) continue;
+    const key = routeMode(o.legs[0].route) + '|' +
+      routeCode(o.legs[0].route);
+    const cur = bestByCode.get(key);
+    if (!cur || o.total < cur.total) bestByCode.set(key, o);
+  }
+  const picks = [...bestByCode.values()]
+    .sort((a, b) => a.total - b.total)
+    .slice(0, maxPicks || 4);
+  pool.forEach(o => { o._doorDirectPick = picks.includes(o); });
+  return picks;
+}
 function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
   const shown = sorted.slice(0, limit);
   if (!shown.length) return shown;
@@ -3397,6 +3465,8 @@ function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
   if (walkFirst) required.push(walkFirst);
   const direct = fastestDirectOption(sorted);
   if (direct) required.push(direct);
+  for (const door of doorToDoorDirectPicks(sorted, limit >= 12 ? 4 : 1))
+    if (!required.includes(door)) required.push(door);
   for (const mini of minibusFeederPicks(sorted, limit >= 12 ? 8 : limit >= 6 ? 4 : 1))
     if (!required.includes(mini)) required.push(mini);
   const feeder = fastestFeederOption(sorted);
@@ -3444,6 +3514,8 @@ function liveCheckPool(sorted, limit) {
   if (pureMtr && !pool.includes(pureMtr)) pool.push(pureMtr);
   for (const mini of minibusFeederPicks(sorted, 8))
     if (!pool.includes(mini)) pool.push(mini);
+  for (const door of doorToDoorDirectPicks(sorted, 4))
+    if (!pool.includes(door)) pool.push(door);
   return pool;
 }
 /* Top-`limit` display list; if none includes MTR but the pool has
@@ -9761,7 +9833,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.47';
+const APP_VERSION = '3.48';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -10767,6 +10839,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.48', "門到門直達車保證顯示，唔再俾快啲但要行好遠嘅搭法擠走。",
+    "门到门直达车保证显示，不再被快些但要走很远的路线挤走。",
+    "Door-to-door direct rides are now always shown, not crowded out by faster options with long walks."],
   ['v3.47', "除夕15條特別巴士路線提示補齊，班次以營辦商通告為準。",
     "除夕15条特别巴士路线提示补齐，班次以营办商通告为准。",
     "New Year's Eve special bus route notes completed; times per operator notices."],
@@ -11082,7 +11157,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11194,6 +11269,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adjustOptionWait, applyScheduledWait, applyLiveWait,
     optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
     ensureJourneyDiversity, liveCheckPool, minibusFeederPicks,
+    doorToDoorDirectPicks, DOOR_DIRECT_WALK_MAX,
     placePureMtrNearTop, orderShownOptions, applyModePref,
     initTrafficSegments, parseSegmentSpeeds, parseJourneyTimes,
     parseTrafficNews, matchLegSegments, classifyTraffic, matchIncidents,
@@ -17279,7 +17355,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.47-web.1' +
+    foot.textContent = '米等車網站版 v3.48-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -20450,7 +20526,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.47-web.1';
+    supportVer.textContent = '米等車網站版 v3.48-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
