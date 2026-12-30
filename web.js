@@ -7,8 +7,8 @@
   // Android APK download assembled in-browser from base64 text chunks
   // (apk-part-N.txt) so updates can be pushed as UTF-8 text only.
   const APK_PART_COUNT = 6;
-  const APK_SHA256 = '91a210e271eeabd3166c288b5710e4f6289b6a804eb95b43adb337796605c628';
-  const APK_WEB_VERSION = '3.52-web.1';
+  const APK_SHA256 = 'd34e169f1842dc4d7dc809e7bc3ff37c3927095e05f23b522e90231bd1c0e40f';
+  const APK_WEB_VERSION = '3.53-web.1';
   // v3.51: Facebook/Instagram/etc in-app browsers silently swallow
   // blob downloads (Penny Leung FB report 2026-12-29: tap download/
   // install, nothing happens). Detect them, never fake success,
@@ -143,7 +143,7 @@
   // files masked fresh releases. Now: updateViaCache:'none',
   // watch waiting+installing on every check, deferral capped at
   // 30s, version.txt self-check with manual force button.
-  const RUNNING_VERSION = '3.52-web.1';
+  const RUNNING_VERSION = '3.53-web.1';
   const updateBar = document.getElementById('update-banner');
   const showBar = text => {
     if (!updateBar) return;
