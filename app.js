@@ -676,7 +676,14 @@ function suggestPlaces(query, limit) {
 
 /* ---------- 政府地址搜尋服務 (ALS) place lookup (pure) ---------- */
 function alsUrl(query) {
-  return 'https://www.als.gov.hk/lookup?q=' + encodeURIComponent(query) + '&n=10';
+  // v3.55: ALS ignores the house number and returns a street's
+  // numbers from the start （樂道32號 gave 1/1A/3/3A/5…), and some
+  // numbers are missing from ALS entirely （樂道32-34號）. Ask for
+  // more results when a number is typed so parseAls can rank the
+  // exact / nearest numbers first instead of the smallest ones.
+  const n = /\d/.test(query || '') ? 50 : 10;
+  return 'https://www.als.gov.hk/lookup?q=' +
+    encodeURIComponent(query) + '&n=' + n;
 }
 const normPlace = s => String(s || '').toUpperCase()
   .replace(/[\s・．·\-—_()（）,，、/／]/g, '');
@@ -698,7 +705,7 @@ function commonSubLen(a, b) {
 /* How strongly an ALS result actually matches what the user typed.
    ALS fuzzy-matches even nonsense queries, so quality 0/1 results are
    dropped rather than sending the user to a random building. */
-function alsQuality(query, building, estate, street, streetNo) {
+function alsQuality(query, building, estate, street, streetNo, streetNoTo) {
   const q = normPlace(query), b = normPlace(building),
     e = normPlace(estate), s = normPlace(street);
   if (!q) return 0;
@@ -707,6 +714,12 @@ function alsQuality(query, building, estate, street, streetNo) {
     const rest = q.slice(s.length).replace(/號$/, '');
     if (!rest) return 4;
     if (streetNo && rest === String(streetNo).toUpperCase()) return 5;
+    // v3.55: a number inside a range （樂道32-34號） is exact too.
+    const want = parseInt(rest, 10), from = parseInt(streetNo, 10),
+      to = parseInt(streetNoTo, 10);
+    if (isFinite(want) && isFinite(from) && isFinite(to) &&
+        want >= Math.min(from, to) && want <= Math.max(from, to))
+      return 5;
     return 2;
   }
   if ((b && (b.startsWith(q) || b.includes(q))) ||
@@ -746,6 +759,7 @@ function parseAls(json, query) {
     const streetObj = c.ChiStreet || c.EngStreet || {};
     const street = streetObj.StreetName || '';
     const streetNo = streetObj.BuildingNoFrom || '';
+    const streetNoTo = streetObj.BuildingNoTo || '';
     const estate = (c.ChiEstate && c.ChiEstate.EstateName) ||
       (c.EngEstate && c.EngEstate.EstateName) || '';
     const building = c.BuildingName || '';
@@ -758,6 +772,7 @@ function parseAls(json, query) {
     const engStreetObj = (eng && eng.EngStreet) || {};
     const engStreet = engStreetObj.StreetName || '';
     const engStreetNo = engStreetObj.BuildingNoFrom || streetNo;
+    const engStreetNoTo = engStreetObj.BuildingNoTo || streetNoTo;
     const engEstate = eng && eng.EngEstate &&
       eng.EngEstate.EstateName || '';
     const engBuilding = eng && eng.BuildingName || '';
@@ -769,16 +784,46 @@ function parseAls(json, query) {
        dropped because quality only compared the query with the
        Chinese premises fields. Score English fields too. */
     const quality = Math.max(
-      alsQuality(q, building, estate, street, streetNo),
-      alsQuality(q, engBuilding, engEstate, engStreet, engStreetNo));
+      alsQuality(q, building, estate, street, streetNo, streetNoTo),
+      alsQuality(q, engBuilding, engEstate, engStreet, engStreetNo,
+        engStreetNoTo));
     if (quality < 2) continue;
+    // v3.55: house-number distance on the typed street, so the
+    // exact number ranks first and, when ALS lacks that number
+    // （樂道32號）, the nearest numbers come before 1號/3號/5號.
+    let numDist = Infinity, wantNo = null;
+    const qn0 = normPlace(q);
+    for (const [stName, noFrom, noTo] of
+        [[street, streetNo, streetNoTo],
+         [engStreet, engStreetNo, engStreetNoTo]]) {
+      const sn = normPlace(stName);
+      if (!sn) continue;
+      let rest = null;
+      if (qn0.startsWith(sn)) rest = qn0.slice(sn.length);
+      else if (qn0.endsWith(sn)) rest = qn0.slice(0, -sn.length);
+      if (rest === null) continue;
+      const m = rest.replace(/號$/, '').match(/^(\d+)/);
+      if (!m) continue;
+      wantNo = parseInt(m[1], 10);
+      const from = parseInt(noFrom, 10), to = parseInt(noTo, 10);
+      if (!isFinite(from)) continue;
+      numDist = isFinite(to)
+        ? (wantNo >= Math.min(from, to) && wantNo <= Math.max(from, to)
+            ? 0 : Math.min(Math.abs(wantNo - from), Math.abs(wantNo - to)))
+        : Math.abs(wantNo - from);
+      break;
+    }
     const streetAddr = street ? street + (streetNo ? streetNo + '號' : '') : '';
     const streetAddrEn = engStreet
       ? (engStreetNo ? engStreetNo + ' ' : '') + titleCaseEn(engStreet) : '';
     const qn = normPlace(q);
     let name, nameEn;
     if (street && qn.startsWith(normPlace(street))) {
-      name = streetAddr; nameEn = streetAddrEn;
+      // Range match （32-34號）: show the number the user typed.
+      name = (numDist === 0 && wantNo !== null &&
+          String(wantNo) !== String(streetNo))
+        ? street + wantNo + '號' : streetAddr;
+      nameEn = streetAddrEn;
     } else if (estate && normPlace(estate) === qn) {
       name = estate; nameEn = titleCaseEn(engEstate);
     } else if (building && (normPlace(building) === qn ||
@@ -808,12 +853,14 @@ function parseAls(json, query) {
     out.push({
       name, nameEn: nameEn || '', sub: subParts.join(' · '),
       subEn: subPartsEn.join(' · '), lat, lng, kind: '地址',
-      building, estate, district, street: streetAddr, quality,
+      building, estate, district, street: streetAddr, quality, numDist,
       score: (item.ValidationInformation &&
         item.ValidationInformation.Score) || 0
     });
   }
-  out.sort((a, b) => b.quality - a.quality || b.score - a.score);
+  out.sort((a, b) => b.quality - a.quality ||
+    (a.numDist === b.numDist ? 0 : a.numDist < b.numDist ? -1 : 1) ||
+    b.score - a.score);
   const deduped = [];
   for (const cand of out) {
     // Same name + district and (same street address or nearby
@@ -823,6 +870,12 @@ function parseAls(json, query) {
         x.district === cand.district &&
         ((x.street && x.street === cand.street) ||
          haversine(x.lat, x.lng, cand.lat, cand.lng) < 350))) continue;
+    // v3.55: one entry per building at the same spot — 華源大廈
+    // 36/38/40…號 would otherwise fill the list; the sort above
+    // already kept the number nearest the typed one first.
+    if (cand.building && deduped.some(x =>
+        x.building === cand.building &&
+        haversine(x.lat, x.lng, cand.lat, cand.lng) < 60)) continue;
     deduped.push(cand);
   }
   return deduped.slice(0, 10);
@@ -10015,7 +10068,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.54';
+const APP_VERSION = '3.55';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -11021,6 +11074,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.55', "地址搜尋門牌排前面：打完整門牌先出嗰個號碼，冇嗰號就出最接近嘅。",
+    "地址搜索门牌排前面：输入完整门牌先出那个号码，没有该号就出最接近的。",
+    "Address search ranks house numbers first: exact number first, nearest if missing."],
   ['v3.54', "合理直達車唔再消失，短途唔再俾慢好多嘅接駁搭法擠走。",
     "合理直达车不再消失，短途不再被慢很多的接驳路线挤走。",
     "Reasonable direct rides no longer vanish; slow feeders no longer crowd out short trips."],
@@ -11357,7 +11413,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.54': '2026-12-30 11:10', 'v3.53': '2026-12-30 10:50', 'v3.52': '2026-12-30 00:15', 'v3.51': '2026-12-29 22:30', 'v3.50': '2026-12-29 14:35', 'v3.49': '2026-12-29 11:05', 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.55': '2026-12-30 11:45', 'v3.54': '2026-12-30 11:10', 'v3.53': '2026-12-30 10:50', 'v3.52': '2026-12-30 00:15', 'v3.51': '2026-12-29 22:30', 'v3.50': '2026-12-29 14:35', 'v3.49': '2026-12-29 11:05', 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -17554,7 +17610,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.54-web.1' +
+    foot.textContent = '米等車網站版 v3.55-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -20725,7 +20781,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.54-web.1';
+    supportVer.textContent = '米等車網站版 v3.55-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
