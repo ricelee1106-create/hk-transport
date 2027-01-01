@@ -1371,6 +1371,29 @@ const NYE_BUS_EXTENSIONS = [
    01:00-05:30. */
 const FEST_LR_OVERNIGHT = { '505': 20, '507': 20, '610': 20,
   '614P': 20, '615P': 20, '751': 20, '706': 15 };
+/* v3.59 nightly check: NT GMB 13 (Haven of Hope Hospital <->
+   Yue Man Square) trial adjustment extended 2027-01-01 to
+   2027-06-30 (TD traffic notice index_id_90724): departures
+   11:00-14:00 and 16:00-20:00 daily do not serve Hong Sing
+   Garden. Identified by termini so other GMB 13s (HK Island /
+   Kowloon) never inherit the note. */
+function isNtGmb13(routeIdx) {
+  return routeMode(routeIdx) === 2 && routeCode(routeIdx) === '13' &&
+    /靈實醫院|裕民坊/.test(routeOrig(routeIdx) + routeDest(routeIdx));
+}
+function gmb13SkipsHongSing(ms) {
+  const d = new Date(ms);
+  if (dateKey(d) > '20270630') return false;
+  const mins = d.getHours() * 60 + d.getMinutes();
+  return (mins >= 660 && mins < 840) ||
+    (mins >= 960 && mins < 1200);
+}
+function routeServiceNote(routeIdx, nowMs) {
+  const d = new Date(nowMs == null ? Date.now() : nowMs);
+  if (isNtGmb13(routeIdx) && dateKey(d) <= '20270630')
+    return 'ℹ️ 試行安排（至2027年6月30日）：每日11:00–14:00同16:00–20:00班次唔經康盛花園（運輸署公布）';
+  return '';
+}
 function nyeBusNote(routeIdx, nowMs) {
   const d = new Date(nowMs == null ? Date.now() : nowMs);
   const key = dateKey(d);
@@ -1758,6 +1781,14 @@ function optionServiceNow(option, nowMs) {
   let unknown = false;
   for (let i = 0; i < option.legs.length; i++) {
     const leg = option.legs[i];
+    /* v3.59: NT GMB 13 does not serve Hong Sing Garden
+       11:00-14:00 / 16:00-20:00 (trial to 2027-06-30). */
+    if (isNtGmb13(leg.route) &&
+        (/康盛花園/.test(stopName(leg.boardStop)) &&
+          gmb13SkipsHongSing(t) ||
+         /康盛花園/.test(stopName(leg.alightStop)) &&
+          gmb13SkipsHongSing(t + leg.rideMin * 60000)))
+      return false;
     const nd = nextDeparture(leg.route, leg.boardPos, t,
       i === 0 ? 120 : 90, leg.alightPos);
     if (!nd) {
@@ -1779,6 +1810,116 @@ function demoteNoServiceNow(sorted) {
   if (!arr.some(o => o._serviceNow === false)) return [...arr];
   return [...arr.filter(o => o._serviceNow !== false),
           ...arr.filter(o => o._serviceNow === false)];
+}
+/* v3.59 (friend report 2027-01-01 21:48, 御庭軒->星星中心):
+   279B showed as a 48-min direct ride with an estimated 21:53
+   departure on a public-holiday night. 279B is Mon-Fri (ex PH)
+   07:20/07:40/08:00 one-way only (KMB/TD notices), and 278A
+   Queen's Hill -> Tsuen Wan ends 18:30 while Tsuen Wan ->
+   Queen's Hill runs to 23:10 (KMB STD2503-038) — evening
+   "only in, not out" is real. The freq windows already encode
+   service days/direction, so _serviceNow===false is definitive:
+   such an option must never read as rideable now. When enough
+   options actually run, not-running options are hidden outright
+   (guarantees included); when few run, they stay below running
+   ones, labelled, with no invented departure clock. Separately,
+   a running option with no live times (暫無即時班次) is only
+   demoted within a bounded window during selection: live times
+   are worth at most LIVE_BONUS_MIN minutes, so an 81-min live
+   option can never hide or outrank a 48-min timetable option.
+   Display order stays shortest-total first. */
+const LIVE_BONUS_MIN = 10;
+function liveEffectiveMin(o) {
+  return o.total - (o._liveFirst === true ? LIVE_BONUS_MIN : 0);
+}
+function enoughRunning(pool, limit) {
+  const need = Math.min(limit || 12, (limit || 12) <= 3 ? 3 : 6);
+  return (pool || []).filter(o => o._serviceNow !== false)
+    .length >= need;
+}
+function eligibleOptions(pool, limit) {
+  const arr = pool || [];
+  return enoughRunning(arr, limit)
+    ? arr.filter(o => o._serviceNow !== false) : [...arr];
+}
+/* v3.59: fastest running option always shown, even when the
+   bounded live bonus filled the selection with slower live
+   options and every shown card carries a guarantee flag. */
+function ensureFastestShown(shown, pool) {
+  const fastest = (pool || []).filter(o =>
+    o._serviceNow !== false && !o._absurdWalk)
+    .sort((a, b) => a.total - b.total)[0];
+  if (!fastest || !shown.length) return shown;
+  fastest._fastestOverall = true;
+  if (shown.includes(fastest)) return shown;
+  let slowest = -1;
+  shown.forEach((o, i) => {
+    if (o._walkOnly && o._walkFirst) return;
+    if (slowest < 0 || o.total > shown[slowest].total)
+      slowest = i;
+  });
+  if (slowest >= 0 && shown[slowest].total > fastest.total)
+    shown[slowest] = fastest;
+  return shown;
+}
+function hiddenNotRunningCount(pool, limit) {
+  const arr = pool || [];
+  return enoughRunning(arr, limit)
+    ? arr.filter(o => o._serviceNow === false).length : 0;
+}
+/* Next real departure of a route-direction within 8 days, from
+   the freq windows (service day + direction aware). Used only
+   to label a not-running option honestly; null when unknown
+   (fallback hours are not evidence of a next bus). */
+function nextServiceDeparture(routeIdx, boardPos, fromMs) {
+  if (!FREQ) return null;
+  const { wins, fallback } = freqWindows(routeIdx);
+  if (fallback) return null;
+  const offsetMs = rideMinutes(routeIdx, 0, boardPos) * 60000;
+  let best = null;
+  for (let dayOff = 0; dayOff <= 8; dayOff++) {
+    const base = new Date(fromMs);
+    base.setHours(0, 0, 0, 0);
+    base.setDate(base.getDate() + dayOff);
+    const dayWins = (datedFreqOverride(routeIdx, base) || wins)
+      .filter(w => windowApplies(w, base));
+    for (const w of dayWins) {
+      const headwayMin = (w[3] + w[4]) / 20;
+      const boardStart = base.getTime() + w[1] * 60000 + offsetMs;
+      const boardEnd = base.getTime() + w[2] * 60000 + offsetMs;
+      if (boardEnd < fromMs) continue;
+      let dep = boardStart;
+      if (fromMs > boardStart) {
+        if (w[1] === w[2]) continue;
+        dep = boardStart + Math.ceil(
+          (fromMs - boardStart) / (headwayMin * 60000)) *
+          headwayMin * 60000;
+        if (dep > boardEnd + 30000) continue;
+      }
+      if (!best || dep < best) best = dep;
+    }
+    if (best) break;
+  }
+  return best;
+}
+const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+function notRunningText(o, nowMs) {
+  const first = o && o.legs && o.legs[0];
+  let text = '🚫 而家冇服務（今日／呢個方向）';
+  if (first) {
+    const next = nextServiceDeparture(first.route,
+      first.boardPos, nowMs == null ? Date.now() : nowMs);
+    if (next) {
+      const d = new Date(next);
+      const today = new Date(nowMs == null ? Date.now() : nowMs);
+      const sameDay = d.toDateString() === today.toDateString();
+      text += ' · 下一班約 ' + (sameDay ? ''
+        : '星期' + WEEKDAY_ZH[d.getDay()] + ' ') +
+        clockText(next) + '（按班次表估計）· ' +
+        routeCode(first.route);
+    }
+  }
+  return text;
 }
 
 /* v3.05: leave-now totals must include the REAL first-leg wait.
@@ -3730,7 +3871,11 @@ function reasonableDirectPicks(pool, maxPicks) {
   return picks;
 }
 function ensureJourneyDiversity(sorted, limit, includeMtr, opts) {
-  const shown = sorted.slice(0, limit);
+  /* v3.59: definitively not-running options (weekend/PH off,
+     one-way special, direction ended for the day) do not take
+     shown slots or guarantees when enough options run. */
+  sorted = eligibleOptions(sorted, limit);
+  const shown = ensureFastestShown(sorted.slice(0, limit), sorted);
   if (!shown.length) return shown;
   /* v3.49: essential guarantees first, extra minibus-feeder
      picks fill what slots remain (audit: required could reach
@@ -3972,16 +4117,30 @@ function trackGmbEta(prev, nextEtas, nowMs) {
   return { state: st, gone };
 }
 function prioritizeLiveOptions(sorted, limit, opts) {
-  const live = sorted.filter(o => o._liveFirst === true);
-  const unknown = sorted.filter(o => o._liveFirst !== true &&
-    o._liveFirst !== false);
-  const noLive = sorted.filter(o => o._liveFirst === false);
-  const sufficient = Math.min(limit, limit <= 3 ? 3 : 6);
-  const hideNoLive = live.length >= sufficient;
-  const pool = hideNoLive ? [...live, ...unknown]
-    : [...live, ...unknown, ...noLive];
-  let shown = pool.slice(0, limit);
-  let hiddenNoLive = hideNoLive ? noLive.length : 0;
+  /* v3.59: not-running options hidden when enough run (see
+     eligibleOptions); running no-live options compete with a
+     bounded live bonus instead of sinking below every live
+     option however slow. Selection key keeps mode-pref groups
+     first, then effective minutes; display order is re-sorted
+     shortest-total first by orderShownOptions. */
+  const hiddenNotRunning = hiddenNotRunningCount(sorted, limit);
+  sorted = eligibleOptions(sorted, limit);
+  const prefGroup = x => {
+    const pref = opts && opts.pref;
+    if (pref === 'direct') return optionIsDirect(x) ? 0 : 1;
+    if (pref === 'mtr') return optionHasMtr(x) ? 0 : 1;
+    if (pref === 'road') return optionHasMtr(x) ? 1 : 0;
+    return 0;
+  };
+  const pool = sorted.map((o, i) => [o, i]).sort((x, y) =>
+    (prefGroup(x[0]) - prefGroup(y[0])) ||
+    ((x[0]._absurdWalk ? 1 : 0) - (y[0]._absurdWalk ? 1 : 0)) ||
+    ((x[0]._serviceNow === false ? 1 : 0) -
+     (y[0]._serviceNow === false ? 1 : 0)) ||
+    (liveEffectiveMin(x[0]) - liveEffectiveMin(y[0])) ||
+    (x[0].total - y[0].total) || (x[1] - y[1]))
+    .map(pair => pair[0]);
+  let shown = ensureFastestShown(pool.slice(0, limit), sorted);
   /* v2.62: the fastest direct option is never hidden, even when it
      is slower than every transfer or has no live times yet — it is
      shown labelled (✅/⚠️) so riders keep the no-transfer choice.
@@ -4004,6 +4163,10 @@ function prioritizeLiveOptions(sorted, limit, opts) {
   };
   const fastestRun = fastestRunningTotal(sorted);
   addEssential(sorted.find(o => o._walkOnly && o._walkFirst));
+  /* v3.59: the fastest running option itself is essential —
+     the bounded live bonus must never select it out. */
+  addEssential(sorted.filter(o => o._serviceNow !== false &&
+    !o._absurdWalk).sort((a, b) => a.total - b.total)[0]);
   addEssential(direct);
   directPicks.forEach(addEssential);
   doors.forEach(addEssential);
@@ -4020,17 +4183,21 @@ function prioritizeLiveOptions(sorted, limit, opts) {
   }
   const insert = (req, isEssential) => {
     if (!shown.length || shown.includes(req)) return;
-    if (insertGuaranteed(shown, req, limit, isEssential) &&
-        hideNoLive && req._liveFirst === false && hiddenNoLive > 0)
-      hiddenNoLive--;
+    insertGuaranteed(shown, req, limit, isEssential);
   };
   for (const req of essential) insert(req, true);
   for (const mini of minis) {
     if (essential.includes(mini)) continue;
     insert(mini, false);
   }
+  const noLive = sorted.filter(o => o._liveFirst === false);
+  const hiddenNoLive = noLive.filter(o =>
+    !shown.includes(o)).length;
   return { shown: orderShownOptions(shown, opts), hiddenNoLive,
-           liveCount: live.length, noLiveCount: noLive.length };
+           hiddenNotRunning,
+           liveCount: sorted.filter(o =>
+             o._liveFirst === true).length,
+           noLiveCount: noLive.length };
 }
 /* Planner pool with diversity: main pool + MTR-only pool merged,
    so a pure-MTR journey （長沙灣站荃灣綫→太子轉觀塘綫→黃大仙站）
@@ -8265,6 +8432,12 @@ const I18N_PHRASES = [
 ['🎄 聖誕新年港鐵安排','🎄 圣诞新年港铁安排','🎄 Christmas/New Year MTR arrangements'],
 ['暫時冇即時班次，等車約 ','暂时没有实时班次，等车约 ','No live times; wait about '],
 ['⚠️ 暫無即時班次','⚠️ 暂无实时班次','⚠️ No live times'],
+['🚫 而家冇服務','🚫 现在没有服务','🚫 No service now'],
+['ℹ️ 試行安排（至2027年6月30日）：每日11:00–14:00同16:00–20:00班次唔經康盛花園（運輸署公布）','ℹ️ 试行安排（至2027年6月30日）：每日11:00–14:00和16:00–20:00班次不经康盛花园（运输署公布）','ℹ️ Trial arrangement (to 30 Jun 2027): departures 11:00-14:00 and 16:00-20:00 daily do not serve Hong Sing Garden (TD notice)'],
+['🚫 而家冇服務（今日／呢個方向）','🚫 现在没有服务（今天／这个方向）','🚫 No service now (today / this direction)'],
+['有車時約 ','有车时约 ','About '],
+[' 個而家／今日冇服務嘅搭法（周末停開、單向特別班次等）',' 个现在／今天没有服务的路线（周末停开、单向特别班次等）',' option(s) with no service now/today (weekend suspensions, one-way specials)'],
+[' 個而家／今日冇服務嘅搭法。',' 个现在／今天没有服务的路线。',' option(s) with no service now/today.'],
 ['✅ 有即時班次','✅ 有实时班次','✅ Live times'],
 ['預定開出 ','预定开出 ','Scheduled departure '],
 ['㩒入睇詳盡教學 ▾','点击看详细教学 ▾','Tap for step-by-step directions ▾'],
@@ -10108,7 +10281,7 @@ const FEEDBACK_PLACEHOLDERS = {
 function feedbackPlaceholder(type) {
   return FEEDBACK_PLACEHOLDERS[type] || FEEDBACK_PLACEHOLDERS['其他'];
 }
-const APP_VERSION = '3.58';
+const APP_VERSION = '3.59';
 function feedbackText(type, content, contact, platform) {
   const t = FEEDBACK_TYPES.includes(type) ? type : '其他';
   return '【米等車意見】' + t + '\n\n' +
@@ -11114,6 +11287,9 @@ function toggleFavCollapse(map, id) {
    key changes only — no long explanations or technical detail.
    Keep all three languages equally short. */
 const CHANGELOG = [
+  ['v3.59', "修正最快排序同冇服務班次：周末停開／單向特別班次唔再扮有車，慢好多嘅搭法唔再排喺快嘅前面；新界小巴13唔經康盛花園時段註明。",
+    "修正最快排序和没有服务班次：周末停开／单向特别班次不再扮有车，慢很多的路线不再排在快的路线前面；新界小巴13不经康盛花园时段注明。",
+    "Fixed fastest ranking and no-service trips: weekend suspensions and one-way specials no longer look rideable, and much slower options no longer rank ahead of faster ones; NT minibus 13 Hong Sing Garden skip hours noted."],
   ['v3.58', "新年特別安排：九巴6R往昂船洲軍營（1月1–3日）同HK1提早開車提示。",
     "新年特别安排：九巴6R往昂船洲军营（1月1–3日）同HK1提早开车提示。",
     "New Year specials: KMB 6R to Ngong Shuen Chau Barracks (1-3 Jan) and earlier HK1 departures."],
@@ -11462,7 +11638,7 @@ function isNewerRelease(candidate, current) {
   if (!a || !b) return false;
   return a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 }
-const CHANGELOG_DATES = { 'v3.58': '2027-01-01 10:45', 'v3.57': '2027-01-01 00:05', 'v3.56': '2026-12-31 00:10', 'v3.55': '2026-12-30 11:45', 'v3.54': '2026-12-30 11:10', 'v3.53': '2026-12-30 10:50', 'v3.52': '2026-12-30 00:15', 'v3.51': '2026-12-29 22:30', 'v3.50': '2026-12-29 14:35', 'v3.49': '2026-12-29 11:05', 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
+const CHANGELOG_DATES = { 'v3.59': '2027-01-02 00:10', 'v3.58': '2027-01-01 10:45', 'v3.57': '2027-01-01 00:05', 'v3.56': '2026-12-31 00:10', 'v3.55': '2026-12-30 11:45', 'v3.54': '2026-12-30 11:10', 'v3.53': '2026-12-30 10:50', 'v3.52': '2026-12-30 00:15', 'v3.51': '2026-12-29 22:30', 'v3.50': '2026-12-29 14:35', 'v3.49': '2026-12-29 11:05', 'v3.48': '2026-12-29 11:00', 'v3.47': '2026-12-29 10:50', 'v3.46': '2026-12-28 19:32', 'v3.45': '2026-12-28 15:15', 'v3.44': '2026-12-28 14:20', 'v3.43': '2026-12-28 01:20', 'v3.42': '2026-12-28 00:40', 'v3.41': '2026-12-28 00:35', 'v3.40': '2026-12-28 00:30', 'v3.39': '2026-12-27 23:55', 'v3.38': '2026-12-27 23:45', 'v3.37': '2026-12-27 21:20', 'v3.36': '2026-12-27 21:10', 'v3.35': '2026-12-27 21:00', 'v3.34': '2026-12-27 20:50', 'v3.33': '2026-12-27 20:28', 'v3.32': '2026-12-27 20:35', 'v3.31': '2026-12-27 19:30', 'v3.30': '2026-12-27 15:30', 'v3.29': '2026-12-26 11:45', 'v3.28': '2026-12-26 00:15', 'v3.27': '2026-12-25 21:00', 'v3.26': '2026-12-25 19:30', 'v3.25': '2026-12-25 18:50', 'v3.24': '2026-12-25 17:55', 'v3.23': '2026-12-25 17:45', 'v3.22': '2026-12-25 17:35', 'v3.21': '2026-12-25 17:30', 'v3.20': '2026-12-25 23:15', 'v3.19': '2026-12-25 22:30', 'v3.18': '2026-12-25 21:45', 'v3.17': '2026-12-25 21:00', 'v3.16': '2026-12-25 20:30', 'v3.15': '2026-12-25 19:30', 'v3.14': '2026-12-25 18:30', 'v3.13': '2026-12-25 17:30', 'v3.12': '2026-12-25 16:00', 'v3.11': '2026-12-25 15:30', 'v3.10': '2026-12-25 14:45', 'v3.09': '2026-12-25 12:10', 'v3.08': '2026-12-25 12:00', 'v3.07': '2026-12-25 10:45', 'v3.06': '2026-12-25 10:35', 'v3.05': '2026-12-25 10:40', 'v3.04': '2026-12-25 04:50', 'v3.03': '2026-12-25 04:35', 'v3.02': '2026-12-25 04:20', 'v3.01': '2026-12-25 04:10', 'v3.00': '2026-12-25 03:45', 'v2.99': '2026-12-25 03:25', 'v2.98': '2026-12-25 03:10', 'v2.97': '2026-12-25 02:55', 'v2.96': '2026-12-25 00:55', 'v2.95': '2026-12-25 00:40', 'v2.94': '2026-12-24 22:40', 'v2.93': '2026-12-24 22:35', 'v2.92': '2026-12-24 20:40', 'v2.91': '2026-12-24 20:45', 'v2.90': '2026-12-24 20:25', 'v2.89': '2026-12-24 18:40', 'v2.88': '2026-12-24 16:35', 'v2.87': '2026-12-24 16:30', 'v2.86': '2026-12-24 13:35', 'v2.85': '2026-12-24 02:30', 'v2.84': '2026-12-24 02:15', 'v2.83': '2026-12-23 20:58', 'v2.82': '2026-12-23 20:50', 'v2.81': '2026-12-23 20:45', 'v2.80': '2026-12-23 20:35', 'v2.79': '2026-12-23 14:45', 'v2.78': '2026-12-23 14:30', 'v2.77': '2026-12-23 12:25', 'v2.76': '2026-12-23 03:30', 'v2.75': '2026-12-23 03:15', 'v2.74': '2026-12-23 02:04', 'v2.73': '2026-12-23 02:00', 'v2.72': '2026-12-23 01:51', 'v2.71': '2026-12-23 01:46', 'v2.70': '2026-12-22 23:51', 'v2.69': '2026-12-22 18:28', 'v2.68': '2026-12-22 18:14' };
 const CHANGELOG_VISIBLE = 8;
 function changelogVisible() { return CHANGELOG.slice(0, CHANGELOG_VISIBLE); }
 
@@ -11570,7 +11746,10 @@ if (typeof module !== 'undefined' && module.exports) {
     walkMinutes, WALK_DETOUR,
     WALK_ONLY_NEAR_MIN, WALK_OPTION_MAX_M, JOURNEY_MODE_PREFS, liveEtaState, prioritizeLiveOptions,
     optionIsDirect, fastestDirectOption, ensureDirectOption,
-    optionServiceNow, demoteNoServiceNow,
+    optionServiceNow, demoteNoServiceNow, LIVE_BONUS_MIN,
+    liveEffectiveMin, enoughRunning, eligibleOptions,
+    hiddenNotRunningCount, ensureFastestShown,
+    nextServiceDeparture, notRunningText,
     optionIsFeederMtr, fastestFeederOption, transferWalkAt,
     adjustOptionWait, applyScheduledWait, applyLiveWait,
     optionIsPureMtr, fastestPureMtrOption, walkMtrOptions,
@@ -11628,7 +11807,8 @@ if (typeof module !== 'undefined' && module.exports) {
     feedbackPlaceholder, feedbackText, feedbackMailto,
     searchStations, stationRouteList, shareAppText, severeWeatherItems,
     confusableHint, fuzzyNameSuggestions, NYE_BUS_EXTENSIONS,
-    nyeBusNote, datedFreqOverride, nextDeparture, favRouteSig, favRouteChanges, journeyShareImageData,
+    nyeBusNote, routeServiceNote, isNtGmb13, gmb13SkipsHongSing,
+    datedFreqOverride, nextDeparture, favRouteSig, favRouteChanges, journeyShareImageData,
     SITE_QR_MATRIX, MODE_KEYS, MODE_NAMES, MODE_SHORT,
     severeAlertKey, severeAlertCollapsed, disruptionResolved,
     proactivePromptItems, nearestWeather, localRainActive,
@@ -14186,7 +14366,9 @@ function wireJourneyMapPanel(box, panelId, options, from, to,
 /* v2.23: keep number+unit together so 米/分鐘 never orphan on wrap */
 function nw(text){ return '<span class="nowrap">' + text + '</span>'; }
 function journeyHeadHtml(o, extraHtml){
-  const liveTag = o._liveFirst === false
+  const liveTag = o._serviceNow === false
+    ? ' <span class="live-tag none">🚫 而家冇服務</span>'
+    : o._liveFirst === false
     ? ' <span class="live-tag none">⚠️ 暫無即時班次</span>'
     : o._liveFirst === true
       ? ' <span class="live-tag">✅ 有即時班次</span>' : '';
@@ -14228,7 +14410,10 @@ function journeySummaryHtml(o, timed) {
   const boardMs = timed && first.boardMs ? first.boardMs
     : eta && eta.mins != null ? now + eta.mins * 60000
     : now + (walkMinutes(o.walk1) + first.waitMin) * 60000;
-  const liveTag = o._liveFirst === false
+  const notRunning = !timed && o._serviceNow === false;
+  const liveTag = notRunning
+    ? '<span class="live-tag none">🚫 而家冇服務</span>'
+    : o._liveFirst === false
     ? '<span class="live-tag none">⚠️ 暫無即時班次</span>'
     : o._liveFirst === true
       ? '<span class="live-tag">✅ 有即時班次</span>' : '';
@@ -14248,7 +14433,9 @@ function journeySummaryHtml(o, timed) {
   });
   seq.push(walkSeg(o.walk2));
   const seqHtml = seq.filter(Boolean).join('<span class="j-seq-arrow">›</span>');
-  const nextHtml = timed
+  const nextHtml = notRunning
+    ? esc(notRunningText(o, now))
+    : timed
     ? esc('預定開出 ' + clockText(boardMs) + ' · ' + routeCode(first.route))
     : eta && eta.mins != null
       ? etaSpanHtml(eta, '下一班 ',
@@ -14262,8 +14449,12 @@ function journeySummaryHtml(o, timed) {
   return '<button type="button" class="j-summary" data-j-expand="1" ' +
     'aria-expanded="false">' +
     '<span class="j-summary-top"><span class="j-summary-time">' +
-    clockText(departMs) + ' – ' + clockText(arrivalMs) + '</span>' +
-    '<span class="j-summary-total">約 ' + Math.round(o.total) + ' 分鐘</span></span>' +
+    (notRunning ? '🚫 而家冇服務'
+      : clockText(departMs) + ' – ' + clockText(arrivalMs)) +
+    '</span>' +
+    '<span class="j-summary-total">' +
+    (notRunning ? '有車時約 ' : '約 ') + Math.round(o.total) +
+    ' 分鐘</span></span>' +
     '<span class="j-seq">' + seqHtml + '</span>' +
     '<span class="j-summary-next" data-summary-next="' + first.route + ':' +
     first.boardStop + ':' + first.boardPos + '">' + nextHtml + '</span>' +
@@ -14335,7 +14526,7 @@ async function checkFirstLegLive(options) {
   });
   return changed;
 }
-function updateSummaryNext(box, leg, etas) {
+function updateSummaryNext(box, leg, etas, option) {
   box.querySelectorAll('[data-summary-next="' + leg.route + ':' +
     leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
     if (etas && etas.length && etas[0].mins != null)
@@ -14343,6 +14534,8 @@ function updateSummaryNext(box, leg, etas) {
         clockText(etas[0].at != null ? etas[0].at
           : Date.now() + etas[0].mins * 60000) + ' 開出）· ' +
         routeCode(leg.route));
+    else if (option && option._serviceNow === false)
+      el.textContent = notRunningText(option, Date.now());
     else
       el.textContent = '暫無即時班次 · 預定開出約 ' +
         clockText(Date.now() + leg.waitMin * 60000) + '（估計）';
@@ -14352,7 +14545,7 @@ function refreshInlineJourneyEtas(box, options) {
   options.forEach(o => o.legs.forEach(async leg => {
     const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
         ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
-    if (leg === o.legs[0]) updateSummaryNext(box, leg, etas);
+    if (leg === o.legs[0]) updateSummaryNext(box, leg, etas, o);
     box.querySelectorAll('[data-j-eta="' + leg.route + ':' +
       leg.boardStop + ':' + leg.boardPos + '"]').forEach(el => {
       if (etas && etas.length && etas[0].mins != null)
@@ -14472,10 +14665,11 @@ function renderInlineJourneyBox() {
     accessMode, nightMode };
   if (nightMode) markNightPicks(sorted);
   const prevSelOpt = cached.options && cached.options[cached.sel];
-  let options, hiddenNoLive = 0;
+  let options, hiddenNoLive = 0, hiddenNotRunning = 0;
   if (cached.liveChecked) {
     const sel = prioritizeLiveOptions(sorted, 3, orderOpts);
     options = sel.shown; hiddenNoLive = sel.hiddenNoLive;
+    hiddenNotRunning = sel.hiddenNotRunning || 0;
     if (state.jModePref === 'all' && options.length &&
         !options.some(optionHasMtr)) {
       const mtr = sorted.find(o => optionHasMtr(o) &&
@@ -14505,9 +14699,12 @@ function renderInlineJourneyBox() {
     (options.length === 1 && options[0]._walkOnly
       ? '目的地好近，步行就到，唔使搭車。'
       : cached.liveChecked
-      ? (hiddenNoLive
+      ? ((hiddenNotRunning
+          ? '已收起 ' + hiddenNotRunning +
+            ' 個而家／今日冇服務嘅搭法。' : '') +
+         (hiddenNoLive
           ? '已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明。'
-          : '按總時間由短至長排；暫無即時班次會標明，唔會扮有車。')
+          : '按總時間由短至長排；暫無即時班次會標明，唔會扮有車。'))
       : '') + '</p>' +
     modePrefChipsHtml() +
     nightBannerHtml() +
@@ -15174,11 +15371,12 @@ function renderJourneyResults() {
   });
   const prevSelOpt = prevShown[state.jMapSel];
   const prevScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
-  let sorted, hiddenNoLive = 0;
+  let sorted, hiddenNoLive = 0, hiddenNotRunning = 0;
   const liveReady = !timed && state.jLiveCheckedFor === options;
   if (liveReady) {
     const sel = prioritizeLiveOptions(ranked, 12, orderOpts);
     sorted = sel.shown; hiddenNoLive = sel.hiddenNoLive;
+    hiddenNotRunning = sel.hiddenNotRunning || 0;
     if (state.jModePref === 'all' && sorted.length &&
         !sorted.some(optionHasMtr)) {
       const mtr = ranked.find(o => optionHasMtr(o) &&
@@ -15213,10 +15411,17 @@ function renderJourneyResults() {
     (sorted.length === 1 && sorted[0]._walkOnly
       ? '。目的地好近，步行就到，唔使搭車'
       : !timed && liveReady
-      ? (hiddenNoLive
+      ? ((hiddenNotRunning
+          ? '。已收起 ' + hiddenNotRunning +
+            ' 個而家／今日冇服務嘅搭法（周末停開、單向特別班次等）'
+          : '') +
+         (hiddenNoLive
           ? '。已收起 ' + hiddenNoLive + ' 個暫無即時班次嘅搭法；最快直達會保留並標明'
-          : '。按總時間由短至長排；暫無即時班次會標明，唔會扮有車')
-      : '') +
+          : '。按總時間由短至長排；暫無即時班次會標明，唔會扮有車'))
+      : (!timed && hiddenNotRunningCount(ranked, 12)
+          ? '。已收起 ' + hiddenNotRunningCount(ranked, 12) +
+            ' 個而家／今日冇服務嘅搭法（周末停開、單向特別班次等）'
+          : '')) +
     '</p>' +
     nightBannerHtml() +
     (stanleyJourneyWarning(to, timed ? timed.atMs : Date.now())
@@ -15415,7 +15620,7 @@ function renderJourneyResults() {
     o.legs.forEach(async leg => {
       const etas = (leg === o.legs[0] && o._firstEtas !== undefined)
         ? o._firstEtas : await fetchEta(leg.route, leg.boardStop, leg.boardPos);
-      if (leg === o.legs[0]) updateSummaryNext(box, leg, etas);
+      if (leg === o.legs[0]) updateSummaryNext(box, leg, etas, o);
       const el = box.querySelector('[data-j-eta="' + leg.route + ':' +
         leg.boardStop + ':' + leg.boardPos + '"]');
       if (el && etas && etas.length && etas[0].mins != null)
@@ -16715,6 +16920,10 @@ function openDetail(routeIdx, opts) {
     (nyeBusNote(routeIdx)
       ? '<div class="card nye-note-card">' + esc(nyeBusNote(routeIdx)) + '</div>'
       : '') +
+    (routeServiceNote(routeIdx)
+      ? '<div class="card nye-note-card">' +
+        esc(routeServiceNote(routeIdx)) + '</div>'
+      : '') +
     detailDisruptionHtml(routeIdx) +
     (primaryPos != null ? lastBusHtml(routeIdx, primaryPos) : '') +
     '<div class="card traffic-detail-card" id="detail-traffic">' +
@@ -17659,7 +17868,7 @@ function renderDataStatus() {
   if (el) el.innerText = dataStatusText();
   const foot = $('#foot-note');
   if (foot) {
-    foot.textContent = '米等車網站版 v3.58-web.1' +
+    foot.textContent = '米等車網站版 v3.59-web.1' +
       ' · 路線／車站資料：' + (DATA.date || '') +
       ' · 班次頻率：運輸署 ' + ((FREQ && FREQ.date) || '') +
       ' 版（指定時間搭法按頻率估計）· 車費：' +
@@ -20830,7 +21039,7 @@ async function init() {
   // v2.2: official support page (anti-fraud; QRs embedded in signed APK)
   const supportVer = $('#support-version');
   if (supportVer) {
-    supportVer.textContent = '米等車網站版 v3.58-web.1';
+    supportVer.textContent = '米等車網站版 v3.59-web.1';
   }
   $('#btn-support').addEventListener('click', () => {
     const ov = $('#support-overlay');
